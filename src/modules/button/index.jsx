@@ -23,22 +23,49 @@ const KEY = 'bombvision_button_checklist';
 const FACT_KEYS = ['total', 'nonNeedy', 'needy', 'buttonMods'];
 const emptyFacts = () => ({ serial: '', total: '', nonNeedy: '', needy: '', buttonMods: '' });
 
-export function ButtonModule({ isActive = true }) {
+export function ButtonModule({
+  isActive = true,
+  sharedChecklist,
+  onSharedChecklistChange,
+  sharedFacts,
+  onSharedFactsChange,
+  instanceIndex = 0
+}) {
   const { copyOnDecode, setLastCopyString, setLastImage } = useAppState();
   const { showToast } = useToast();
   const { copy } = useClipboard();
   const uid = useId(); // per-instance ids: missions show several Button windows
 
-  const [checklist, setChecklist] = useState(() => {
+  const [localChecklist, setLocalChecklist] = useState(() => {
     try { return localStorage.getItem(KEY) || ''; } catch (e) { return ''; }
   });
-  const [facts, setFacts] = useState(() => {
+  const [localFacts, setLocalFacts] = useState(() => {
     const f = emptyFacts();
     const parsed = parseChecklist((() => { try { return localStorage.getItem(KEY) || ''; } catch (e) { return ''; } })()).facts;
     if (parsed.serial) f.serial = parsed.serial;
     FACT_KEYS.forEach(k => { if (Number.isFinite(parsed[k])) f[k] = String(parsed[k]); });
     return f;
   });
+
+  const checklist = sharedChecklist !== undefined ? sharedChecklist : localChecklist;
+  const facts = sharedFacts !== undefined ? sharedFacts : localFacts;
+
+  const updateChecklist = (text) => {
+    if (onSharedChecklistChange) onSharedChecklistChange(text);
+    else setLocalChecklist(text);
+    try { localStorage.setItem(KEY, text); } catch (e) {}
+  };
+
+  const updateFacts = (updater) => {
+    if (typeof updater === 'function') {
+      const next = updater(facts);
+      if (onSharedFactsChange) onSharedFactsChange(next);
+      else setLocalFacts(next);
+    } else {
+      if (onSharedFactsChange) onSharedFactsChange(updater);
+      else setLocalFacts(updater);
+    }
+  };
   const [color, setColor] = useState('');
   const [label, setLabel] = useState('');
   const [stage, setStage] = useState(null);
@@ -103,7 +130,7 @@ export function ButtonModule({ isActive = true }) {
 
   const applyPastedFacts = (text) => {
     const pf = parseChecklist(text).facts;
-    setFacts(prev => {
+    updateFacts(prev => {
       const next = { ...prev };
       if (pf.serial) next.serial = pf.serial;
       FACT_KEYS.forEach(k => { if (Number.isFinite(pf[k])) next[k] = String(pf[k]); });
@@ -112,12 +139,11 @@ export function ButtonModule({ isActive = true }) {
   };
 
   const handleChecklistChange = (text) => {
-    setChecklist(text);
-    try { localStorage.setItem(KEY, text); } catch (e) {}
+    updateChecklist(text);
     applyPastedFacts(text);
   };
 
-  const setFact = (k, v) => setFacts(prev => ({ ...prev, [k]: v }));
+  const setFact = (k, v) => updateFacts(prev => ({ ...prev, [k]: v }));
 
   const handleImage = async (img, dataUri, fileBlob) => {
     setPreviewUri(dataUri);
@@ -147,9 +173,8 @@ export function ButtonModule({ isActive = true }) {
   };
 
   const handleSample = () => {
-    setChecklist(SAMPLE_CHECKLIST);
-    try { localStorage.setItem(KEY, SAMPLE_CHECKLIST); } catch (e) {}
-    setFacts({ serial: 'E1ZQGHV1', total: '6', nonNeedy: '5', needy: '1', buttonMods: '3' });
+    updateChecklist(SAMPLE_CHECKLIST);
+    updateFacts({ serial: 'E1ZQGHV1', total: '6', nonNeedy: '5', needy: '1', buttonMods: '3' });
     setColor('green');
     setLabel('WHITE');
     setStage({ total: 3, current: 3, done: 2 });
@@ -170,7 +195,9 @@ export function ButtonModule({ isActive = true }) {
   const handleClear = () => {
     handleNextButton();
     setStage(null);
-    setFacts(emptyFacts());
+    if (sharedFacts === undefined) {
+      updateFacts(emptyFacts());
+    }
     setLog([]);
     lastLogged.current = '';
     setLastImage(null, null);
@@ -242,13 +269,18 @@ export function ButtonModule({ isActive = true }) {
 
           <div className="btn-config">
             <div className="search-config-row">
-              <div className="btn-config-head">
+              <div className="btn-config-head" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '6px' }}>
                 <label className="search-config-label" htmlFor={`${uid}-list`} style={{ margin: 0 }}>
                   HELPER CHECKLIST (paste as-is — with or without ** and 1. 2. 3.):
                 </label>
-                <span className={`maze-status-tag ${unknownRules.length ? 'warn' : ''}`}>
-                  {rules.length} rules{unknownRules.length ? ` · ⚠ ${unknownRules.length} unclear` : ''}
-                </span>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  {sharedChecklist !== undefined && (
+                    <span className="shared-helper-badge">🔗 SHARED ACROSS BUTTONS</span>
+                  )}
+                  <span className={`maze-status-tag ${unknownRules.length ? 'warn' : ''}`}>
+                    {rules.length} rules{unknownRules.length ? ` · ⚠ ${unknownRules.length} unclear` : ''}
+                  </span>
+                </div>
               </div>
               <textarea
                 id={`${uid}-list`}

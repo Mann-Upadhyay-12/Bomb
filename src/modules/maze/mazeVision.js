@@ -136,3 +136,200 @@ export function isDotsImage(img) {
   }
   return redCount > 10 || yelCount > 10;
 }
+
+export function isStrip(img) {
+  const w = img.naturalWidth || img.width;
+  const h = img.naturalHeight || img.height;
+  if (!w || !h) return false;
+  const r = h / w;
+  return r >= 1.35 || r <= (1 / 1.35);
+}
+
+// Detects strip layout for 1x1, 1x2, 1x3 ... up to 1x9 (9 max)
+// Each square module has fixed size, so Wx(K*H) or (K*W)xH
+export function detectMazeStripLayout(W, H, maxCount = 9) {
+  if (!W || !H) return { cols: 1, rows: 1, count: 1, orientation: 'square' };
+  const rV = H / W;
+  const rH = W / H;
+  // Horizontal strip (1 row x K cols, e.g. (2x, y), (3x, y) ...)
+  if (rH >= 1.35) {
+    const cols = Math.max(1, Math.min(maxCount, Math.round(rH)));
+    return { cols, rows: 1, count: cols, orientation: 'horizontal' };
+  }
+  // Vertical strip (K rows x 1 col, e.g. (x, 2y), (x, 5y), (x, 8y) ...)
+  if (rV >= 1.35) {
+    const rows = Math.max(1, Math.min(maxCount, Math.round(rV)));
+    return { cols: 1, rows, count: rows, orientation: 'vertical' };
+  }
+  // Single square module (1x1)
+  return { cols: 1, rows: 1, count: 1, orientation: 'square' };
+}
+
+export function mazeLayout(W, H) {
+  return detectMazeStripLayout(W, H);
+}
+
+// Extract walls from one maze slice (from public/maze.html)
+export function extractWallsFromCanvas(cv) {
+  const w = cv.width, h = cv.height;
+  const ctx = cv.getContext('2d', { willReadFrequently: true });
+  const d = ctx.getImageData(0, 0, w, h).data;
+  const lum = new Uint8Array(w * h), lt = new Uint8Array(w * h);
+
+  for (let i = 0; i < w * h; i++) {
+    const r = d[i * 4], g = d[i * 4 + 1], b = d[i * 4 + 2];
+    lum[i] = 0.299 * r + 0.587 * g + 0.114 * b;
+    lt[i] = (r > 150 && g > 150 && b > 150 && lum[i] > 165) ? 1 : 0;
+  }
+
+  const x0 = Math.floor(w * 0.08), x1 = Math.floor(w * 0.92);
+  const y0 = Math.floor(h * 0.18), y1 = Math.floor(h * 0.96);
+  const rc = new Int32Array(h), cc = new Int32Array(w);
+  for (let y = y0; y < y1; y++) {
+    for (let x = x0; x < x1; x++) {
+      if (lt[y * w + x]) { rc[y]++; cc[x]++; }
+    }
+  }
+
+  const span = (a, lo, hi) => {
+    let m = 0;
+    for (let i = lo; i < hi; i++) m = Math.max(m, a[i]);
+    let s = -1, e = -1;
+    for (let i = lo; i < hi; i++) {
+      if (m > 0 && a[i] >= m * 0.45) {
+        if (s < 0) s = i;
+        e = i;
+      }
+    }
+    return [s, e];
+  };
+
+  const [ty, by] = span(rc, y0, y1);
+  const [lx, rx] = span(cc, x0, x1);
+  const bw = rx - lx + 1, bh = by - ty + 1;
+  let gx, gy, gw, gh, fallback = false;
+
+  if (lx >= 0 && ty >= 0 && bw > w * 0.3 && Math.abs(bw - bh) < 0.12 * Math.max(bw, bh)) {
+    const s = bw / 234;
+    gx = lx - 3 * s;
+    gy = ty - 3 * s;
+    gw = bw + 6 * s;
+    gh = bh + 6 * s;
+  } else {
+    fallback = true;
+    gx = 100 * w / 440;
+    gy = 122 * h / 440;
+    gw = 240 * w / 440;
+    gh = 240 * h / 440;
+  }
+
+  const N = 8;
+  const cw = gw / N, ch = gh / N;
+  const TOL = Math.max(2, Math.round(0.17 * cw));
+  const DARK = 140, NEED = 0.7;
+  const grid = Array.from({ length: N }, () =>
+    Array.from({ length: N }, () => ({ u: false, d: false, l: false, r: false }))
+  );
+  let count = 0;
+
+  const vWall = (r, c) => {
+    const xl = Math.round(gx + (c + 1) * cw);
+    const ya = Math.round(gy + (r + 0.28) * ch);
+    const yb = Math.round(gy + (r + 0.72) * ch);
+    let best = 0;
+    for (let dx = -TOL; dx <= TOL; dx++) {
+      const x = xl + dx;
+      if (x < 0 || x >= w) continue;
+      let n = 0, t = 0;
+      for (let y = ya; y <= yb; y++) {
+        if (y < 0 || y >= h) continue;
+        t++;
+        if (lum[y * w + x] < DARK) n++;
+      }
+      if (t) best = Math.max(best, n / t);
+    }
+    return best >= NEED;
+  };
+
+  const hWall = (r, c) => {
+    const yl = Math.round(gy + (r + 1) * ch);
+    const xa = Math.round(gx + (c + 0.28) * cw);
+    const xb = Math.round(gx + (c + 0.72) * cw);
+    let best = 0;
+    for (let dy = -TOL; dy <= TOL; dy++) {
+      const y = yl + dy;
+      if (y < 0 || y >= h) continue;
+      let n = 0, t = 0;
+      for (let x = xa; x <= xb; x++) {
+        if (x < 0 || x >= w) continue;
+        t++;
+        if (lum[y * w + x] < DARK) n++;
+      }
+      if (t) best = Math.max(best, n / t);
+    }
+    return best >= NEED;
+  };
+
+  for (let r = 0; r < N; r++) {
+    for (let c = 0; c < N; c++) {
+      if (r === 0) grid[r][c].u = true;
+      if (r === N - 1) grid[r][c].d = true;
+      if (c === 0) grid[r][c].l = true;
+      if (c === N - 1) grid[r][c].r = true;
+      if (c < N - 1 && vWall(r, c)) { grid[r][c].r = true; grid[r][c + 1].l = true; count++; }
+      if (r < N - 1 && hWall(r, c)) { grid[r][c].d = true; grid[r + 1][c].u = true; count++; }
+    }
+  }
+
+  return { grid, g: { gx, gy, gw, gh }, count, fallback, cv };
+}
+
+// Slices manual strip dynamically into K parts based on image dimensions and extracts walls
+export function processMazeManual(img) {
+  const W = img.naturalWidth || img.width;
+  const H = img.naturalHeight || img.height;
+  const L = detectMazeStripLayout(W, H);
+  const sw = W / L.cols, sh = H / L.rows;
+  const res = [];
+
+  for (let i = 0; i < L.count; i++) {
+    const cv = document.createElement('canvas');
+    cv.width = Math.round(sw);
+    cv.height = Math.round(sh);
+    const ctx = cv.getContext('2d');
+    const sx = (i % L.cols) * sw;
+    const sy = Math.floor(i / L.cols) * sh;
+    ctx.drawImage(img, sx, sy, sw, sh, 0, 0, cv.width, cv.height);
+    res.push(extractWallsFromCanvas(cv));
+  }
+
+  return { res, layout: L, count: L.count };
+}
+
+// Checks if an image is a defuser strip (e.g. 2 or 3 stacked bomb modules, H/W between 1.6 and 2.9)
+export function isDefuserStrip(img) {
+  const w = img.naturalWidth || img.width;
+  const h = img.naturalHeight || img.height;
+  if (!w || !h) return false;
+  const r = h / w;
+  return r >= 1.6 && r < 3.0;
+}
+
+// Slices a defuser strip into individual bomb module canvases
+export function sliceDefuserStrip(img) {
+  const w = img.naturalWidth || img.width;
+  const h = img.naturalHeight || img.height;
+  const k = Math.max(2, Math.round(h / w));
+  const sh = h / k;
+  const slices = [];
+  for (let i = 0; i < k; i++) {
+    const cv = document.createElement('canvas');
+    cv.width = w;
+    cv.height = Math.round(sh);
+    const ctx = cv.getContext('2d');
+    ctx.drawImage(img, 0, Math.round(i * sh), w, Math.round(sh), 0, 0, w, Math.round(sh));
+    slices.push(cv);
+  }
+  return slices;
+}
+

@@ -29,9 +29,10 @@ export function ModeRouter({
   currentMode,
   onSelectMode,
   activeMission = null,
-  activeSlotIndex = 0,
-  onSelectSlot = null,
-  onClearMission = null
+  activeGroupIndex = 0,
+  onSelectGroup = null,
+  onClearMission = null,
+  onEditMission = null
 }) {
   const { appMode, setAppMode } = useAppState();
   const activeMode = currentMode || appMode;
@@ -41,45 +42,47 @@ export function ModeRouter({
     else setAppMode(id);
   };
 
-  // Determine which buttons to show
-  // If activeMission is set, show the modules listed in that mission.
-  // When a module is repeated (e.g. Piano, Piano), number them (#1, #2) so each window is distinct.
+  // Determine tabs
+  // If activeMission is set, group identical modules together with their count
   let renderedTabs = [];
 
   if (activeMission && Array.isArray(activeMission.modules)) {
-    const counts = {};
-    activeMission.modules.forEach(m => {
-      counts[m] = (counts[m] || 0) + 1;
+    const groups = [];
+    const seenMap = {};
+    activeMission.modules.forEach(modName => {
+      if (seenMap[modName] !== undefined) {
+        groups[seenMap[modName]].count++;
+      } else {
+        seenMap[modName] = groups.length;
+        groups.push({ name: modName, count: 1 });
+      }
     });
-    const tracker = {};
 
-    renderedTabs = activeMission.modules.map((modName, idx) => {
-      tracker[modName] = (tracker[modName] || 0) + 1;
-      const count = tracker[modName];
-      const isRepeated = counts[modName] > 1;
-
-      const known = KNOWN_MODULE_NAMES[modName];
+    renderedTabs = groups.map((g, idx) => {
+      const known = KNOWN_MODULE_NAMES[g.name];
       const reg = known && known.isImplemented ? MODULE_REGISTRY.find(m => m.id === known.id) : null;
-      const baseLabel = reg ? reg.label : `⚠️ ${modName.toUpperCase()} (N/A)`;
-      const displayLabel = isRepeated ? `${baseLabel} #${count}` : baseLabel;
+      const baseLabel = reg ? reg.label : `⚠️ ${g.name.toUpperCase()} (N/A)`;
+      const displayLabel = g.count > 1 ? `${baseLabel} (×${g.count})` : baseLabel;
 
       return {
-        key: `${modName}-${idx}`,
-        slotIndex: idx,
-        id: reg ? reg.id : `unimplemented-${modName}`,
+        key: `${g.name}-${idx}`,
+        groupIndex: idx,
+        id: reg ? reg.id : `unimplemented-${g.name}`,
         label: displayLabel,
         isImplemented: Boolean(reg),
-        name: modName
+        name: g.name,
+        count: g.count
       };
     });
   } else {
     renderedTabs = MODULE_REGISTRY.map(m => ({
       key: m.id,
-      slotIndex: null,
+      groupIndex: null,
       id: m.id,
       label: m.label,
       isImplemented: true,
-      name: m.name
+      name: m.name,
+      count: 1
     }));
   }
 
@@ -90,35 +93,47 @@ export function ModeRouter({
           <span className="active-mission-title">
             MISSION {activeMission.id} ({activeMission.modules.length} MODULES)
           </span>
-          {onClearMission && (
-            <button
-              type="button"
-              className="clear-mission-btn"
-              onClick={onClearMission}
-              title="Show all modules"
-            >
-              SHOW ALL (RESET) ✕
-            </button>
-          )}
+          <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+            {activeMission.isCustom && onEditMission && (
+              <button
+                type="button"
+                className="clear-mission-btn"
+                onClick={onEditMission}
+                title="Edit manuals selection"
+              >
+                ✏️ EDIT MANUALS
+              </button>
+            )}
+            {onClearMission && (
+              <button
+                type="button"
+                className="clear-mission-btn"
+                onClick={onClearMission}
+                title="Show all modules"
+              >
+                SHOW ALL (RESET) ✕
+              </button>
+            )}
+          </div>
         </div>
       )}
       <div className="mode-toggle-main">
         {renderedTabs.map(tab => {
           const isActive = activeMission
-            ? tab.isImplemented && tab.slotIndex === activeSlotIndex
+            ? tab.isImplemented && tab.groupIndex === activeGroupIndex
             : tab.isImplemented && activeMode === tab.id;
 
           return (
             <button
               key={tab.key}
               className={`mode-btn-main ${isActive ? 'active' : ''} ${!tab.isImplemented ? 'unimplemented' : ''}`}
-              id={tab.id.startsWith('unimplemented') ? undefined : `tab-${tab.id}-${tab.slotIndex ?? 'main'}`}
+              id={tab.id.startsWith('unimplemented') ? undefined : `tab-${tab.id}-${tab.groupIndex ?? 'main'}`}
               type="button"
               disabled={!tab.isImplemented}
               onClick={() => {
                 if (tab.isImplemented) {
-                  if (activeMission && onSelectSlot) {
-                    onSelectSlot(tab.slotIndex, tab.id);
+                  if (activeMission && onSelectGroup) {
+                    onSelectGroup(tab.groupIndex, tab.id, tab.count);
                   } else {
                     handleSelect(tab.id);
                   }

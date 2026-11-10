@@ -20,12 +20,18 @@ import { wofReadImage } from './wofOCR.js';
 
 export const KEY = 'bombvision_wof_rules_v2';
 
-export function WofModule({ isActive = true }) {
+export function WofModule({
+  isActive = true,
+  instanceIndex = 0,
+  totalInstances = 1,
+  primaryManual,
+  onPrimaryManualChange
+}) {
   const { copyOnDecode, setLastCopyString, setLastImage } = useAppState();
   const { showToast } = useToast();
   const { copy } = useClipboard();
 
-  const [rulesText, setRulesText] = useState(() => {
+  const [localRulesText, setLocalRulesText] = useState(() => {
     try {
       const sv = localStorage.getItem(KEY);
       return sv && sv.trim() ? sv : DEFAULT_RULES;
@@ -33,7 +39,15 @@ export function WofModule({ isActive = true }) {
       return DEFAULT_RULES;
     }
   });
-  const [rules, setRules] = useState(() => parseRules(rulesText));
+
+  // For instanceIndex > 0: if null, inherits primaryManual; if string, uses custom manual
+  const [customManual, setCustomManual] = useState(null);
+
+  const effectiveRulesText = instanceIndex > 0
+    ? (customManual !== null ? customManual : (primaryManual !== undefined ? primaryManual : DEFAULT_RULES))
+    : (primaryManual !== undefined ? primaryManual : localRulesText);
+
+  const rules = React.useMemo(() => parseRules(effectiveRulesText), [effectiveRulesText]);
   const [disp, setDisp] = useState('');
   const [btns, setBtns] = useState(['', '', '', '', '', '']);
   const [previewUri, setPreviewUri] = useState('');
@@ -60,21 +74,35 @@ export function WofModule({ isActive = true }) {
   }, [res.ok, res.ans, isActive]);
 
   const handleRulesChange = (text) => {
-    setRulesText(text);
-    const parsed = parseRules(text);
-    setRules(parsed);
-    try {
-      localStorage.setItem(KEY, text);
-    } catch (e) {}
+    if (instanceIndex > 0) {
+      setCustomManual(text);
+    } else {
+      if (onPrimaryManualChange) {
+        onPrimaryManualChange(text);
+      } else {
+        setLocalRulesText(text);
+      }
+      try {
+        localStorage.setItem(KEY, text);
+      } catch (e) {}
+    }
   };
 
   const handleRestoreDefaultRules = () => {
-    setRulesText(DEFAULT_RULES);
-    setRules(parseRules(DEFAULT_RULES));
-    try {
-      localStorage.setItem(KEY, DEFAULT_RULES);
-    } catch (e) {}
-    showToast('RESTORED DEFAULT WOF RULES ✓');
+    if (instanceIndex > 0) {
+      setCustomManual(DEFAULT_RULES);
+      showToast('RESET TO DEFAULT RULES (CUSTOM) ✓');
+    } else {
+      if (onPrimaryManualChange) {
+        onPrimaryManualChange(DEFAULT_RULES);
+      } else {
+        setLocalRulesText(DEFAULT_RULES);
+      }
+      try {
+        localStorage.setItem(KEY, DEFAULT_RULES);
+      } catch (e) {}
+      showToast('RESTORED DEFAULT WOF RULES ✓');
+    }
   };
 
   // Manual edits clear the low-confidence warning for that slot
@@ -187,6 +215,38 @@ export function WofModule({ isActive = true }) {
               📖 PASTE MANUAL RULES (STEP 1 &amp; STEP 2)
             </summary>
             <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+              {instanceIndex > 0 && (
+                <div className={`manual-inheritance-bar ${customManual !== null ? 'custom' : 'inherited'}`}>
+                  <span className="manual-link-badge">
+                    {customManual !== null
+                      ? `✨ CUSTOM MANUAL (INSTANCE #${instanceIndex + 1})`
+                      : '🔗 INHERITING INSTANCE #1 MANUAL (DEFAULT)'}
+                  </span>
+                  {customManual !== null ? (
+                    <button
+                      type="button"
+                      className="manual-revert-btn"
+                      onClick={() => {
+                        setCustomManual(null);
+                        showToast('REVERTED TO INSTANCE #1 MANUAL ✓');
+                      }}
+                    >
+                      ↩ REVERT TO INSTANCE #1 MANUAL
+                    </button>
+                  ) : (
+                    <span style={{ fontSize: '10.5px', opacity: 0.85 }}>
+                      Editing below overrides this instance only
+                    </span>
+                  )}
+                </div>
+              )}
+              {instanceIndex === 0 && totalInstances > 1 && (
+                <div className="manual-inheritance-bar inherited">
+                  <span className="manual-link-badge">
+                    ⭐ PRIMARY MANUAL — Shared with other instances unless customized
+                  </span>
+                </div>
+              )}
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
                 <label className="search-config-label" style={{ margin: 0 }}>
                   PASTE NEW MANUAL RULES HERE (AUTO-SAVED &amp; REAL-TIME):
@@ -200,7 +260,7 @@ export function WofModule({ isActive = true }) {
                 style={{ height: '160px', resize: 'vertical', fontSize: '12px', lineHeight: 1.45, fontFamily: 'monospace' }}
                 spellCheck={false}
                 placeholder="Paste Who's on First manual text (Step 1 & Step 2) here..."
-                value={rulesText}
+                value={effectiveRulesText}
                 onChange={e => handleRulesChange(e.target.value)}
               />
               <div style={{ display: 'flex', gap: '10px' }}>

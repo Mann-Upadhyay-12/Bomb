@@ -347,3 +347,244 @@
   cursor: not-allowed;
   border: 1px dashed var(--line);
 }
+
+/* Sidebar Mode Segmented Control */
+.sidebar-mode-toggle {
+  display: flex;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 3px;
+  gap: 4px;
+  margin: 0 4px 10px;
+}
+.sidebar-mode-btn {
+  flex: 1;
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 6px 8px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ink-soft);
+  cursor: pointer;
+  transition: all .12s ease;
+  text-align: center;
+}
+.sidebar-mode-btn:hover {
+  color: var(--ink);
+}
+.sidebar-mode-btn.active {
+  background: var(--brass);
+  color: #121419;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.2);
+}
+
+/* Custom Manuals Selector Layout */
+.custom-level-container {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.custom-presets-row {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  padding: 0 4px;
+}
+.custom-preset-btn {
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 10px;
+  font-weight: 700;
+  padding: 4px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  color: var(--ink);
+  cursor: pointer;
+  transition: all .12s ease;
+}
+.custom-preset-btn:hover {
+  border-color: var(--brass);
+  color: var(--brass);
+}
+
+.custom-modules-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 48vh;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+.custom-module-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 10px;
+  background: var(--paper-raised);
+  border: 1.5px solid var(--line);
+  border-radius: 10px;
+  gap: 8px;
+  transition: all .12s ease;
+  user-select: none;
+}
+.custom-module-row.has-count {
+  border-color: var(--brass);
+  background: rgba(229,184,75,0.06);
+}
+.custom-mod-info {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+  cursor: pointer;
+}
+.custom-mod-name {
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--ink);
+}
+.custom-mod-badge {
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 10px;
+  font-weight: 800;
+  background: var(--brass);
+  color: #121419;
+  padding: 2px 6px;
+  border-radius: 999px;
+}
+
+/* Stepper & Quick Add */
+.custom-stepper-wrap {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.custom-stepper-btn {
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 12px;
+  font-weight: 700;
+  width: 24px;
+  height: 24px;
+  border-radius: 4px;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  color: var(--ink);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: all .1s ease;
+}
+.custom-stepper-btn:hover {
+  border-color: var(--brass);
+  color: var(--brass);
+}
+.custom-count-disp {
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 12px;
+  font-weight: 700;
+  min-width: 18px;
+  text-align: center;
+  color: var(--brass);
+}
+.custom-quick-chips {
+  display: flex;
+  gap: 3px;
+  margin-left: 2px;
+}
+.custom-chip {
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 9.5px;
+  font-weight: 700;
+  padding: 2px 5px;
+  border-radius: 4px;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  color: var(--ink-soft);
+  cursor: pointer;
+}
+.custom-chip:hover {
+  border-color: var(--brass);
+  color: var(--ink);
+}
+
+/* Action Tray */
+.custom-action-tray {
+  margin-top: 8px;
+  padding: 10px;
+  background: var(--paper-raised);
+  border: 1.5px solid var(--brass);
+  border-radius: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.custom-summary-text {
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 11px;
+  color: var(--ink);
+  font-weight: 600;
+}
+.custom-start-btn {
+  width: 100%;
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: .06em;
+  padding: 10px 14px;
+  background: var(--brass);
+  color: #121419;
+  border: none;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: all .15s ease;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.25);
+}
+.custom-start-btn:hover:not(:disabled) {
+  background: var(--brass-deep);
+  color: #fff;
+}
+.custom-start-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* Stacked Multi-Instance Cards for generic repeated modules (matching wireseq.html style) */
+.multi-instance-container {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+.multi-instance-card {
+  background: var(--paper-raised);
+  border: 1.5px solid var(--line);
+  border-radius: 16px;
+  padding: 18px;
+  box-shadow: var(--shadow-out);
+  transition: border-color .15s ease, box-shadow .15s ease;
+}
+.multi-instance-card.active-instance {
+  border-color: var(--brass);
+  box-shadow: 0 0 0 2px var(--brass), var(--shadow-out);
+}
+.multi-instance-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding-bottom: 8px;
+  margin-bottom: 12px;
+  border-bottom: 1px dashed var(--line);
+  font-family: ui-monospace, Consolas, monospace;
+}
+.multi-instance-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--brass);
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+

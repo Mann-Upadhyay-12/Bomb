@@ -16,23 +16,39 @@ import { CopyLines } from '../../core/components/CopyLines.jsx';
 import { WorkingPanel } from '../../core/components/WorkingPanel.jsx';
 import { SimonsWorking } from './working.jsx';
 
-export function SimonsModule({ isActive = true }) {
+export const SIMON_RULES_KEY = 'bombvision_simon_rules';
+
+export function SimonsModule({
+  isActive = true,
+  instanceIndex = 0,
+  totalInstances = 1,
+  primaryManual,
+  onPrimaryManualChange
+}) {
   const { copyOnDecode, setLastCopyString, setLastImage } = useAppState();
   const { showToast } = useToast();
   const { copy } = useClipboard();
 
-  const [rulesText, setRulesText] = useState(() => {
+  const [localRulesText, setLocalRulesText] = useState(() => {
     try {
-      const sv = localStorage.getItem('bombvision_simon_rules');
+      const sv = localStorage.getItem(SIMON_RULES_KEY);
       return sv && sv.trim() ? sv : SIMON_DEFAULT_RULES;
     } catch (e) {
       return SIMON_DEFAULT_RULES;
     }
   });
-  const [rules, setRules] = useState(() => parseSimonRules(rulesText) || {
+
+  const [customManual, setCustomManual] = useState(null);
+
+  const effectiveRulesText = instanceIndex > 0
+    ? (customManual !== null ? customManual : (primaryManual !== undefined ? primaryManual : SIMON_DEFAULT_RULES))
+    : (primaryManual !== undefined ? primaryManual : localRulesText);
+
+  const rules = React.useMemo(() => parseSimonRules(effectiveRulesText) || {
     even: { R: 'R', B: 'G', Y: 'Y', G: 'B' },
     odd: { R: 'G', B: 'R', Y: 'B', G: 'Y' }
-  });
+  }, [effectiveRulesText]);
+
   const [stageParity, setStageParity] = useState('even'); // 'even' or 'odd'
   const [entries, setEntries] = useState([]);
   const [previewUri, setPreviewUri] = useState('');
@@ -136,19 +152,31 @@ export function SimonsModule({ isActive = true }) {
   };
 
   const handleRulesChange = (text) => {
-    setRulesText(text);
-    const parsed = parseSimonRules(text);
-    if (parsed) {
-      setRules(parsed);
-      try { localStorage.setItem('bombvision_simon_rules', text); } catch (e) {}
+    if (instanceIndex > 0) {
+      setCustomManual(text);
+    } else {
+      if (onPrimaryManualChange) {
+        onPrimaryManualChange(text);
+      } else {
+        setLocalRulesText(text);
+      }
+      try { localStorage.setItem(SIMON_RULES_KEY, text); } catch (e) {}
     }
   };
 
   const handleRestoreDefaultRules = () => {
-    setRulesText(SIMON_DEFAULT_RULES);
-    setRules(parseSimonRules(SIMON_DEFAULT_RULES));
-    try { localStorage.setItem('bombvision_simon_rules', SIMON_DEFAULT_RULES); } catch (e) {}
-    showToast('RESTORED DEFAULT SIMON RULES ✓');
+    if (instanceIndex > 0) {
+      setCustomManual(SIMON_DEFAULT_RULES);
+      showToast('RESET TO DEFAULT SIMON RULES (CUSTOM) ✓');
+    } else {
+      if (onPrimaryManualChange) {
+        onPrimaryManualChange(SIMON_DEFAULT_RULES);
+      } else {
+        setLocalRulesText(SIMON_DEFAULT_RULES);
+      }
+      try { localStorage.setItem(SIMON_RULES_KEY, SIMON_DEFAULT_RULES); } catch (e) {}
+      showToast('RESTORED DEFAULT SIMON RULES ✓');
+    }
   };
 
   const handleClear = () => {
@@ -238,6 +266,38 @@ export function SimonsModule({ isActive = true }) {
               📖 MANUAL RULES — PASTE &amp; PARSE (EVEN / ODD DISARMED RULES)
             </summary>
             <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+              {instanceIndex > 0 && (
+                <div className={`manual-inheritance-bar ${customManual !== null ? 'custom' : 'inherited'}`}>
+                  <span className="manual-link-badge">
+                    {customManual !== null
+                      ? `✨ CUSTOM MANUAL (INSTANCE #${instanceIndex + 1})`
+                      : '🔗 INHERITING INSTANCE #1 MANUAL (DEFAULT)'}
+                  </span>
+                  {customManual !== null ? (
+                    <button
+                      type="button"
+                      className="manual-revert-btn"
+                      onClick={() => {
+                        setCustomManual(null);
+                        showToast('REVERTED TO INSTANCE #1 MANUAL ✓');
+                      }}
+                    >
+                      ↩ REVERT TO INSTANCE #1 MANUAL
+                    </button>
+                  ) : (
+                    <span style={{ fontSize: '10.5px', opacity: 0.85 }}>
+                      Editing below overrides this instance only
+                    </span>
+                  )}
+                </div>
+              )}
+              {instanceIndex === 0 && totalInstances > 1 && (
+                <div className="manual-inheritance-bar inherited">
+                  <span className="manual-link-badge">
+                    ⭐ PRIMARY MANUAL — Shared with other instances unless customized
+                  </span>
+                </div>
+              )}
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
                 <label className="search-config-label" style={{ margin: 0 }}>
                   PASTE SIMON SAYS MANUAL RULES:
@@ -248,7 +308,7 @@ export function SimonsModule({ isActive = true }) {
                 style={{ height: '140px', resize: 'vertical', fontSize: '12px', lineHeight: 1.45, fontFamily: 'monospace' }}
                 spellCheck={false}
                 placeholder="Paste Simon Says manual text here..."
-                value={rulesText}
+                value={effectiveRulesText}
                 onChange={e => handleRulesChange(e.target.value)}
               />
               <div style={{ display: 'flex', gap: '10px' }}>

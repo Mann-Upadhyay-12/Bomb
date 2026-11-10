@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import { useAppState } from './core/AppStateContext.jsx';
 import { useTheme } from './core/ThemeContext.jsx';
 import { useToast } from './core/ToastContext.jsx';
@@ -28,40 +28,138 @@ import { SymbolsModule, symbolsModule } from './modules/symbols/index.jsx';
 import { ButtonModule, buttonModule } from './modules/button/index.jsx';
 import { BalanceModule, balanceModule } from './modules/balance/index.jsx';
 
+import { MASTER_PASSWORDS } from './modules/password/passwordSolver.js';
+import { parseChecklist } from './modules/button/buttonSolver.js';
+import { DEFAULT_RULES } from './modules/wof/wofSolver.js';
+import { SIMON_DEFAULT_RULES } from './modules/simons/simonsSolver.js';
+
 export function App() {
-  const { appMode, setAppMode, prefixHash, setPrefixHash } = useAppState();
+  const {
+    appMode,
+    setAppMode,
+    prefixHash,
+    setPrefixHash,
+    clearOnReload,
+    setClearOnReload,
+    clearPuzzleMemory
+  } = useAppState();
   const { isDark, bgColor, setBgColor, bgImage, setBgImage } = useTheme();
   const { toastMsg, show: showToast } = useToast();
   const [view, setView] = useState('main'); // 'main' or 'about'
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [activeMission, setActiveMission] = useState(null);
-  const [activeSlotIndex, setActiveSlotIndex] = useState(0);
+  const [activeGroupIndex, setActiveGroupIndex] = useState(0);
+  const [activeInstances, setActiveInstances] = useState({});
+
+  // Shared state across multi-instance modules
+  const [sharedPasswordWords, setSharedPasswordWords] = useState(() => {
+    try {
+      return localStorage.getItem('bombvision_password_words') || MASTER_PASSWORDS.join(' ');
+    } catch (e) {
+      return MASTER_PASSWORDS.join(' ');
+    }
+  });
+
+  const [sharedButtonChecklist, setSharedButtonChecklist] = useState(() => {
+    try {
+      return localStorage.getItem('bombvision_button_checklist') || '';
+    } catch (e) {
+      return '';
+    }
+  });
+
+  const [sharedButtonFacts, setSharedButtonFacts] = useState(() => {
+    const f = { serial: '', total: '', nonNeedy: '', needy: '', buttonMods: '' };
+    try {
+      const parsed = parseChecklist(localStorage.getItem('bombvision_button_checklist') || '').facts;
+      if (parsed.serial) f.serial = parsed.serial;
+      ['total', 'nonNeedy', 'needy', 'buttonMods'].forEach(k => {
+        if (Number.isFinite(parsed[k])) f[k] = String(parsed[k]);
+      });
+    } catch (e) {}
+    return f;
+  });
+
+  const [wofPrimaryManual, setWofPrimaryManual] = useState(() => {
+    try {
+      const sv = localStorage.getItem('bombvision_wof_rules_v2');
+      return sv && sv.trim() ? sv : DEFAULT_RULES;
+    } catch (e) {
+      return DEFAULT_RULES;
+    }
+  });
+
+  const [simonPrimaryManual, setSimonPrimaryManual] = useState(() => {
+    try {
+      const sv = localStorage.getItem('bombvision_simon_rules');
+      return sv && sv.trim() ? sv : SIMON_DEFAULT_RULES;
+    } catch (e) {
+      return SIMON_DEFAULT_RULES;
+    }
+  });
+
+  // Group identical modules within a mission so repeated instances belong to a single tab/group
+  const missionGroups = useMemo(() => {
+    if (!activeMission || !Array.isArray(activeMission.modules)) return [];
+    const groups = [];
+    const seenMap = {};
+    activeMission.modules.forEach(modName => {
+      if (seenMap[modName] !== undefined) {
+        groups[seenMap[modName]].count++;
+      } else {
+        const known = KNOWN_MODULE_NAMES[modName];
+        seenMap[modName] = groups.length;
+        groups.push({
+          name: modName,
+          count: 1,
+          id: known ? known.id : null,
+          isImplemented: Boolean(known && known.isImplemented)
+        });
+      }
+    });
+    return groups;
+  }, [activeMission]);
 
   const handleSelectMission = (mission) => {
     setActiveMission(mission);
-    setActiveSlotIndex(0);
-    // Find first implemented module in this mission
+    setActiveGroupIndex(0);
     if (mission && Array.isArray(mission.modules)) {
-      const firstImplIdx = mission.modules.findIndex(name => {
-        const info = KNOWN_MODULE_NAMES[name];
-        return info && info.isImplemented;
+      // Find first implemented group
+      const groups = [];
+      const seenMap = {};
+      mission.modules.forEach(modName => {
+        if (seenMap[modName] !== undefined) {
+          groups[seenMap[modName]].count++;
+        } else {
+          const known = KNOWN_MODULE_NAMES[modName];
+          seenMap[modName] = groups.length;
+          groups.push({
+            name: modName,
+            count: 1,
+            id: known ? known.id : null,
+            isImplemented: Boolean(known && known.isImplemented)
+          });
+        }
       });
+      const firstImplIdx = groups.findIndex(g => g.isImplemented);
       if (firstImplIdx >= 0) {
-        setActiveSlotIndex(firstImplIdx);
-        setAppMode(KNOWN_MODULE_NAMES[mission.modules[firstImplIdx]].id);
+        setActiveGroupIndex(firstImplIdx);
+        setAppMode(groups[firstImplIdx].id);
       }
     }
     setIsSidebarOpen(false);
   };
 
-  const handleSelectSlot = (slotIdx, modId) => {
-    setActiveSlotIndex(slotIdx);
-    setAppMode(modId);
+  const handleSelectGroup = (groupIdx, modId) => {
+    setActiveGroupIndex(groupIdx);
+    if (modId) {
+      setAppMode(modId);
+    }
   };
 
   const handleSelectAll = () => {
     setActiveMission(null);
-    setActiveSlotIndex(0);
+    setActiveGroupIndex(0);
     setIsSidebarOpen(false);
   };
 
@@ -92,7 +190,7 @@ export function App() {
   const currentMeta = moduleMeta[appMode] || minesModule;
 
   // Render module component by ID
-  const renderModuleById = (id, isActive = true) => {
+  const renderModuleById = (id, isActive = true, count = 1, instIdx = 0, totalInst = 1) => {
     switch (id) {
       case 'mines':
         return <MinesModule isActive={isActive} />;
@@ -103,9 +201,16 @@ export function App() {
       case 'search':
         return <SearchModule isActive={isActive} />;
       case 'maze':
-        return <MazeModule isActive={isActive} />;
+        return <MazeModule isActive={isActive} initialCount={count} />;
       case 'password':
-        return <PasswordModule isActive={isActive} />;
+        return (
+          <PasswordModule
+            isActive={isActive}
+            sharedWords={sharedPasswordWords}
+            onSharedWordsChange={setSharedPasswordWords}
+            instanceIndex={instIdx}
+          />
+        );
       case 'switches':
         return <SwitchesModule isActive={isActive} />;
       case 'diagram':
@@ -113,7 +218,15 @@ export function App() {
       case 'piano':
         return <PianoModule isActive={isActive} />;
       case 'wof':
-        return <WofModule isActive={isActive} />;
+        return (
+          <WofModule
+            isActive={isActive}
+            instanceIndex={instIdx}
+            totalInstances={totalInst}
+            primaryManual={wofPrimaryManual}
+            onPrimaryManualChange={setWofPrimaryManual}
+          />
+        );
       case 'knob':
         return <KnobModule isActive={isActive} />;
       case 'cube':
@@ -121,17 +234,34 @@ export function App() {
       case 'logic':
         return <LogicModule isActive={isActive} />;
       case 'chess':
-        return <ChessModule isActive={isActive} />;
+        return <ChessModule isActive={isActive} initialCount={count} />;
       case 'simons':
-        return <SimonsModule isActive={isActive} />;
+        return (
+          <SimonsModule
+            isActive={isActive}
+            instanceIndex={instIdx}
+            totalInstances={totalInst}
+            primaryManual={simonPrimaryManual}
+            onPrimaryManualChange={setSimonPrimaryManual}
+          />
+        );
       case 'wireseq':
-        return <WireseqModule isActive={isActive} />;
+        return <WireseqModule isActive={isActive} initialCount={count} />;
       case 'complexwires':
         return <ComplexWiresModule isActive={isActive} />;
       case 'symbols':
         return <SymbolsModule isActive={isActive} />;
       case 'button':
-        return <ButtonModule isActive={isActive} />;
+        return (
+          <ButtonModule
+            isActive={isActive}
+            sharedChecklist={sharedButtonChecklist}
+            onSharedChecklistChange={setSharedButtonChecklist}
+            sharedFacts={sharedButtonFacts}
+            onSharedFactsChange={setSharedButtonFacts}
+            instanceIndex={instIdx}
+          />
+        );
       case 'balance':
         return <BalanceModule isActive={isActive} />;
       default:
@@ -180,9 +310,10 @@ export function App() {
             currentMode={appMode}
             onSelectMode={(id) => setAppMode(id)}
             activeMission={activeMission}
-            activeSlotIndex={activeSlotIndex}
-            onSelectSlot={handleSelectSlot}
+            activeGroupIndex={activeGroupIndex}
+            onSelectGroup={handleSelectGroup}
             onClearMission={handleSelectAll}
+            onEditMission={() => setIsSidebarOpen(true)}
           />
 
           {/* Module Header */}
@@ -194,26 +325,76 @@ export function App() {
             dangerouslySetInnerHTML={{ __html: currentMeta.sub }}
           />
 
-          {/* Active Module UI: In mission mode, render each slot independently so repeated modules are separate windows */}
-          {activeMission && Array.isArray(activeMission.modules) ? (
+          {/* Active Module UI: In mission mode, render grouped modules */}
+          {activeMission && missionGroups.length > 0 ? (
             <div className="mission-modules-container">
-              {activeMission.modules.map((modName, slotIdx) => {
-                const known = KNOWN_MODULE_NAMES[modName];
-                if (!known || !known.isImplemented) return null;
-                const isSlotActive = activeSlotIndex === slotIdx;
+              {missionGroups.map((group, groupIdx) => {
+                if (!group.isImplemented || !group.id) return null;
+                const isGroupActive = activeGroupIndex === groupIdx;
                 return (
                   <div
-                    key={`mission-${activeMission.id}-slot-${slotIdx}-${known.id}`}
+                    key={`mission-${activeMission.id}-group-${groupIdx}-${group.id}`}
                     className="mission-module-window"
-                    style={{ display: isSlotActive ? 'block' : 'none' }}
+                    style={{ display: isGroupActive ? 'block' : 'none' }}
                   >
-                    {renderModuleById(known.id, isSlotActive)}
+                    {/* If module natively supports multi-count (wireseq, chess, maze) or count is 1 */}
+                    {['wireseq', 'chess', 'maze'].includes(group.id) || group.count === 1 ? (
+                      renderModuleById(group.id, isGroupActive, group.count, 0, group.count)
+                    ) : (
+                      /* For other modules repeated N times, render sleek instance switcher */
+                      <div className="multi-instance-container">
+                        <div className="instance-switcher-bar">
+                          <div className="instance-switcher-left">
+                            <span className="instance-switcher-title">
+                              {moduleMeta[group.id]?.tabLabel?.split(' ')[0] || '⚡'} INSTANCES:
+                            </span>
+                            <div className="instance-pills">
+                              {Array.from({ length: group.count }, (_, instIdx) => {
+                                const isCurrentInst = (activeInstances[group.id] || 0) === instIdx;
+                                return (
+                                  <button
+                                    key={`pill-${group.id}-${instIdx}`}
+                                    type="button"
+                                    className={`instance-pill ${isCurrentInst ? 'active' : ''}`}
+                                    onClick={() => setActiveInstances(prev => ({ ...prev, [group.id]: instIdx }))}
+                                    title={`Switch to Instance #${instIdx + 1}`}
+                                  >
+                                    #{instIdx + 1}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
+                          <div className="instance-switcher-meta">
+                            Solving {(activeInstances[group.id] || 0) + 1} of {group.count}
+                          </div>
+                        </div>
+
+                        {Array.from({ length: group.count }, (_, instIdx) => {
+                          const isCurrentInst = (activeInstances[group.id] || 0) === instIdx;
+                          return (
+                            <div
+                              key={`inst-${group.id}-${instIdx}`}
+                              style={{ display: isCurrentInst ? 'block' : 'none' }}
+                            >
+                              {renderModuleById(
+                                group.id,
+                                isGroupActive && isCurrentInst,
+                                group.count,
+                                instIdx,
+                                group.count
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
                   </div>
                 );
               })}
             </div>
           ) : (
-            renderModuleById(appMode, true)
+            renderModuleById(appMode, true, 1)
           )}
 
           {/* About / Settings Footer */}
@@ -258,6 +439,38 @@ export function App() {
                   Prefix copied message with <code># </code> (e.g. <code># A5 C4</code>)
                 </span>
               </label>
+            </div>
+          </div>
+          <div className="about-panel bg-panel">
+            <div className="bg-panel-title">PUZZLE MEMORY &amp; REFRESH SETTINGS</div>
+            <div className="bg-row" style={{ flexDirection: 'column', alignItems: 'flex-start', gap: '12px' }}>
+              <label className="setting-check-label" htmlFor="clearOnReloadToggle">
+                <input
+                  type="checkbox"
+                  id="clearOnReloadToggle"
+                  className="setting-checkbox"
+                  checked={clearOnReload}
+                  onChange={(e) => setClearOnReload(e.target.checked)}
+                />
+                <span className="setting-check-text">
+                  <b>Auto-clear puzzle memory on refresh (F5 / Ctrl+F5)</b> &mdash; Clears previously read manuals, maze walls, button checklists, and stage memory so each stage opens completely clean.
+                </span>
+              </label>
+              <div>
+                <button
+                  type="button"
+                  className="bg-btn"
+                  style={{ color: '#EF5350', borderColor: 'rgba(239, 83, 80, 0.4)' }}
+                  onClick={() => {
+                    clearPuzzleMemory();
+                    showToast('All puzzle memory cleared ✓');
+                    setTimeout(() => window.location.reload(), 350);
+                  }}
+                  title="Immediately wipes all stored manuals, walls, and stage state"
+                >
+                  🗑️ CLEAR ALL PUZZLE MEMORY NOW
+                </button>
+              </div>
             </div>
           </div>
           <div className="about-panel bg-panel">

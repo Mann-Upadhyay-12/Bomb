@@ -1,29 +1,267 @@
 /* Maze Mode Styles */
-  /* Maze mode */
-  .maze-config { display: none; flex-direction: column; gap: 12px; margin-bottom: 20px; padding: 18px 20px; background: var(--paper-raised); border: 1px solid var(--line); border-radius: 16px; box-shadow: var(--shadow-out); }
-  .maze-upload-row { display: flex; gap: 14px; flex-wrap: wrap; }
-  .maze-upload-card { flex: 1; min-width: 220px; background: var(--paper); border: 1.5px dashed var(--line); border-radius: 12px; padding: 12px 14px; display: flex; flex-direction: column; gap: 6px; transition: border-color .15s ease, background .15s ease, transform .1s ease; }
-  .maze-upload-card.drag { border-color: var(--brass) !important; background: rgba(229,184,75,0.12) !important; transform: scale(1.01); }
-  .maze-upload-card-title { font-family: ui-monospace, 'Cascadia Code', Consolas, monospace; font-size: 11px; font-weight: 700; letter-spacing: .1em; color: var(--brass); }
-  .maze-status-tag { font-family: ui-monospace, 'Cascadia Code', Consolas, monospace; font-size: 11px; color: var(--ink-soft); }
-  .maze-cell { width: 44px; height: 44px; background: #181C24; border: 1px solid var(--line); display: flex; flex-direction: column; align-items: center; justify-content: center; font-family: ui-monospace, 'Cascadia Code', Consolas, monospace; font-size: 12px; font-weight: 700; color: var(--ink-soft); cursor: pointer; position: relative; user-select: none; transition: transform 0.08s ease, background 0.1s ease; box-sizing: border-box; }
-  .maze-cell:hover { transform: scale(1.08); z-index: 5; }
-  .maze-cell.wall-u { border-top: 3.5px solid var(--brass) !important; }
-  .maze-cell.wall-d { border-bottom: 3.5px solid var(--brass) !important; }
-  .maze-cell.wall-l { border-left: 3.5px solid var(--brass) !important; }
-  .maze-cell.wall-r { border-right: 3.5px solid var(--brass) !important; }
-  .maze-cell.start-cell { background: rgba(239,83,80,0.28) !important; color: #EF5350 !important; box-shadow: inset 0 0 10px rgba(239,83,80,0.3); }
-  .maze-cell.goal-cell { background: rgba(229,184,75,0.28) !important; color: var(--brass) !important; box-shadow: inset 0 0 10px rgba(229,184,75,0.3); }
-  .maze-cell.path-cell { background: rgba(72,187,120,0.25) !important; color: #68D391 !important; box-shadow: inset 0 0 8px rgba(72,187,120,0.3); }
-  .maze-cell .cell-coord { font-size: 7.5px; position: absolute; top: 2px; left: 3px; opacity: 0.5; }
-  [data-theme="parchment"] .maze-upload-card.drag { border-color: var(--brass-deep) !important; background: rgba(173,122,46,0.1) !important; }
-  [data-theme="parchment"] .maze-upload-card-title { color: var(--brass-deep); }
-  [data-theme="parchment"] .maze-cell { background: var(--paper-raised); }
-  [data-theme="parchment"] .maze-cell.wall-u { border-top: 3.5px solid var(--brass-deep) !important; }
-  [data-theme="parchment"] .maze-cell.wall-d { border-bottom: 3.5px solid var(--brass-deep) !important; }
-  [data-theme="parchment"] .maze-cell.wall-l { border-left: 3.5px solid var(--brass-deep) !important; }
-  [data-theme="parchment"] .maze-cell.wall-r { border-right: 3.5px solid var(--brass-deep) !important; }
-  [data-theme="parchment"] .maze-cell.start-cell { background: rgba(176,74,58,0.2) !important; color: #B04A3A !important; box-shadow: inset 0 0 10px rgba(176,74,58,0.3); }
-  [data-theme="parchment"] .maze-cell.goal-cell { background: rgba(173,122,46,0.22) !important; color: var(--brass-deep) !important; box-shadow: inset 0 0 10px rgba(173,122,46,0.3); }
-  [data-theme="parchment"] .maze-cell.path-cell { background: rgba(62,124,74,0.22) !important; color: var(--select-green-deep) !important; box-shadow: inset 0 0 8px rgba(62,124,74,0.3); }
+.maze-config {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin-bottom: 24px;
+}
+.maze-card {
+  background: var(--paper-raised);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  padding: 20px;
+  box-shadow: var(--shadow-out);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.maze-card-lbl {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-family: ui-monospace, 'Cascadia Code', Consolas, monospace;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .12em;
+  color: var(--brass);
+  flex-wrap: wrap;
+  gap: 8px;
+}
+[data-theme="parchment"] .maze-card-lbl { color: var(--brass-deep); }
 
+/* Dropzones */
+.maze-drop {
+  border: 2px dashed var(--brass);
+  border-radius: 14px;
+  padding: 16px;
+  text-align: center;
+  cursor: pointer;
+  transition: all .15s;
+  user-select: none;
+  background: rgba(0,0,0,0.15);
+}
+.maze-drop:hover, .maze-drop.drag {
+  background: rgba(229,184,75,.12);
+  border-color: #ffd778;
+}
+.maze-drop b {
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: 16px;
+  display: block;
+  margin-bottom: 4px;
+  color: var(--ink);
+}
+.maze-drop span {
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 11px;
+  color: var(--ink-soft);
+}
+
+/* Manual Thumbnails Grid */
+.maze-mgrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+  gap: 10px;
+  margin-top: 14px;
+}
+.maze-mcard {
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+.maze-mcard canvas {
+  width: 100%;
+  max-width: 90px;
+  border-radius: 6px;
+  background: #101216;
+}
+.maze-mt {
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--brass);
+}
+
+/* 8 Bomb Cards Grid */
+.maze-bgrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 16px;
+}
+.maze-bomb {
+  background: var(--paper);
+  border: 1.5px solid var(--line);
+  border-radius: 16px;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  cursor: pointer;
+  transition: all .15s ease;
+}
+.maze-bomb:hover {
+  border-color: var(--brass);
+}
+.maze-bomb.active {
+  border-color: var(--brass);
+  box-shadow: 0 0 0 1.5px var(--brass);
+  background: rgba(229,184,75,0.04);
+}
+.maze-bhead {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+.maze-bt {
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--brass);
+}
+.maze-bz {
+  border: 1px dashed var(--line);
+  border-radius: 10px;
+  padding: 8px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 10px;
+  color: var(--ink-soft);
+  transition: all .15s;
+}
+.maze-bz canvas {
+  width: 44px;
+  height: 44px;
+  border-radius: 6px;
+  background: #101216;
+  flex: none;
+}
+.maze-bz:hover {
+  border-color: var(--brass);
+  background: rgba(229,184,75,.08);
+}
+
+/* Interactive Mini 8x8 Grid for each Bomb */
+.maze-mini {
+  display: grid;
+  grid-template-columns: repeat(8, 22px);
+  gap: 1px;
+  margin: 0 auto;
+  user-select: none;
+}
+.maze-mc {
+  width: 22px;
+  height: 22px;
+  background: #14171E;
+  border: 0.5px solid rgba(255,255,255,.06);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 9px;
+  font-weight: 700;
+  color: var(--ink-soft);
+  cursor: pointer;
+  box-sizing: border-box;
+}
+.maze-mc.u { border-top: 2px solid var(--brass); }
+.maze-mc.d { border-bottom: 2px solid var(--brass); }
+.maze-mc.l { border-left: 2px solid var(--brass); }
+.maze-mc.r { border-right: 2px solid var(--brass); }
+.maze-mc.s { background: rgba(239,83,80,.4); color: #EF5350; }
+.maze-mc.g { background: rgba(255,215,0,.4); color: #FFD700; }
+.maze-mc.p { background: rgba(76,175,80,.35); color: #81C784; }
+
+.maze-pill {
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 11px;
+  font-weight: 700;
+  background: var(--paper-raised);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 6px 10px;
+  color: #81C784;
+  word-break: break-all;
+  text-align: center;
+}
+.maze-pill.bad {
+  color: #EF9A9A;
+}
+
+/* Batch Answers Summary */
+.maze-ans {
+  background: var(--paper-raised);
+  border: 1.5px solid var(--brass);
+  border-radius: 18px;
+  padding: 20px;
+  box-shadow: var(--shadow-out);
+}
+.maze-arow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 8px 14px;
+  margin-top: 8px;
+  font-family: ui-monospace, Consolas, monospace;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.maze-alab {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--brass);
+  min-width: 70px;
+}
+.maze-atxt {
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: .05em;
+  word-break: break-all;
+  flex: 1;
+  color: #81C784;
+}
+.maze-atxt.none {
+  color: var(--ink-soft);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+/* Single Maze Grid (full-size) */
+.maze-cell {
+  width: 44px;
+  height: 44px;
+  background: #181C24;
+  border: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  font-family: ui-monospace, 'Cascadia Code', Consolas, monospace;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink-soft);
+  cursor: pointer;
+  position: relative;
+  user-select: none;
+  transition: transform 0.08s ease, background 0.1s ease;
+  box-sizing: border-box;
+}
+.maze-cell:hover { transform: scale(1.08); z-index: 5; }
+.maze-cell.wall-u { border-top: 3.5px solid var(--brass) !important; }
+.maze-cell.wall-d { border-bottom: 3.5px solid var(--brass) !important; }
+.maze-cell.wall-l { border-left: 3.5px solid var(--brass) !important; }
+.maze-cell.wall-r { border-right: 3.5px solid var(--brass) !important; }
+.maze-cell.start-cell { background: rgba(239,83,80,0.28) !important; color: #EF5350 !important; }
+.maze-cell.goal-cell { background: rgba(229,184,75,0.28) !important; color: var(--brass) !important; }
+.maze-cell.path-cell { background: rgba(72,187,120,0.25) !important; color: #68D391 !important; }

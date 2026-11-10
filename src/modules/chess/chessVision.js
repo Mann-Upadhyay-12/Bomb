@@ -263,3 +263,81 @@ export function imageToData(img) {
   ctx.drawImage(img, 0, 0, W, H);
   return { cv, data: ctx.getImageData(0, 0, W, H).data, W, H };
 }
+
+// Detects strip layout for 1x1, 1x2, 1x3 ... up to 1x9 (9 max)
+export function detectChessStripLayout(W, H, maxCount = 9) {
+  if (!W || !H) return { cols: 1, rows: 1, count: 1, orientation: 'square' };
+  const rV = H / W;
+  const rH = W / H;
+  if (rH >= 1.35) {
+    const cols = Math.max(1, Math.min(maxCount, Math.round(rH)));
+    return { cols, rows: 1, count: cols, orientation: 'horizontal' };
+  }
+  if (rV >= 1.35) {
+    const rows = Math.max(1, Math.min(maxCount, Math.round(rV)));
+    return { cols: 1, rows, count: rows, orientation: 'vertical' };
+  }
+  return { cols: 1, rows: 1, count: 1, orientation: 'square' };
+}
+
+export function isChessStrip(img) {
+  const w = img.naturalWidth || img.width;
+  const h = img.naturalHeight || img.height;
+  if (!w || !h) return false;
+  const r = h / w;
+  return r >= 1.35 || r <= (1 / 1.35);
+}
+
+// Auto-detects boards in a strip (1x1, 1x2, 1x3 ... 1x9)
+export function locateBoards(data, W, H, color, NB = 5) {
+  const found = findBoards(data, W, H);
+  if (found.length === NB) return { boards: found, fallback: false, foundCount: found.length };
+  const rects = [];
+  const isHorizontal = W > H && (W / H) >= 1.35;
+  for (let i = 0; i < NB; i++) {
+    if (isHorizontal) {
+      rects.push({
+        x0: Math.floor(i * W / NB),
+        y0: 0,
+        x1: Math.floor((i + 1) * W / NB),
+        y1: H
+      });
+    } else {
+      rects.push({
+        x0: 0,
+        y0: Math.floor(i * H / NB),
+        x1: W,
+        y1: Math.floor((i + 1) * H / NB)
+      });
+    }
+  }
+  return {
+    boards: rects.map(rc => {
+      const b = findBoards(data, W, H, rc)[0];
+      if (b) return b;
+      // Fallback: use slice rectangle directly if board contour wasn't isolated
+      const padX = Math.round((rc.x1 - rc.x0) * 0.05);
+      const padY = Math.round((rc.y1 - rc.y0) * 0.05);
+      return {
+        x: rc.x0 + padX,
+        y: rc.y0 + padY,
+        w: (rc.x1 - rc.x0) - 2 * padX,
+        h: (rc.y1 - rc.y0) - 2 * padY
+      };
+    }),
+    fallback: true,
+    foundCount: found.length
+  };
+}
+
+export function drawCrop(src, board, target) {
+  if (!src || !target) return;
+  const pad = board ? board.w * 0.12 : 0;
+  const sx = board ? Math.max(0, board.x - pad) : 0;
+  const sy = board ? Math.max(0, board.y - pad) : 0;
+  const sw = board ? Math.min(src.width - sx, board.w + 2 * pad) : src.width;
+  const sh = board ? Math.min(src.height - sy, board.h + 2 * pad) : src.height;
+  const ctx = target.getContext('2d');
+  ctx.drawImage(src, sx, sy, sw, sh, 0, 0, target.width, target.height);
+}
+

@@ -1,4 +1,4 @@
-import React, { useState, useId } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   WS_DEFAULT_MANUAL,
   WS_STAGES,
@@ -6,406 +6,552 @@ import {
   wsParseManual,
   wsSolveAll,
   wsCountsBefore,
-  wsParseQuick,
   wsReadImage
 } from './wireseqRules.js';
-import { Dropzone } from '../../core/Dropzone.jsx';
 import { useAppState } from '../../core/AppStateContext.jsx';
 import { useToast } from '../../core/ToastContext.jsx';
 import { useClipboard } from '../../core/useClipboard.js';
-import { ModuleLayout } from '../../core/components/ModuleLayout.jsx';
-import { ModuleInput } from '../../core/components/ModuleInput.jsx';
-import { AnswerPanel } from '../../core/components/AnswerPanel.jsx';
-import { CopyLines } from '../../core/components/CopyLines.jsx';
-import { WorkingPanel } from '../../core/components/WorkingPanel.jsx';
-import { WireseqWorking } from './working.jsx';
 
-export function WireseqModule({ isActive = true }) {
+export const wireseqModule = {
+  eyebrow: "HEIST BOMB SOLVER — WIRE SEQUENCES",
+  title: "Wire Sequences Solver",
+  sub: "Drop screenshot(s), paste with Ctrl+V, or browse — solve 1 to 9 Wire Sequences concurrently."
+};
+
+const MAX_MODULES = 9;
+
+const blankModule = () => ({
+  stages: Array.from({ length: WS_STAGES }, wsBlankStage),
+  stageNo: 1, // 1..5
+  thumbs: Array(WS_STAGES).fill(null),
+  previews: Array(WS_STAGES).fill(null),
+  notes: Array(WS_STAGES).fill('')
+});
+
+export function WireseqModule({ isActive = true, initialCount = 1 }) {
   const { copyOnDecode, setLastCopyString, setLastImage } = useAppState();
   const { showToast } = useToast();
   const { copy } = useClipboard();
-  const uid = useId(); // per-instance ids: missions can show the same module several times
 
-  // All 5 stages are kept; counts are recomputed from earlier stages every render,
-  // so correcting an earlier stage re-flows the later answers (matches the original).
-  const [stages, setStages] = useState(() => Array.from({ length: WS_STAGES }, wsBlankStage));
-  const [thumbs, setThumbs] = useState(() => Array(WS_STAGES).fill(null));
-  const [active, setActive] = useState(0); // 0-based stage index
-  const [quickText, setQuickText] = useState('');
-  const [status, setStatus] = useState({ text: '', ok: null });
+  // Active module count (1..9), defaults to initialCount or 3
+  const [activeModuleCount, setActiveModuleCount] = useState(() => Math.max(1, Math.min(MAX_MODULES, initialCount || 1)));
+  const [activeIndex, setActiveIndex] = useState(0);
+
+  // Keep a pool of modules (up to 9) so switching count preserves previously entered data
+  const [modulesData, setModulesData] = useState(() => Array.from({ length: MAX_MODULES }, blankModule));
+
+  // Sync count if initialCount changes (e.g. switching missions)
+  useEffect(() => {
+    if (initialCount && initialCount >= 1) {
+      const c = Math.max(1, Math.min(MAX_MODULES, initialCount));
+      setActiveModuleCount(c);
+      setActiveIndex(prev => Math.min(prev, c - 1));
+    }
+  }, [initialCount]);
+
+  // Shared rules
   const [rulesText, setRulesText] = useState(() => {
     try {
-      const sv = localStorage.getItem('bombvision_wireseq_rules_v3');
+      const sv = localStorage.getItem('wireSeqManual_v3') || localStorage.getItem('bombvision_wireseq_rules_v3');
       return sv && sv.trim() ? sv : WS_DEFAULT_MANUAL;
     } catch (e) {
       return WS_DEFAULT_MANUAL;
     }
   });
   const [rules, setRules] = useState(() => wsParseManual(rulesText));
+  const [rulesStatus, setRulesStatus] = useState('27 rules loaded (9 per colour).');
 
-  const perStage = wsSolveAll(stages, rules);
-  const results = perStage[active];
-  const panel = stages[active];
-  const panelNo = active + 1;
-  const counts = wsCountsBefore(stages, active);
-  const filled = results.some(r => r.state !== 'empty');
-  const cuts = results.filter(r => r.state === 'cut').map(r => r.i + 1);
-  const copyFormatted = cuts.length ? cuts.map(n => `Wire ${n}`).join(' ') : (filled ? 'NONE' : '');
+  const fileInputRefs = useRef([]);
 
-  React.useEffect(() => {
+  // Solve a single module
+  const solveModule = (mod) => {
+    const counts = { red: 0, blue: 0, black: 0 };
+    const perStage = mod.stages.map((stage) => {
+      return stage.map((w, i) => {
+        if (!w.c || !w.d) return { i, w, state: 'empty' };
+        counts[w.c]++;
+        const n = counts[w.c];
+        const rule = rules[w.c] && rules[w.c][n];
+        if (!rule) return { i, w, n, state: 'norule' };
+        return { i, w, n, state: rule.has(w.d) ? 'cut' : 'skip' };
+      });
+    });
+
+    const upto = { red: 0, blue: 0, black: 0 };
+    for (let s = 0; s < mod.stageNo; s++) {
+      mod.stages[s].forEach(w => {
+        if (w.c && w.d) upto[w.c]++;
+      });
+    }
+
+    return { perStage, upto };
+  };
+
+  // Copy answer for the active module's active stage
+  useEffect(() => {
     if (!isActive) return;
+    const activeMod = modulesData[activeIndex];
+    if (!activeMod) return;
+    const { perStage } = solveModule(activeMod);
+    const activeRes = perStage[activeMod.stageNo - 1];
+    const filled = activeRes.some(r => r.state !== 'empty');
+    const cuts = activeRes.filter(r => r.state === 'cut').map(r => r.i + 1);
+    const copyFormatted = cuts.length ? cuts.map(n => `Wire ${n}`).join(' ') : (filled ? 'NONE' : '');
+
     setLastCopyString(copyFormatted);
     if (copyOnDecode && cuts.length > 0) {
       copy(copyFormatted);
     }
-  }, [copyFormatted, active, isActive]);
+  }, [modulesData, activeIndex, rules, isActive]);
 
-  const setStage = (idx, nextPanel) => {
-    setStages(prev => prev.map((st, i) => (i === idx ? nextPanel : st)));
+  // Image tracing for a module
+  const traceImageForModule = (modIdx, img, targetStageNo = null) => {
+    const cv = document.createElement('canvas');
+    cv.width = img.naturalWidth || img.width;
+    cv.height = img.naturalHeight || img.height;
+    const ctx = cv.getContext('2d');
+    ctx.drawImage(img, 0, 0);
+    const imgData = ctx.getImageData(0, 0, cv.width, cv.height);
+
+    const res = wsReadImage(imgData);
+    const mod = modulesData[modIdx];
+    const sNo = targetStageNo || res.stageNo || mod.stageNo;
+
+    // Create thumbnail
+    const th = document.createElement('canvas');
+    th.width = 96;
+    th.height = Math.max(1, Math.round(96 * cv.height / cv.width));
+    th.getContext('2d').drawImage(cv, 0, 0, th.width, th.height);
+
+    const thumbUrl = th.toDataURL('image/jpeg', 0.7);
+    const previewUrl = cv.toDataURL('image/jpeg', 0.85);
+
+    setModulesData(prev => prev.map((m, idx) => {
+      if (idx !== modIdx) return m;
+      const nextStages = m.stages.map((st, sIdx) => {
+        if (sIdx !== sNo - 1) return st;
+        return res.wires.map(w => ({ c: w.c, d: w.d }));
+      });
+      const nextThumbs = [...m.thumbs];
+      nextThumbs[sNo - 1] = thumbUrl;
+      const nextPreviews = [...m.previews];
+      nextPreviews[sNo - 1] = previewUrl;
+
+      const desc = res.wires.map((w, i) => `${i + 1}: ${w.c ? `${w.c.toUpperCase()} → ${w.d}` : '—'}`).join(', ');
+      const nextNotes = [...m.notes];
+      nextNotes[sNo - 1] = `✓ Stage ${sNo}${res.stageNo ? ' (detected)' : ''}: ${desc}`;
+
+      return {
+        ...m,
+        stages: nextStages,
+        stageNo: sNo,
+        thumbs: nextThumbs,
+        previews: nextPreviews,
+        notes: nextNotes
+      };
+    }));
+
+    showToast(`SEQ ${modIdx + 1} STAGE ${sNo} SCANNED ✓`);
   };
 
-  const handleWireColorChange = (idx, c) => {
-    setStage(active, panel.map((w, i) => (i === idx ? { ...w, c } : w)));
-  };
-
-  const handleWireDestChange = (idx, d) => {
-    setStage(active, panel.map((w, i) => (i === idx ? { ...w, d } : w)));
-  };
-
-  const goTo = (idx) => setActive(Math.max(0, Math.min(WS_STAGES - 1, idx)));
-
-  const handleNextPanel = () => {
-    const nxt = active < WS_STAGES - 1 ? active + 1 : 0;
-    goTo(nxt);
-    showToast(`STAGE ${nxt + 1} / ${WS_STAGES} ✓`);
-  };
-
-  const handleUndo = () => goTo(active - 1);
-
-  const handleClearStage = () => {
-    setStage(active, wsBlankStage());
-    setThumbs(prev => prev.map((t, i) => (i === active ? null : t)));
-  };
-
-  const applyQuick = (advance) => {
-    const { panel: qp, count, clear } = wsParseQuick(quickText);
-    if (clear) {
-      handleClearStage();
-      setStatus({ text: `✓ Cleared stage ${panelNo}.`, ok: true });
-      return;
-    }
-    if (count > 0) {
-      setStage(active, qp.map(p => p || { c: null, d: null }));
-      setStatus({ text: `✓ Applied ${count} wire(s) to stage ${panelNo}.`, ok: true });
-      setQuickText('');
-      if (advance) goTo(active < WS_STAGES - 1 ? active + 1 : 0);
-      return;
-    }
-    setStatus({ text: '⚠ Could not parse — try: 1RA 2RB 3BC', ok: false });
-  };
-
-  // Screenshot(s) → wires (+ stage number from the pager dots when visible)
-  const traceImage = (img, stageHint) => {
-    const sc = img.naturalWidth > 800 ? 800 / img.naturalWidth : 1;
-    const W = Math.max(1, Math.round(img.naturalWidth * sc)), H = Math.max(1, Math.round(img.naturalHeight * sc));
-    const c2 = document.createElement('canvas'); c2.width = W; c2.height = H;
-    const g = c2.getContext('2d', { willReadFrequently: true });
-    g.drawImage(img, 0, 0, W, H);
-    const res = wsReadImage(g.getImageData(0, 0, W, H));
-    const th = document.createElement('canvas'); th.width = 96; th.height = Math.max(1, Math.round(96 * H / W));
-    th.getContext('2d').drawImage(c2, 0, 0, th.width, th.height);
-    const stageIdx = res.stageNo ? res.stageNo - 1 : stageHint;
-    return { stageIdx, fromDots: !!res.stageNo, wires: res.wires, thumb: th.toDataURL('image/jpeg', 0.7) };
-  };
-
-  const applyTraces = (traces) => {
-    if (!traces.length) return;
-    setStages(prev => {
-      const next = prev.map(st => st.map(w => ({ ...w })));
-      traces.forEach(t => { next[t.stageIdx] = t.wires.map(w => ({ c: w.c, d: w.d })); });
-      return next;
-    });
-    setThumbs(prev => {
-      const next = [...prev];
-      traces.forEach(t => { next[t.stageIdx] = t.thumb; });
-      return next;
-    });
-    const last = traces[traces.length - 1];
-    const nextIdx = Math.min(WS_STAGES - 1, last.stageIdx + 1);
-    const found = last.wires.filter(w => w.c).length;
-    const desc = last.wires.map((w, i) => `${i + 1} ${w.c ? w.c[0].toUpperCase() + w.c.slice(1) + '→' + w.d : '—'}`).join(', ');
-    setStatus({
-      text: traces.length > 1
-        ? `Read ${traces.length} screenshots. Check each stage below.`
-        : `Stage ${last.stageIdx + 1}${last.fromDots ? ' (read from the dots)' : ''}: ${desc}. Tap a wire to fix any mistake.`,
-      ok: found > 0
-    });
-    // show the stage that was just read; the answer for it is what the user needs now
-    goTo(last.stageIdx);
-    if (found > 0) showToast(`STAGE ${last.stageIdx + 1} READ ✓ — NEXT: STAGE ${nextIdx + 1}`);
-  };
-
-  // Stage to use when the pager dots can't be read: the current stage if it is still
-  // empty, otherwise the next one (so consecutive pastes fill consecutive stages).
-  const fallbackStage = () => {
-    const isEmpty = (st) => st.every(w => !w.c && !w.d);
-    if (isEmpty(stages[active])) return active;
-    for (let i = active + 1; i < WS_STAGES; i++) if (isEmpty(stages[i])) return i;
-    return Math.min(WS_STAGES - 1, active + 1);
-  };
-
-  const handleImage = (img, dataUri, fileBlob) => {
-    setLastImage(img, fileBlob);
-    try {
-      applyTraces([traceImage(img, fallbackStage())]);
-    } catch (e) {
-      setStatus({ text: 'Tracing failed — enter the wires by hand.', ok: false });
-    }
-  };
-
-  const handleFiles = async (files) => {
-    const list = Array.from(files).filter(f => f && (!f.type || f.type.startsWith('image/')));
-    list.sort((a, b) => (a.name || '').localeCompare(b.name || '', undefined, { numeric: true }));
-    const traces = [];
-    let hint = fallbackStage();
-    for (const f of list) {
-      const url = URL.createObjectURL(f);
-      try {
-        const img = await new Promise((resolve, reject) => {
-          const im = new Image();
-          im.onload = () => resolve(im);
-          im.onerror = reject;
-          im.src = url;
-        });
-        const t = traceImage(img, hint);
-        traces.push(t);
-        hint = Math.min(WS_STAGES - 1, t.stageIdx + 1);
-      } catch (e) {
-        // skip unreadable file
-      } finally {
-        URL.revokeObjectURL(url);
+  // Paste listener
+  useEffect(() => {
+    const handlePaste = (e) => {
+      if (!isActive) return;
+      if (['rulesTxt'].includes(e.target?.id) || e.target?.tagName === 'TEXTAREA' || e.target?.tagName === 'INPUT') {
+        return;
       }
+      const files = [...(e.clipboardData?.files || [])];
+      const imgFile = files.find(f => f.type.startsWith('image/'));
+      if (imgFile) {
+        e.preventDefault();
+        const img = new Image();
+        const url = URL.createObjectURL(imgFile);
+        img.onload = () => {
+          URL.revokeObjectURL(url);
+          traceImageForModule(activeIndex, img);
+        };
+        img.src = url;
+      }
+    };
+    window.addEventListener('paste', handlePaste);
+    return () => window.removeEventListener('paste', handlePaste);
+  }, [isActive, activeIndex, modulesData]);
+
+  // Stage changes
+  const setModuleStageNo = (modIdx, sNo) => {
+    setActiveIndex(modIdx);
+    setModulesData(prev => prev.map((m, idx) => idx === modIdx ? { ...m, stageNo: sNo } : m));
+  };
+
+  const handleNextStage = (modIdx) => {
+    const mod = modulesData[modIdx];
+    const nxt = mod.stageNo < WS_STAGES ? mod.stageNo + 1 : 1;
+    setModuleStageNo(modIdx, nxt);
+  };
+
+  const handlePrevStage = (modIdx) => {
+    const mod = modulesData[modIdx];
+    const prev = mod.stageNo > 1 ? mod.stageNo - 1 : WS_STAGES;
+    setModuleStageNo(modIdx, prev);
+  };
+
+  const handleClearStage = (modIdx) => {
+    const mod = modulesData[modIdx];
+    const sIdx = mod.stageNo - 1;
+    setModulesData(prev => prev.map((m, idx) => {
+      if (idx !== modIdx) return m;
+      const nextStages = m.stages.map((st, i) => i === sIdx ? wsBlankStage() : st);
+      const nextThumbs = [...m.thumbs]; nextThumbs[sIdx] = null;
+      const nextPreviews = [...m.previews]; nextPreviews[sIdx] = null;
+      const nextNotes = [...m.notes]; nextNotes[sIdx] = '';
+      return { ...m, stages: nextStages, thumbs: nextThumbs, previews: nextPreviews, notes: nextNotes };
+    }));
+  };
+
+  const handleResetModule = (modIdx) => {
+    setModulesData(prev => prev.map((m, idx) => idx === modIdx ? blankModule() : m));
+  };
+
+  const handleGlobalClear = () => {
+    setModulesData(prev => prev.map((m, idx) => {
+      if (idx >= activeModuleCount) return m;
+      const sIdx = m.stageNo - 1;
+      const nextStages = m.stages.map((st, i) => i === sIdx ? wsBlankStage() : st);
+      const nextThumbs = [...m.thumbs]; nextThumbs[sIdx] = null;
+      const nextPreviews = [...m.previews]; nextPreviews[sIdx] = null;
+      const nextNotes = [...m.notes]; nextNotes[sIdx] = '';
+      return { ...m, stages: nextStages, thumbs: nextThumbs, previews: nextPreviews, notes: nextNotes };
+    }));
+    showToast('CLEARED ACTIVE STAGES');
+  };
+
+  const handleGlobalReset = () => {
+    if (window.confirm('Reset all wire sequence modules and stages?')) {
+      setModulesData(Array.from({ length: MAX_MODULES }, blankModule));
+      showToast('ALL MODULES RESET');
     }
-    if (traces.length) applyTraces(traces);
-    else setStatus({ text: 'Could not open those images.', ok: false });
   };
 
-  const handleSample = () => {
-    setStage(active, [
-      { c: 'red', d: 'C' },
-      { c: 'blue', d: 'B' },
-      { c: 'black', d: 'A' }
-    ]);
-    showToast('SAMPLE WIRE SEQUENCE LOADED ✓');
-  };
-
-  const handleRulesChange = (text) => {
-    setRulesText(text);
-    const parsed = wsParseManual(text);
+  const handleApplyRules = () => {
+    const parsed = wsParseManual(rulesText);
     setRules(parsed);
     try {
-      localStorage.setItem('bombvision_wireseq_rules_v3', text);
+      localStorage.setItem('wireSeqManual_v3', rulesText);
+      localStorage.setItem('bombvision_wireseq_rules_v3', rulesText);
     } catch (e) {}
+    setRulesStatus('Rules applied ✓');
+    showToast('RULES UPDATED ✓');
   };
 
   const handleRestoreDefaultRules = () => {
     setRulesText(WS_DEFAULT_MANUAL);
     setRules(wsParseManual(WS_DEFAULT_MANUAL));
     try {
+      localStorage.setItem('wireSeqManual_v3', WS_DEFAULT_MANUAL);
       localStorage.setItem('bombvision_wireseq_rules_v3', WS_DEFAULT_MANUAL);
     } catch (e) {}
-    showToast('RESTORED DEFAULT WIRE SEQUENCE RULES ✓');
+    setRulesStatus('Default rules restored.');
+    showToast('DEFAULT RULES RESTORED');
   };
 
-  const handleClear = () => {
-    setStages(Array.from({ length: WS_STAGES }, wsBlankStage));
-    setThumbs(Array(WS_STAGES).fill(null));
-    setActive(0);
-    setQuickText('');
-    setStatus({ text: '', ok: null });
-    setLastImage(null, null);
-    setLastCopyString('');
-    showToast('WIRE SEQUENCE RESET ✓');
+  const handleFileDrop = (modIdx, files) => {
+    if (!files || !files.length) return;
+    const file = Array.from(files).find(f => f.type.startsWith('image/'));
+    if (!file) return;
+    setActiveIndex(modIdx);
+    const img = new Image();
+    const url = URL.createObjectURL(file);
+    img.onload = () => {
+      URL.revokeObjectURL(url);
+      traceImageForModule(modIdx, img);
+    };
+    img.src = url;
   };
 
-  const copyItems = [];
-  if (cuts.length > 0) {
-    copyItems.push({ label: `COPY CUTS (${copyFormatted})`, value: copyFormatted });
-    cuts.forEach(n => {
-      copyItems.push({ label: `Wire ${n}`, value: `Wire ${n}` });
-    });
-  }
-
-  const stampStats = `STAGE ${panelNo} / ${WS_STAGES} | CUTS: ${cuts.length} | WIRES BEFORE THIS STAGE: ${counts.red + counts.blue + counts.black}`;
-  const ruleCount = (Object.keys(rules.red || {}).length) + (Object.keys(rules.blue || {}).length) + (Object.keys(rules.black || {}).length);
+  const cap = s => s ? s[0].toUpperCase() + s.slice(1) : '';
 
   return (
-    <ModuleLayout
-      input={
-        <ModuleInput
-          dropzone={
-            <Dropzone
-              onImage={handleImage}
-              onFiles={handleFiles}
-              multiple
-              icon="🔌 1 2 3 → A B C"
-              title="Click here, then paste a Wire Sequence screenshot"
-              sub={<>paste / drop one stage screenshot (or several at once) — the stage is read from the pager dots</>}
-            />
-          }
-          controls={
-            <>
-              <button className="reset-btn" type="button" onClick={handleClear}>
-                clear
-              </button>
+    <div id="wireSeqConfig" style={{ display: isActive ? 'flex' : 'none' }}>
+      {/* Dynamic Module Count Bar */}
+      <div className="ws-count-bar">
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+          <span className="ws-count-bar-label">Modules To Solve:</span>
+          <div className="ws-count-btns">
+            {[1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => (
               <button
-                className="reset-btn"
+                key={n}
                 type="button"
-                style={{ borderColor: 'var(--brass)', color: 'var(--brass)' }}
-                onClick={handleSample}
-              >
-                ⚡ SAMPLE
-              </button>
-            </>
-          }
-        >
-          <div className="ws-stage-strip">
-            {perStage.map((rs, i) => {
-              const isFilled = rs.some(r => r.state !== 'empty');
-              const cutsHere = rs.filter(r => r.state === 'cut').map(r => r.i + 1);
-              return (
-                <button
-                  key={i}
-                  type="button"
-                  className={`ws-stage-card ${i === active ? 'active' : ''} ${isFilled ? 'done' : ''}`}
-                  onClick={() => goTo(i)}
-                >
-                  {thumbs[i] && <img src={thumbs[i]} alt="" />}
-                  <span className="ws-stage-card-title">STAGE {i + 1}</span>
-                  <span className="ws-stage-card-sub">
-                    {!isFilled ? '—' : cutsHere.length ? <>cut <b>{cutsHere.join(' ')}</b></> : 'no cuts'}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-
-          <div style={{ display: 'flex', gap: '10px', alignItems: 'center', margin: '12px 0', flexWrap: 'wrap' }}>
-            <span className="search-config-label" style={{ margin: 0 }}>STAGE {panelNo} / {WS_STAGES}</span>
-            <button type="button" className="bg-btn" disabled={active === 0} onClick={handleUndo}>
-              ← PREV
-            </button>
-            <button
-              type="button"
-              className="bg-btn"
-              style={{ borderColor: 'var(--brass)', color: 'var(--brass)', fontWeight: 700 }}
-              onClick={handleNextPanel}
-            >
-              NEXT STAGE →
-            </button>
-            <button type="button" className="bg-btn" onClick={handleClearStage}>
-              CLEAR STAGE
-            </button>
-            <button type="button" className="bg-btn" onClick={handleClear}>
-              RESET ALL
-            </button>
-          </div>
-
-          <div className="search-config-row" style={{ marginBottom: '10px' }}>
-            <label className="search-config-label" htmlFor={`${uid}-quick`}>
-              QUICK INPUT (e.g. <code>1RA 2RB 3BC</code> · Enter = apply, Shift+Enter = apply &amp; next):
-            </label>
-            <div style={{ display: 'flex', gap: '8px' }}>
-              <input
-                id={`${uid}-quick`}
-                type="text"
-                className="search-words-field"
-                style={{ flex: 1, minWidth: 0 }}
-                value={quickText}
-                placeholder="1RA 2BB 3KC  (R=red, B/U=blue, K=black)"
-                spellCheck="false"
-                autoComplete="off"
-                onChange={(e) => setQuickText(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') { e.preventDefault(); applyQuick(e.shiftKey); }
+                className={`ws-count-btn ${activeModuleCount === n ? 'active' : ''}`}
+                onClick={() => {
+                  setActiveModuleCount(n);
+                  if (activeIndex >= n) setActiveIndex(n - 1);
                 }}
-              />
-              <button type="button" className="bg-btn" onClick={() => applyQuick(false)}>APPLY</button>
-            </div>
+              >
+                {n}
+              </button>
+            ))}
           </div>
+        </div>
+        <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
+          <button type="button" className="ghost" onClick={handleGlobalClear}>
+            Clear Active Stages
+          </button>
+          <button type="button" className="ghost" onClick={handleGlobalReset}>
+            Reset All Modules
+          </button>
+        </div>
+      </div>
 
-          {status.text && (
-            <div className={`module-hint ${status.ok === false ? 'bad' : 'ok'}`}>{status.text}</div>
-          )}
+      {/* Collapsible Rules Card */}
+      <details className="ws-rules-card" id="rulesDetails">
+        <summary>Manual Rules (Shared by all modules — click to expand)</summary>
+        <textarea
+          id="rulesTxt"
+          className="ws-rules-area"
+          rows={7}
+          spellCheck="false"
+          value={rulesText}
+          onChange={(e) => setRulesText(e.target.value)}
+        />
+        <div className="ws-rules-tools">
+          <button type="button" className="btn" onClick={handleApplyRules}>
+            Apply Rules
+          </button>
+          <button type="button" className="ghost" onClick={handleRestoreDefaultRules}>
+            Restore Default (KTANE)
+          </button>
+          <span className="note" style={{ color: 'var(--ink-soft)', fontSize: '11px' }}>
+            {rulesStatus}
+          </span>
+        </div>
+        <div className="ws-rules-tbl-wrap">
+          <table className="ws-rt">
+            <thead>
+              <tr>
+                <th>Occ. #</th>
+                <th>Red → Cut</th>
+                <th>Blue → Cut</th>
+                <th>Black → Cut</th>
+              </tr>
+            </thead>
+            <tbody>
+              {[1, 2, 3, 4, 5, 6, 7, 8, 9].map(i => {
+                const rL = rules.red && rules.red[i] ? [...rules.red[i]].sort().join(', ') : '—';
+                const bL = rules.blue && rules.blue[i] ? [...rules.blue[i]].sort().join(', ') : '—';
+                const kL = rules.black && rules.black[i] ? [...rules.black[i]].sort().join(', ') : '—';
+                return (
+                  <tr key={i}>
+                    <td><b>#{i}</b></td>
+                    <td style={{ color: '#EF5350' }}>{rL}</td>
+                    <td style={{ color: '#42A5F5' }}>{bL}</td>
+                    <td style={{ color: '#9E9E9E' }}>{kL}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </details>
 
-          <details className="wireseq-manual-details" style={{ marginTop: '8px' }}>
-            <summary style={{ cursor: 'pointer', fontFamily: 'monospace', fontWeight: 600, fontSize: '12px', letterSpacing: '0.08em', color: 'var(--ink-soft)', marginBottom: '8px' }}>
-              📖 MANUAL RULES — PASTE &amp; PARSE (RED / BLUE / BLACK)
-            </summary>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
-                <label className="search-config-label" style={{ margin: 0 }}>
-                  PASTE WIRE OCCURRENCE RULES:
-                </label>
-                <span className="maze-status-tag" style={{ fontSize: '11px', padding: '3px 8px' }}>
-                  {ruleCount} rules loaded
-                </span>
+      {/* Modules List (Stacked Cards matching public/wireseq.html) */}
+      <div className="ws-modules-list">
+        {Array.from({ length: activeModuleCount }, (_, i) => {
+          const mod = modulesData[i];
+          const isCardActive = activeIndex === i;
+          const { perStage, upto } = solveModule(mod);
+          const activeRes = perStage[mod.stageNo - 1];
+          const cuts = activeRes.filter(r => r.state === 'cut').map(r => r.i + 1);
+          const hasAnyWire = activeRes.some(r => r.state !== 'empty');
+          const previewImg = mod.previews[mod.stageNo - 1] || mod.thumbs[mod.stageNo - 1];
+
+          return (
+            <div
+              key={i}
+              className={`ws-card ${isCardActive ? 'active-module' : ''}`}
+              onClick={() => setActiveIndex(i)}
+            >
+              {/* Header */}
+              <div className="ws-mod-head">
+                <div className="ws-mod-title">
+                  <span>Sequence {i + 1}</span>
+                  <span className="ws-mod-badge">STAGE {mod.stageNo} / {WS_STAGES}</span>
+                  {isCardActive && <span style={{ fontSize: '10px', color: 'var(--brass)' }}>● ACTIVE (PASTE TARGET)</span>}
+                </div>
+                <div className="ws-stage-tabs">
+                  {[1, 2, 3, 4, 5].map(s => {
+                    const hasWires = mod.stages[s - 1].some(w => w.c && w.d);
+                    return (
+                      <button
+                        key={s}
+                        type="button"
+                        className={`ws-stage-tab-btn ${s === mod.stageNo ? 'active' : ''} ${hasWires ? 'has-wires' : ''}`}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setModuleStageNo(i, s);
+                        }}
+                      >
+                        Stage {s}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
-              <textarea
-                className="search-words-field"
-                style={{ height: '140px', resize: 'vertical', fontSize: '12px', lineHeight: 1.45, fontFamily: 'monospace' }}
-                spellCheck={false}
-                placeholder="Paste the Red / Blue / Black rules here..."
-                value={rulesText}
-                onChange={e => handleRulesChange(e.target.value)}
-              />
-              <div style={{ display: 'flex', gap: '10px' }}>
-                <button
-                  type="button"
-                  className="bg-btn"
-                  style={{ fontSize: '11px', padding: '4px 10px' }}
-                  onClick={handleRestoreDefaultRules}
+
+              {/* Left Column: Dropzone & Stage strip */}
+              <div>
+                <input
+                  type="file"
+                  accept="image/*"
+                  hidden
+                  ref={el => fileInputRefs.current[i] = el}
+                  onChange={(e) => {
+                    if (e.target.files && e.target.files[0]) {
+                      handleFileDrop(i, e.target.files);
+                      e.target.value = '';
+                    }
+                  }}
+                />
+                <div
+                  className="ws-drop"
+                  onClick={() => fileInputRefs.current[i]?.click()}
+                  onDragOver={(e) => e.preventDefault()}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    handleFileDrop(i, e.dataTransfer.files);
+                  }}
                 >
-                  🔄 RESTORE DEFAULT RULES
-                </button>
+                  {previewImg ? (
+                    <div className="ws-drop-img-wrap">
+                      <img src={previewImg} className="ws-drop-img" alt={`Stage ${mod.stageNo}`} />
+                      <div className="ws-drop-img-lbl">
+                        Stage {mod.stageNo} • Click or drop new image to replace
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="ws-drop-prompt">
+                      <div className="ws-drop-icon">📷</div>
+                      <div className="ws-drop-title">Drop Stage {mod.stageNo} Screenshot</div>
+                      <small>Click to browse · Ctrl+V to paste · or drag & drop</small>
+                    </div>
+                  )}
+                </div>
+
+                <div className="note" style={{ marginTop: '8px', minHeight: '16px', color: 'var(--ink-soft)' }}>
+                  {mod.notes[mod.stageNo - 1]}
+                </div>
+
+                {/* Stage strip */}
+                <div className="ws-stage-strip">
+                  {perStage.map((rs, sIdx) => {
+                    const sNo = sIdx + 1;
+                    const filled = rs.some(r => r.state !== 'empty');
+                    const sCuts = rs.filter(r => r.state === 'cut').map(r => r.i + 1);
+                    const thumb = mod.thumbs[sIdx];
+                    return (
+                      <div
+                        key={sNo}
+                        className={`ws-strip-card ${sNo === mod.stageNo ? 'active' : ''}`}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setModuleStageNo(i, sNo);
+                        }}
+                      >
+                        {thumb ? <img src={thumb} alt={`S${sNo}`} /> : null}
+                        <span>Stage {sNo}</span>
+                        <span>{filled ? (sCuts.length ? `cut ${sCuts.join(' ')}` : 'none') : '—'}</span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Right Column: Stamp & Results */}
+              <div>
+                <div className="ws-stamp-box">
+                  <div className="ws-stamp-lbl">CUT THESE</div>
+                  <div className="ws-stamp-main">
+                    {!hasAnyWire ? (
+                      <span className="ph">— — —</span>
+                    ) : cuts.length ? (
+                      cuts.map(n => <span key={n} className="cut-num">Wire {n}</span>)
+                    ) : (
+                      <span className="ph">NONE TO CUT</span>
+                    )}
+                  </div>
+                </div>
+
+                {/* Chips */}
+                <div className="ws-chips-row">
+                  {activeRes.map(r => {
+                    if (r.state === 'empty') return <span key={r.i} className="ws-chip">Wire {r.i + 1}: —</span>;
+                    const tag = `${cap(r.w.c)} → ${r.w.d} (#${r.n})`;
+                    if (r.state === 'cut') return <span key={r.i} className="ws-chip cut">Cut {r.i + 1} ({tag})</span>;
+                    if (r.state === 'skip') return <span key={r.i} className="ws-chip skip">Keep {r.i + 1} ({tag})</span>;
+                    return <span key={r.i} className="ws-chip skip">No rule ({tag})</span>;
+                  })}
+                </div>
+
+                {/* Cumulative Counts */}
+                <div className="ws-counts-wrap">
+                  <span className="ws-count-pill"><span className="dot red" /> Red: {upto.red}</span>
+                  <span className="ws-count-pill"><span className="dot blue" /> Blue: {upto.blue}</span>
+                  <span className="ws-count-pill"><span className="dot black" /> Black: {upto.black}</span>
+                </div>
+
+                {/* Tools */}
+                <div className="ws-mod-tools">
+                  <button type="button" className="btn" onClick={(e) => { e.stopPropagation(); handleNextStage(i); }}>
+                    Next Stage →
+                  </button>
+                  <button type="button" className="ghost" onClick={(e) => { e.stopPropagation(); handlePrevStage(i); }}>
+                    ← Prev Stage
+                  </button>
+                  <button type="button" className="ghost" onClick={(e) => { e.stopPropagation(); handleClearStage(i); }}>
+                    Clear Stage
+                  </button>
+                  <button type="button" className="ghost" onClick={(e) => { e.stopPropagation(); handleResetModule(i); }}>
+                    Reset Module
+                  </button>
+                </div>
+
+                {/* All Stages Matrix */}
+                <div className="ws-stages-overview">
+                  <h3>All Stages Overview (Sequence {i + 1})</h3>
+                  <div className="ws-stages-matrix">
+                    {perStage.map((rs, sIdx) => {
+                      const sNo = sIdx + 1;
+                      const filled = rs.some(r => r.state !== 'empty');
+                      const sCuts = rs.filter(r => r.state === 'cut').map(r => r.i + 1);
+                      return (
+                        <div
+                          key={sNo}
+                          className={`ws-matrix-col ${sNo === mod.stageNo ? 'active' : ''}`}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setModuleStageNo(i, sNo);
+                          }}
+                        >
+                          <div className="m-title">Stage {sNo}</div>
+                          {filled ? (
+                            sCuts.length ? (
+                              <div className="m-cuts">Cut {sCuts.join(', ')}</div>
+                            ) : (
+                              <div className="m-none">None</div>
+                            )
+                          ) : (
+                            <div className="m-none">—</div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
               </div>
             </div>
-          </details>
-        </ModuleInput>
-      }
-      answers={
-        <AnswerPanel
-          label={`STAGE ${panelNo} — WIRES TO CUT`}
-          stats={stampStats}
-          answers={cuts.length ? cuts.map(n => `Wire ${n}`) : []}
-          copyValue={copyFormatted}
-          placeholder={filled ? 'NONE TO CUT' : 'SELECT WIRE COLORS & DESTINATIONS'}
-        />
-      }
-      copylines={<CopyLines items={copyItems} />}
-      working={
-        <WorkingPanel
-          title={`WIRE SEQUENCE — Stage ${panelNo} (wires 1 to 3)`}
-        >
-          <WireseqWorking
-            panel={panel}
-            counts={counts}
-            results={results}
-            onWireColorChange={handleWireColorChange}
-            onWireDestChange={handleWireDestChange}
-          />
-        </WorkingPanel>
-      }
-    />
+          );
+        })}
+      </div>
+    </div>
   );
 }
-
-export const wireseqModule = {
-  id: 'wireseq',
-  tabId: 'tabWireSeq',
-  tabLabel: '🔌 WIRE SEQ',
-  eyebrow: 'WIRE SEQUENCES SOLVER',
-  title: 'Wire Sequence Vision',
-  sub: 'Paste a screenshot of each stage, type a quick code (<code>1RA 2RB 3BC</code>) or pick colours and destinations. Tracks cumulative occurrences across all 5 stages and reveals <b>which wires to cut</b>!',
-  Component: WireseqModule
-};

@@ -1,108 +1,321 @@
 /* CHESS Mode Styles */
-    .chess-config {
-      display: none;
-      flex-direction: column;
-      gap: 16px;
-      margin-bottom: 24px;
-    }
-    .chess-card {
-      background: var(--paper-raised);
-      border: 1px solid var(--line);
-      border-radius: 18px;
-      padding: 20px;
-      box-shadow: var(--shadow-out);
-      display: flex;
-      flex-direction: column;
-      gap: 14px;
-    }
-    .chess-card-lbl {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      font-family: ui-monospace, 'Cascadia Code', Consolas, monospace;
-      font-size: 11px;
-      font-weight: 700;
-      letter-spacing: .12em;
-      color: var(--brass);
-      flex-wrap: wrap;
-      gap: 8px;
-    }
-    [data-theme="parchment"] .chess-card-lbl { color: var(--brass-deep); }
-    .chess-toolbar {
-      display: flex;
-      gap: 10px;
-      align-items: center;
-      flex-wrap: wrap;
-    }
-    .chess-zones {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 16px;
-    }
-    @media (max-width: 640px) {
-      .chess-zones { grid-template-columns: 1fr; }
-    }
-    .chess-zone {
-      border: 2px dashed var(--line);
-      border-radius: 16px;
-      padding: 16px;
-      text-align: center;
-      cursor: pointer;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 10px;
-      background: rgba(0,0,0,0.18);
-      transition: border-color .15s ease, background .15s ease, box-shadow .15s ease;
-      position: relative;
-    }
-    [data-theme="parchment"] .chess-zone {
-      background: rgba(0,0,0,0.03);
-    }
-    .chess-zone:hover {
-      border-color: var(--ink-soft);
-      background: rgba(229,184,75,0.04);
-    }
-    .chess-zone.active-target {
-      border-color: var(--brass);
-      background: rgba(229,184,75,0.08);
-      box-shadow: 0 0 14px var(--brass-glow);
-    }
-    [data-theme="parchment"] .chess-zone.active-target {
-      border-color: var(--brass-deep);
-      background: rgba(173,122,46,0.08);
-      box-shadow: 0 0 14px var(--brass-glow);
-    }
-    .chess-zone-head {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      width: 100%;
-    }
-    .chess-zone-title {
-      font-family: ui-monospace, 'Cascadia Code', Consolas, monospace;
-      font-size: 13px;
-      font-weight: 700;
-      color: var(--ink);
-      display: flex;
-      align-items: center;
-      gap: 6px;
-    }
-    .chess-zone-sub {
-      font-family: ui-monospace, 'Cascadia Code', Consolas, monospace;
-      font-size: 11px;
-      color: var(--ink-soft);
-      line-height: 1.4;
-    }
-    .chess-thumb-wrap {
-      width: 124px;
-      height: 124px;
-      border-radius: 10px;
-      overflow: hidden;
-      border: 1px solid var(--line);
-      background: var(--paper);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      box-shadow: inset 0 2px 6px rgba(0,0,0,0.4);
-    }
+.chess-config {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin-bottom: 24px;
+}
+.chess-card {
+  background: var(--paper-raised);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  padding: 20px;
+  box-shadow: var(--shadow-out);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.chess-card-lbl {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-family: ui-monospace, 'Cascadia Code', Consolas, monospace;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .12em;
+  color: var(--brass);
+  flex-wrap: wrap;
+  gap: 8px;
+}
+[data-theme="parchment"] .chess-card-lbl { color: var(--brass-deep); }
+.chess-toolbar {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.chess-zones {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+@media (max-width: 640px) {
+  .chess-zones { grid-template-columns: 1fr; }
+}
+.chess-zone {
+  border: 2px dashed var(--line);
+  border-radius: 16px;
+  padding: 16px;
+  text-align: center;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  background: rgba(0,0,0,0.18);
+  transition: border-color .15s ease, background .15s ease, box-shadow .15s ease;
+  position: relative;
+}
+[data-theme="parchment"] .chess-zone {
+  background: rgba(0,0,0,0.03);
+}
+.chess-zone:hover {
+  border-color: var(--ink-soft);
+  background: rgba(229,184,75,0.04);
+}
+.chess-zone.active-target {
+  border-color: var(--brass);
+  background: rgba(229,184,75,0.08);
+  box-shadow: 0 0 14px var(--brass-glow);
+}
+[data-theme="parchment"] .chess-zone.active-target {
+  border-color: var(--brass-deep);
+  background: rgba(173,122,46,0.08);
+  box-shadow: 0 0 14px var(--brass-glow);
+}
+.chess-zone-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  width: 100%;
+}
+.chess-zone-title {
+  font-family: ui-monospace, 'Cascadia Code', Consolas, monospace;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.chess-zone-sub {
+  font-family: ui-monospace, 'Cascadia Code', Consolas, monospace;
+  font-size: 11px;
+  color: var(--ink-soft);
+  line-height: 1.4;
+}
+.chess-thumb-wrap {
+  width: 124px;
+  height: 124px;
+  border-radius: 10px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: inset 0 2px 6px rgba(0,0,0,0.4);
+}
+
+/* Batch Preview Mini-Canvases in Dropzones */
+.chess-batch-previews {
+  display: flex;
+  gap: 6px;
+  justify-content: center;
+  flex-wrap: wrap;
+  margin-top: 4px;
+  min-height: 54px;
+  align-items: center;
+}
+.chess-batch-previews canvas {
+  width: 50px;
+  height: 50px;
+  border-radius: 6px;
+  background: #101216;
+  border: 1px solid var(--line);
+}
+
+/* 5 Bomb Cards Grid */
+.chess-bgrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 12px;
+}
+.chess-bombcard {
+  background: var(--paper);
+  border: 1.5px solid var(--line);
+  border-radius: 12px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  cursor: pointer;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+.chess-bombcard:hover {
+  border-color: var(--brass);
+}
+.chess-bombcard.active {
+  border-color: var(--brass);
+  box-shadow: 0 0 0 1.5px var(--brass);
+  background: rgba(229, 184, 75, 0.05);
+}
+.chess-bhead {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.chess-btitle {
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--brass);
+}
+.chess-bthumbs {
+  display: flex;
+  gap: 8px;
+  justify-content: center;
+}
+.chess-thumbbox {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+.chess-thumbbox label {
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 9px;
+  color: var(--ink-soft);
+  text-transform: uppercase;
+}
+.chess-thumbbox canvas {
+  width: 52px;
+  height: 52px;
+  border-radius: 6px;
+  background: #101216;
+  border: 1px solid var(--line);
+}
+.chess-bpill {
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 11px;
+  font-weight: 700;
+  background: var(--paper-raised);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 4px 6px;
+  color: #81C784;
+  text-align: center;
+  word-break: break-all;
+}
+.chess-bpill.bad {
+  color: var(--ink-soft);
+}
+
+/* Tabs for active bomb */
+.chess-bomb-tabs {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+.chess-tabbtn {
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 11px;
+  font-weight: 700;
+  background: var(--paper);
+  color: var(--ink-soft);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 6px 12px;
+  cursor: pointer;
+  transition: all 0.12s ease;
+}
+.chess-tabbtn:hover {
+  border-color: var(--brass);
+  color: var(--ink);
+}
+.chess-tabbtn.active {
+  background: var(--brass);
+  color: #12141A;
+  border-color: var(--brass);
+}
+
+/* Interactive Board */
+.chess-board-container {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+.chess-board {
+  display: grid;
+  grid-template-columns: repeat(8, 48px);
+  width: fit-content;
+  margin: 0 auto;
+  border: 2px solid #12141A;
+  border-radius: 6px;
+  overflow: hidden;
+  box-shadow: var(--shadow-out);
+}
+.chess-sq {
+  width: 48px;
+  height: 48px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 32px;
+  cursor: pointer;
+  user-select: none;
+  line-height: 1;
+  color: #111;
+}
+.chess-sq.light { background: #C9AD7F; }
+.chess-sq.dark { background: #7C5C3A; }
+.chess-sq.white-piece {
+  color: #fff;
+  text-shadow: 0 0 2px #000, 0 0 2px #000;
+}
+.chess-sq.conflict {
+  outline: 3px solid #EF5350;
+  outline-offset: -3px;
+}
+.chess-sq.unsure {
+  outline: 3px dashed #FFB300;
+  outline-offset: -3px;
+}
+
+@media (max-width: 500px) {
+  .chess-board { grid-template-columns: repeat(8, 36px); }
+  .chess-sq { width: 36px; height: 36px; font-size: 24px; }
+}
+
+/* Batch Answers Summary */
+.chess-ans-summary {
+  background: var(--paper-raised);
+  border: 1.5px solid var(--brass);
+  border-radius: 16px;
+  padding: 18px 20px;
+  box-shadow: var(--shadow-out);
+}
+.chess-arow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 8px 14px;
+  margin-top: 8px;
+  font-family: ui-monospace, Consolas, monospace;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.chess-alab {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--brass);
+  min-width: 70px;
+}
+.chess-atxt {
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: .05em;
+  word-break: break-all;
+  flex: 1;
+  color: #81C784;
+}
+.chess-atxt.none {
+  color: var(--ink-soft);
+  font-size: 12px;
+  font-weight: 500;
+}

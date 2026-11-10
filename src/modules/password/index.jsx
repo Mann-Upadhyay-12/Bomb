@@ -14,20 +14,38 @@ const DEFAULT_COUNT = MASTER_PASSWORDS.filter(w => w.length === 5).length;
 
 export const PASSWORD_WORDS_KEY = 'bombvision_password_words';
 
-export function PasswordModule({ isActive = true }) {
+export function PasswordModule({
+  isActive = true,
+  sharedWords,
+  onSharedWordsChange,
+  instanceIndex = 0
+}) {
   const { copyOnDecode, setLastCopyString } = useAppState();
   const { showToast } = useToast();
   const { copy } = useClipboard();
   const uid = useId(); // per-instance ids: missions can show the same module several times
 
   const [rowsText, setRowsText] = useState('');
-  const [masterText, setMasterText] = useState(() => {
+  const [localMasterText, setLocalMasterText] = useState(() => {
     try {
       return localStorage.getItem(PASSWORD_WORDS_KEY) || MASTER_PASSWORDS.join(' ');
     } catch (e) {
       return MASTER_PASSWORDS.join(' ');
     }
   });
+
+  const masterText = sharedWords !== undefined ? sharedWords : localMasterText;
+
+  const handleUpdateMaster = (newText) => {
+    if (onSharedWordsChange) {
+      onSharedWordsChange(newText);
+    } else {
+      setLocalMasterText(newText);
+    }
+    try {
+      localStorage.setItem(PASSWORD_WORDS_KEY, newText);
+    } catch (e) {}
+  };
 
   // Accept one row per line, or rows separated by spaces / commas
   const rawRows = rowsText.split(/[\s,;]+/);
@@ -57,10 +75,7 @@ export function PasswordModule({ isActive = true }) {
 
   const handleRestoreWords = () => {
     const def = MASTER_PASSWORDS.join(' ');
-    setMasterText(def);
-    try {
-      localStorage.setItem(PASSWORD_WORDS_KEY, def);
-    } catch (e) {}
+    handleUpdateMaster(def);
     showToast(`RESTORED ${DEFAULT_COUNT} PASSWORDS ✓`);
   };
 
@@ -126,18 +141,20 @@ export function PasswordModule({ isActive = true }) {
             </div>
 
             <div className="search-config-row">
-              <label className="search-config-label" htmlFor={`${uid}-master`}>
-                MASTER PASSWORDS LIST ({masterSet.length} WORDS, SPACE-SEPARATED):
-              </label>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '4px', flexWrap: 'wrap', gap: '6px' }}>
+                <label className="search-config-label" htmlFor={`${uid}-master`} style={{ margin: 0 }}>
+                  MASTER PASSWORDS LIST ({masterSet.length} WORDS, SPACE-SEPARATED):
+                </label>
+                {sharedWords !== undefined && (
+                  <span className="shared-helper-badge">🔗 SHARED WORD LIST (ALL INSTANCES)</span>
+                )}
+              </div>
               <textarea
                 id={`${uid}-master`}
                 className="search-words-field"
                 style={{ height: '70px', resize: 'vertical', fontSize: '12px', lineHeight: 1.45, fontFamily: 'monospace' }}
                 value={masterText}
-                onChange={(e) => {
-                  setMasterText(e.target.value);
-                  try { localStorage.setItem(PASSWORD_WORDS_KEY, e.target.value); } catch(err) {}
-                }}
+                onChange={(e) => handleUpdateMaster(e.target.value)}
                 spellCheck="false"
                 placeholder="Paste allowed passwords from manual..."
               />
