@@ -1,7 +1,6 @@
 import React from 'react';
 import { createPortal } from 'react-dom';
 import { useAppState } from '../AppStateContext.jsx';
-import { useTheme } from '../ThemeContext.jsx';
 import { useInstance } from '../InstanceContext.jsx';
 import { useControlsSlot } from './ModuleLayout.jsx';
 
@@ -12,7 +11,6 @@ export function ModuleInput({
   children = null
 }) {
   const { copyOnDecode, setCopyOnDecode } = useAppState();
-  const { isDark, toggleTheme } = useTheme();
   // in a group of several cards these app-wide toggles are shown once, at the top of the group
   const inst = useInstance();
   const inGroup = Boolean(inst && inst.multi);
@@ -32,7 +30,7 @@ export function ModuleInput({
   return (
     <div className="module-input-wrap">
       <div className="controls">
-        {!inGroup && <>
+        {!inGroup && (
         <button
           className={`copy-btn ${copyOnDecode ? 'on' : ''}`}
           type="button"
@@ -41,15 +39,7 @@ export function ModuleInput({
         >
           <span className="swatch"></span> COPY ON DECODE
         </button>
-        <button
-          className="reset-btn"
-          type="button"
-          title="Switch between Dark and Parchment theme"
-          onClick={toggleTheme}
-        >
-          {isDark ? '📜 PARCHMENT' : '🌙 DARK'}
-        </button>
-        </>}
+        )}
         {controls}
       </div>
 

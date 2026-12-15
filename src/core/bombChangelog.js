@@ -3,8 +3,55 @@
 // Add a line here whenever a bomb change ships.
 export const BOMB_CHANGELOG = [
   {
+    date: '15 Dec',
+    items: [
+      ['Wires: two new kinds of rules', '"all characters are unique" (and "no character repeats", "not all characters are unique" …) is checked against the serial. Rules on the number of modules ("more than 5 modules on the bomb", "an odd number of modules", needy modules) take the count from the level you opened: every card on the bomb counts, the ones this app can\'t solve too. Type a number in MODULES ON THE BOMB to change it, or when no level is open. The Button\'s module counts fill themselves from the level too.'],
+      ['Generate Level waits for you', 'a board picture with the timer under it (the level\'s selection screen) dropped into Generate Level no longer starts the level straight away. It fills the module list and the timer box so you can check, name or save it; ▶ START LEVEL starts it. Dropped on a module, it still opens the level at once.'],
+    ],
+  },
+  {
+    date: '14 Dec',
+    items: [
+      ['Levels aren\'t saved by starting them', '▶ START LEVEL (and a dropped selection screen) no longer adds the level to My Levels every time. Press 💾 Save level to keep one. The sidebar keeps the last level you played, marked NOT SAVED, with ☆ SAVE; the next level replaces it. Generate Level\'s saved list has Delete all for the old pile. My Levels also shows in the sidebar again (it was squeezed out of sight).'],
+      ['The sidebar opens smoothly in Firefox', 'opening the missions sidebar froze Firefox for a moment (a blur effect behind it). It\'s gone, and the sidebar now slides in at full speed.'],
+      ['A drop can\'t replace the page any more', 'a picture or link dropped where no picture box takes it (Battleship, About, the open sidebar, or a picture dragged from the page itself) used to be opened by the browser instead of the app, losing your pictures and answers. Now nothing happens. Drops into picture boxes work as before.'],
+      ['Rooms: nothing gets lost any more', 'a paste that didn\'t reach the room (a hiccup in the connection, or too many changes at once, like a whole-bomb picture) is now sent again by itself until it gets there; the room bar says "Sending a change again" meanwhile. Before, it was dropped: your teammate might have seen it, but a reload or a late joiner didn\'t get it. Also fixed: changes from a teammate could be undone by an older copy when your app read the room again, things pasted in the second after a reload were never sent, and joining from an invite link stopped your app catching up after you switched tabs.'],
+      ['Rooms: one level for everyone', 'whoever opens a level (from MISSION, GENERATE LEVEL or a dropped bomb picture) moves the whole room to it, not only the host. If two people pick at once, the later pick wins for everyone.'],
+      ['Rooms: anyone can start a New game', 'any player can press NEW GAME (twice) to clear the room for the next bomb. The DEFUSER / HELPER tags are gone: everyone can paste everything anyway.'],
+      ['Wire Placement: a table for each module', 'every Wire Placement on a bomb has its own table, and the app used to keep one table for all of them, so pasting the second module\'s table changed the first module\'s answer. Now each card keeps the table pasted into it: paste each module\'s table and its picture into its own card (any order). CLEAR empties both.'],
+      ['Pipes: a tab for each one in a level', 'a level with two Pipes now has a PIPES #1 tab and a PIPES #2 tab, each its own page, instead of one page with two cards. ALL MODULES keeps the cards and the modules-to-solve bar.'],
+    ],
+  },
+  {
+    date: '13 Dec',
+    items: [
+      ['Drop the whole bomb on any module', 'a picture of the bomb during the game (all its module cards) can be dropped or pasted on any module. The app makes the level from it if the one open isn\'t this bomb, then hands each card to its module as if you had pasted it there: The Button (colour and label), Circuit, Knobs (the lights), Switches (where they are and where they go), both Passwords (a row each), Piano (the notes) and Echo (the word), and since 14 Dec Balance (the equation), Wires, Astrology (stars and the 4 symbols), Wire Placement, Complex Wires (colours, lights, stars), Memory (display and buttons), Diagram, Hangman (how many letters), Blackjack (the dealer\'s card) and Maze (the yellow goal: the red start isn\'t on the bomb view, so tap it or paste the maze\'s own picture). Bluescreen gets the whole picture and counts the green and red lights, also when you paste it into Bluescreen itself. Mines shows its open squares without numbers there and Who\'s on First is blank, so those still need their own pictures. Rubik\'s Cube and Pipes are grey on your side, Simon / Limbo / Morse are GIFs, so those still need their own pictures.'],
+      ['The level picker screen makes the level', 'drop the level\'s selection screen (the board with the red timer under it) on any module, or in Generate Level: the level opens at once with its modules in board order, and the top bar\'s timer is set to the board\'s time. The cards on that screen don\'t show the real puzzles, so nothing else is read from it.'],
+      ['A typed time no longer starts the timer', 'typing what the bomb\'s timer shows (6:42) and Enter now only sets it: press ▶ to start from there. While the timer runs, a typed time still corrects it.'],
+      ['Wrong picture? The module says so', 'every picture is checked first (it takes a few milliseconds): a MAZE picture pasted into Piano now says "That\'s a MAZE picture, not PIANO" and reads nothing, with READ IT ANYWAY if you meant it. And if a module ever crashes, only that module shows the error with a ↻ RESET MODULE button: the rest of the site keeps working (a wrong picture in Rubik\'s Cube once took the whole page down).'],
+      ['Piano: the bot\'s message and the picture together', 'select the bot\'s message with its picture in Discord and paste (or drop) it: the key signature comes from the text and the notes from the picture. The message alone, pasted anywhere, sets the key too.'],
+      ['Maze from screenshots', 'the defuser\'s maze picture is read wherever the grid is, at any size. It used to be read at the fixed spot of the 440×440 picture, so a screenshot put the dots in the wrong cells. The helper\'s screenshot with Discord\'s red icon above it is no longer mistaken for the defuser\'s.'],
+      ['Rooms: direct links', 'teammates\' apps now also connect straight to each other (WebRTC) when your networks allow it: changes skip the relay. The room panel shows ⚡ DIRECT next to a teammate with a link; the DIRECT LINK switch turns it off on your device (a direct link shows your IP address to the others). The relay and the site\'s server stay as the backup, so nothing gets lost when a link can\'t be made.'],
+      ['Rooms: typing shows as you type', 'text you type in a room (Memory\'s labels, manuals, lists …) now reaches teammates as you type, not in 0.3-second steps. And two people changing the same thing no longer lose a change: the newest one wins in everyone\'s app. Before, a change from a teammate that came in while your own was still being saved was dropped until someone typed again.'],
+      ['Rooms: Word Search list and Logic', 'the Word Search word list now reaches teammates (it stayed on each device), and Logic\'s box shows a teammate\'s P–T values (they were used, but the box kept your old text).'],
+    ],
+  },
+  {
+    date: '28 Nov',
+    items: [
+      ['After nuking 69 bombs # prefix is finally gone!'],
+      ['Generate Level reads the bomb\'s timer', 'paste a board with its timer (the red 06:00 under the modules) and the level keeps that time: ▶ START LEVEL then starts the top bar\'s timer at 6:00, 3 seconds after you press it (it shows "in 3, 2, 1" and waits), and the needy reminder with it. The time is in a box under the level\'s modules if it needs fixing, and a saved level\'s ▶ Start does the same. A board with no timer on it leaves the timer alone.'],
+      ['Chess answers in UCI', 'the move is now given as d1f7 instead of Qxf7#: the game\'s bot sometimes misreads the + and # in SAN. It\'s what gets copied too. SAN is still under the answer, with its own copy button.'],
+      ['The Button reads yellow right', 'the game\'s yellow button is a warm amber, and the app called it ORANGE, so a yellow rule was skipped (7s instead of 12s). It now reads YELLOW. A button whose colour sits right between orange and yellow says "check" on the colour.'],
+      ['Switches in a room: one answer for everyone', 'the switches picture and the Helper\'s forbidden list now land in every teammate\'s Switches, whoever pastes them, so everyone gets the same flip order. No answer shows until the forbidden list is in (a route without it can walk into a forbidden state); if this bomb really has none, press THIS BOMB HAS NO LIST.'],
+      ['Rooms: changing how many modules no longer crashes', 'in a room, after a Diagram strip added a second card, tapping 1 (or any other number) in the modules-to-solve bar made the count jump back and forth until the page crashed. Your own change was being read back as a teammate\'s. Now only a teammate\'s change is copied to your app, and yours goes to the room once.'],
+    ],
+  },
+  {
     date: '27 Nov',
     items: [
+      ['Simon Says: EVEN on the left', 'EVEN is now on the left and ODD on the right, on phones too (the COPIES: buttons follow). With several Simons on a computer, each one\'s paste box sits small in the middle: EVEN | paste | ODD.'],
+      ['Diagram follows the serial again', 'the serial in the top bar picks the region: no vowel → the SHADED region, a vowel (A E I O U) → the UNSHADED one (the old rule had these the wrong way round). A line under the switch says why. Tap the other side of SHADED / UNSHADED to override it for that diagram; ↺ FOLLOW SERIAL or CLEAR goes back to the serial.'],
       ['Morse', 'reads GIFs whose dashes are only about twice as long as a dot. The app counted anything up to twice the shortest flash as a dot, so a 600 ms dash next to 300 ms dots was read as a dot and a red-light QUEST came out as "QCUT". It now learns the dot, dash and gap lengths from each GIF.'],
       ['Word Search in Chrome', 'an I was read as E in Chrome, so words with an I were missed ("NO WORDS FOUND" for DISH). I is now read by its shape, like most letters, so every browser reads it the same. The backup letter reader (still used for B and Q) also gets a second try when it isn\'t sure, which is what read the I right.'],
       ['Bomb timer', 'a timer in the top bar counts down from 8:00, for modules that may only be disarmed while a digit is on the timer (a 5 shows at 5:xx, x:5x and x:x5). Press ▶ TIMER as the bomb starts, or type what the bomb\'s timer shows (6:42) and Enter to start or correct it. It starts and stops together with the NEEDY REMINDER, and with Batteries\' ▶ 8:00: press any of them and all run. In a room, one player\'s ▶ starts everyone\'s. NEW GAME stops it; picking another level no longer stops the needy reminder.'],

@@ -53,7 +53,7 @@ function CellPick({ cell, onChange }) {
  * whether they can be disarmed now, or when next.
  */
 function TimerHelp({ timer }) {
-  const { clock, start, stop } = useBombClock();
+  const { clock, preset, start, stop, setTime } = useBombClock();
   const [typed, setTyped] = useState('');
   const now = useNow(clock != null, 200);
   const cur = bombSecondsLeft(clock, now);
@@ -80,12 +80,13 @@ function TimerHelp({ timer }) {
       <div className="bat-timer-bar">
         <span className="search-config-label">TIMER (counts down from 8:00; the same as the top bar's):</span>
         {cur != null && <span className="bat-clock">{fmtClock(cur)}</span>}
-        <button type="button" className="reset-btn" onClick={() => startSync(BOMB_START)} title="Press as the bomb starts (starts the needy reminder too)">▶ 8:00</button>
+        {cur == null && preset != null && <span className="bat-clock">{fmtClock(preset)} (stopped)</span>}
+        <button type="button" className="reset-btn" onClick={() => startSync(cur == null && preset != null ? preset : BOMB_START)} title="Press as the bomb starts (starts the needy reminder too)">▶ {fmtClock(cur == null && preset != null ? preset : BOMB_START)}</button>
         <input className="bat-timer-in" value={typed} placeholder="6:42" inputMode="numeric" spellCheck="false"
           onChange={(e) => setTyped(e.target.value)}
-          onKeyDown={(e) => { if (e.key === 'Enter' && typedSec != null) startSync(typedSec); }}
+          onKeyDown={(e) => { if (e.key === 'Enter' && typedSec != null) setTime(typedSec); }}
           title="What the bomb's timer shows right now, then Enter" />
-        <button type="button" className="reset-btn" disabled={typedSec == null} onClick={() => startSync(typedSec)}>sync</button>
+        <button type="button" className="reset-btn" disabled={typedSec == null} onClick={() => setTime(typedSec)} title="Running: corrects the timer. Stopped: sets it, then press ▶">set</button>
         {clock && <button type="button" className="reset-btn" onClick={stop} title="Stops the bomb timer and the needy reminder">stop</button>}
       </div>
       {timer.map(t => (
@@ -261,7 +262,6 @@ export function BatteriesModule({ isActive = true }) {
             <>
               <button className="reset-btn" type="button" onClick={handleClear} data-card-clear>clear batteries</button>
               <button className="reset-btn" type="button" onClick={clearTable} disabled={!table}>clear table</button>
-              <button className="reset-btn" type="button" style={{ borderColor: 'var(--brass)', color: 'var(--brass)' }} onClick={handleSample}>⚡ SAMPLE</button>
             </>
           }
         >
@@ -309,9 +309,9 @@ export function BatteriesModule({ isActive = true }) {
       }
       copylines={<CopyLines items={copyItems} />}
       working={
-        <WorkingPanel title="RULES TABLE — true rows apply · tap ? / ✓ / ✗ to set a row · fix any misread cell" defaultExpanded={!multi}>
+        <WorkingPanel title="RULES TABLE — true rows apply · tap ? / ✓ / ✗ to set a row · fix any misread cell">
           {!table ? (
-            <div className="simon-status">No table yet — paste this game's Batteries table picture (or press SAMPLE).</div>
+            <div className="simon-status">No table yet — paste this game's Batteries table picture.</div>
           ) : (
             <div className="bat-table-wrap">
               <table className="bat-table">

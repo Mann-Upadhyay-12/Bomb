@@ -47,7 +47,8 @@
   right: 0;
   bottom: 0;
   background: rgba(0, 0, 0, 0.65);
-  backdrop-filter: blur(2px);
+  /* no backdrop-filter: Firefox re-blurs the whole page under it, and opening the sidebar froze for
+     100–180 ms (measured 2026-12-14; Chromium doesn't). Under 65 % black the blur was barely visible */
   z-index: 9998;
   animation: fadeIn 0.2s ease-out;
 }
@@ -138,6 +139,9 @@
   flex-direction: column;
   gap: 12px;
 }
+/* the rows keep their height and the sidebar scrolls: shrinking, My Levels (overflow: hidden) was
+   squeezed to 2 px by the long missions list, so saved levels never showed here (fixed 2026-12-14) */
+.sidebar-content > * { flex-shrink: 0; }
 
 .sidebar-all-row {
   padding: 0 4px;
@@ -304,13 +308,41 @@
 
 /* Active Mission Banner above Top Router */
 .mode-toggle-wrapper {
-  margin-bottom: 24px;
+  margin-bottom: 14px;
   display: flex;
   flex-direction: column;
   gap: 8px;
 }
 .mode-toggle-wrapper .mode-toggle-main {
   margin-bottom: 0;
+}
+.mode-finder-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.mode-finder-row .module-finder {
+  flex: 1;
+  min-width: 0;
+}
+.mode-all-toggle {
+  font-family: ui-monospace, 'Cascadia Code', Consolas, monospace;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .06em;
+  padding: 8px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--paper-raised);
+  color: var(--ink-soft);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: border-color .15s, color .15s;
+}
+.mode-all-toggle:hover,
+.mode-all-toggle.on {
+  border-color: var(--brass);
+  color: var(--brass);
 }
 .active-mission-banner {
   display: flex;
@@ -343,6 +375,61 @@
   color: var(--ink);
 }
 
+.module-finder {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 10px;
+  background: var(--paper-raised);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  transition: border-color .15s;
+}
+.module-finder:focus-within {
+  border-color: var(--brass);
+}
+.module-finder-input {
+  flex: 1;
+  min-width: 0;
+  background: transparent;
+  border: none;
+  outline: none;
+  color: var(--ink);
+  font-family: ui-monospace, 'Cascadia Code', Consolas, monospace;
+  font-size: 12px;
+  padding: 4px 2px;
+}
+.module-finder-input::placeholder {
+  color: var(--ink-soft);
+}
+.module-finder-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.module-finder-count {
+  font-family: ui-monospace, 'Cascadia Code', Consolas, monospace;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--brass);
+  white-space: nowrap;
+}
+.module-finder-count.empty {
+  color: var(--ink-soft);
+}
+.module-finder-clear {
+  background: transparent;
+  border: none;
+  color: var(--ink-soft);
+  cursor: pointer;
+  font-size: 12px;
+  line-height: 1;
+  padding: 2px 4px;
+}
+.module-finder-clear:hover {
+  color: var(--ink);
+}
+
 .mode-btn-main.unimplemented {
   opacity: 0.45;
   cursor: not-allowed;
@@ -371,9 +458,18 @@
 .lvlgen-actions > button:not(.bg-btn):hover { border-color: var(--brass); color: var(--ink); }
 .lvlgen-start:disabled, .lvlgen .bg-btn:disabled { opacity: .45; cursor: not-allowed; }
 .lvlgen-saved { display: flex; flex-direction: column; gap: 8px; }
+.lvlgen-saved-title { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.lvlgen-saved-title .bg-btn.armed { border-color: var(--danger, #d9534f); color: var(--danger, #d9534f); }
 .lvlgen-saved-item { display: flex; justify-content: space-between; align-items: center; gap: 10px; border: 1px solid var(--line);
   border-radius: 10px; padding: 8px 12px; background: var(--paper); font-family: ui-monospace, Consolas, monospace; font-size: 12.5px; color: var(--ink); }
 .lvlgen-saved-mods { color: var(--ink-soft); font-size: 11.5px; margin-top: 3px; }
+.lvlgen-saved-timer { color: var(--brass); font-family: ui-monospace, Consolas, monospace; font-size: 12px; font-weight: 700; }
+.lvlgen-timer { gap: 8px 10px; }
+.lvlgen-timer-label { font-size: 11px; font-weight: 800; letter-spacing: .08em; color: var(--brass); }
+.lvlgen-timer .bg-url { flex: 0 0 auto; width: 9ch; min-width: 0; text-align: center;
+  font-family: ui-monospace, Consolas, monospace; font-weight: 700; }
+.lvlgen-timer-note { flex: 1 1 220px; color: var(--ink-soft); font-size: 12px; line-height: 1.4; }
+.lvlgen-timer-note.bad { color: var(--brass); }
 .lvlgen-palette { display: flex; flex-wrap: wrap; gap: 6px; }
 .lvlgen-chip { font-family: ui-monospace, Consolas, monospace; font-size: 12px; font-weight: 600; padding: 6px 10px; border-radius: 8px;
   border: 1px solid var(--line); background: var(--paper); color: var(--ink); cursor: pointer; }
@@ -391,15 +487,19 @@
 @media (max-width: 700px) {
   .mode-select, .mgroup-count-select { display: block; }
   .mode-toggle-wrapper .mode-toggle-main, .mode-toggle-main { display: none; }
+  .mode-all-toggle { display: none; }
   .mgroup-count .mgroup-count-btn { display: none; }
   .mgroup-head .mgroup-hint { display: none; }
 }
 
-.top-bar-left {
+.top-bar-left, .top-bar-right {
   display: flex;
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
+}
+.top-bar-right {
+  margin-left: auto;
 }
 .needy-timer-btn {
   font-family: ui-monospace, 'Cascadia Code', Consolas, monospace;
@@ -446,6 +546,7 @@
 .bomb-timer-btn:hover, .bomb-timer.running .bomb-timer-btn { color: var(--brass); }
 .bomb-timer-clock { font-size: 15px; letter-spacing: .04em; color: var(--ink-soft); min-width: 4ch; text-align: center; }
 .bomb-timer.running .bomb-timer-clock { color: var(--brass); }
+.bomb-timer-wait { font-size: 10.5px; color: var(--brass); letter-spacing: .02em; margin-left: -4px; }
 .bomb-timer input {
   width: 6ch; min-width: 0; border: 0; border-left: 1px solid var(--line); outline: 0;
   background: transparent; color: var(--ink); font: inherit; font-size: 12px; padding: 4px 0 4px 8px;
@@ -493,3 +594,18 @@
 [data-theme="parchment"] .newgame-btn.armed { color: #B42318; }
 [data-theme="parchment"] .newgame-btn.done { color: #2F7D4F; }
 @media not all and (hover: hover) and (pointer: fine) { .newgame-btn { min-height: 36px; } }
+
+/* My Levels: the last level played, not saved (MissionSidebar.jsx) */
+.sidebar-last-level { display: flex; flex-direction: column; gap: 4px; }
+.sidebar-last-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 2px; }
+.sidebar-last-tag {
+  font-family: ui-monospace, 'Cascadia Code', Consolas, monospace;
+  font-size: 10px; letter-spacing: .08em; color: var(--ink-soft);
+}
+.sidebar-save-btn {
+  font-family: ui-monospace, 'Cascadia Code', Consolas, monospace;
+  font-size: 10.5px; font-weight: 700; letter-spacing: .06em;
+  padding: 3px 9px; border-radius: 999px; cursor: pointer;
+  border: 1px solid var(--brass); background: transparent; color: var(--brass);
+}
+.sidebar-save-btn:hover { background: rgba(var(--brass-rgb),0.12); }

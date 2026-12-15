@@ -14,6 +14,7 @@ import { DiagramWorking, DG_LAYOUTS } from './working.jsx';
 import { useInstance } from '../../core/InstanceContext.jsx';
 import { dgSplitPanels, dgStripStore, useDiagramStrip } from './diagramStrip.js';
 import { useCardState } from '../../core/room/useCardState.js';
+import { useBombSerial, serialHasVowel } from '../../core/bombSerial.js';
 
 const DG_LETTERS = ['A', 'B', 'C'];
 
@@ -66,10 +67,20 @@ export function DiagramModule({ isActive = true }) {
 
   const [mode, setMode] = useState(3); // 2 or 3
   const [orient2, setOrient2] = useState('h'); // 'h' or 'v'
-  // Which region is answered (and auto-copied): the SHADED / UNSHADED switch, SHADED to start.
-  // (The serial no longer picks it — the vowel rule was removed 2026-11-24.)
-  // in a room, the switch is the room's (core/room/useCardState.js)
-  const [showUnshaded, setShowUnshaded] = useCardState('unshaded', false);
+  // Which region is answered (and auto-copied). The rule is fixed (2026-11-27): the Defuser's shading and
+  // the Helper's circle labels are two halves of one diagram — serial WITHOUT a vowel → the SHADED region,
+  // serial WITH A/E/I/O/U → the UNSHADED one. 'auto' follows that rule from the top-bar serial; tapping
+  // the other side of the switch pins it for this card ('shaded' / 'unshaded') until FOLLOW SERIAL or CLEAR.
+  // In a room, the switch is the room's (core/room/useCardState.js).
+  const [serial] = useBombSerial();
+  const hasSerial = Boolean(serial);
+  const ruleUnshaded = hasSerial && serialHasVowel(serial); // no serial yet → SHADED
+  const [answerFor, setAnswerFor] = useCardState('answerFor', 'auto'); // 'auto' | 'shaded' | 'unshaded'
+  const pinned = answerFor === 'shaded' || answerFor === 'unshaded';
+  const showUnshaded = pinned ? answerFor === 'unshaded' : ruleUnshaded;
+  const overridden = pinned && showUnshaded !== ruleUnshaded;
+  // The side the serial already picks stays on 'auto' (so typing the serial later still counts)
+  const pickSide = (unshaded) => setAnswerFor(unshaded === ruleUnshaded ? 'auto' : (unshaded ? 'unshaded' : 'shaded'));
 
   const [lettersState, setLettersState] = useState({
     c3: Object.assign({}, DG_LAYOUTS.c3.defaults),
@@ -292,6 +303,7 @@ export function DiagramModule({ isActive = true }) {
       c2v: Object.assign({}, DG_LAYOUTS.c2v.defaults)
     });
     roundRef.current = { lk: null, labels: false, shade: false };
+    setAnswerFor('auto'); // a hand-set SHADED / UNSHADED was for that diagram; the next follows the serial
     setHint({ text: '', kind: '' });
     setShots([]);
     setLastCopyString('');
@@ -331,7 +343,8 @@ export function DiagramModule({ isActive = true }) {
 
   const word = showUnshaded ? 'UNSHADED' : 'SHADED';
   const cnt = showUnshaded ? total - currentSel.size : currentSel.size;
-  const stampStats = `${word}: ${cnt} of ${total} regions | CIRCLES: ${letterNames.join(', ')}`;
+  const why = overridden ? 'SET BY HAND' : hasSerial ? (ruleUnshaded ? 'SERIAL VOWEL' : 'SERIAL NO VOWEL') : 'NO SERIAL YET';
+  const stampStats = `${word}: ${cnt} of ${total} regions | CIRCLES: ${letterNames.join(', ')} | ${why}`;
 
   const chipOrder = L.n === 3 ? [1, 2, 4, 3, 5, 6, 7, 0] : [1, 2, 3, 0];
 
@@ -353,25 +366,29 @@ export function DiagramModule({ isActive = true }) {
               <button className="reset-btn" type="button" onClick={handleClear} data-card-clear>
                 clear
               </button>
-              <button
-                className="reset-btn"
-                type="button"
-                style={{ borderColor: 'var(--brass)', color: 'var(--brass)' }}
-                onClick={handleSample}
-              >
-                ⚡ SAMPLE
-              </button>
             </>
           }
         >
           <div className="diagram-config" style={{ display: 'flex', flexDirection: 'column', gap: '14px', marginBottom: '16px' }}>
-            {/* Which region the answer describes — the simple switch from the original app */}
+            {/* Which region the answer describes: picked by the serial's vowel, the switch overrides it */}
             <div className="seg-wrap">
               <span className="seg-label">ANSWER FOR</span>
               <div className="seg" role="group" aria-label="Answer for the shaded or the unshaded region">
-                <button type="button" className={!showUnshaded ? 'on' : ''} aria-pressed={!showUnshaded} onClick={() => setShowUnshaded(false)}>SHADED</button>
-                <button type="button" className={showUnshaded ? 'on' : ''} aria-pressed={showUnshaded} onClick={() => setShowUnshaded(true)}>UNSHADED</button>
+                <button type="button" className={!showUnshaded ? 'on' : ''} aria-pressed={!showUnshaded} onClick={() => pickSide(false)}>SHADED</button>
+                <button type="button" className={showUnshaded ? 'on' : ''} aria-pressed={showUnshaded} onClick={() => pickSide(true)}>UNSHADED</button>
               </div>
+            </div>
+            <div className={`dg-rule ${overridden ? 'manual' : ''} ${!hasSerial && !pinned ? 'need' : ''}`}>
+              {overridden ? (
+                <>
+                  <span>✎ Set by hand — the serial{hasSerial ? <> <b>{serial}</b></> : ''} says <b>{ruleUnshaded ? 'UNSHADED' : 'SHADED'}</b>.</span>
+                  <button type="button" className="bg-btn" onClick={() => setAnswerFor('auto')}>↺ FOLLOW SERIAL</button>
+                </>
+              ) : hasSerial ? (
+                <span>Serial <b>{serial}</b> {ruleUnshaded ? <>has a vowel → <b>UNSHADED</b></> : <>has no vowel → <b>SHADED</b></>} region.</span>
+              ) : (
+                <span>No serial yet → <b>SHADED</b>. Type it in the top bar: a vowel (A E I O U) means <b>UNSHADED</b>.</span>
+              )}
             </div>
             {hint.text && (
               <div className={`module-hint ${hint.kind === 'bad' ? 'bad' : 'ok'}`}>{hint.text}</div>
@@ -494,6 +511,6 @@ export const diagramModule = {
   tabLabel: '🔵 DIAGRAM',
   eyebrow: 'VENN DIAGRAM SOLVER',
   title: 'Diagram Vision',
-  sub: 'Solve 2-circle or 3-circle Venn diagrams. Toggle shaded regions by clicking on the diagram or region buttons — computes the exact <b>Boolean logic expression</b> and copies it to your clipboard!',
+  sub: 'Solve 2-circle or 3-circle Venn diagrams. Toggle shaded regions by clicking on the diagram or region buttons — computes the exact <b>Boolean logic expression</b> and copies it to your clipboard! The <b>serial</b> (top bar) picks the region: no vowel → <b>shaded</b>, a vowel (A E I O U) → <b>unshaded</b>. The SHADED / UNSHADED switch still overrides it.',
   Component: DiagramModule
 };

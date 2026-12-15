@@ -103,3 +103,21 @@ test('button: serial letters compared with digits ("at least as many letters as 
   const { rules } = parseChecklist('serial has the same number of letters and digits and button is red: 5s');
   assert.deepEqual(rules[0].clauses.map(c => c.desc), ['serial letters = digits', 'button = red']);
 });
+
+// Report 2026-11-28 ("didn't read button as yellow"): the game's yellow button is amber, hue 36–38°,
+// which the old orange | yellow line at 40° called orange (answer 7s instead of 12s)
+test('button: the game\'s amber yellow is yellow, a real orange stays orange', async () => {
+  const { readPng } = await import('./pngDecode.js');
+  const { colorBucket } = await import('../src/modules/button/buttonVision.js');
+  const { data, width: W, height: H } = readPng(new URL('./fixtures/button_yellow_green.png', import.meta.url).pathname);
+  const ch = data.length / (W * H);
+  const tally = {};
+  for (let y = 168; y < 272; y++) for (let x = 112; x < 328; x++) {
+    const i = (y * W + x) * ch, b = colorBucket(data[i], data[i + 1], data[i + 2]);
+    tally[b] = (tally[b] || 0) + 1;
+  }
+  const top = Object.entries(tally).sort((a, b) => b[1] - a[1])[0][0];
+  assert.equal(top, 'yellow');
+  assert.equal(colorBucket(0xF0, 0x8A, 0x24), 'orange'); // the app's own orange swatch
+  assert.equal(colorBucket(0xFF, 0xD7, 0x00), 'yellow');
+});

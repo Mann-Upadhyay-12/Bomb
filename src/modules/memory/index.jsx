@@ -144,7 +144,6 @@ export function MemoryModule({ isActive = true }) {
           controls={
             <>
               <button className="reset-btn" type="button" onClick={handleClear} data-card-clear title="Start the module again from stage 1">clear</button>
-              <button className="reset-btn" type="button" style={{ borderColor: 'var(--brass)', color: 'var(--brass)' }} onClick={handleSample}>⚡ SAMPLE</button>
               <button className="reset-btn" type="button" disabled={!ready} onClick={() => { commit(); setStatus({ text: '', ok: null }); }} title="The Defuser pressed it: save this stage and go to the next">✓ pressed → next stage</button>
               <button className="reset-btn" type="button" disabled={!history.length} onClick={back} title="Go back one stage (a press saved by mistake)">↶ back a stage</button>
             </>

@@ -4,8 +4,9 @@
 // the one part that needs a Discord login, so a guest's panel is a login button.
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  useRoom, roomsAvailable, bootRoom, createRoom, joinRoom, leaveRoom, endRoom, lockRoom, setRole, nameOf,
+  useRoom, roomsAvailable, bootRoom, createRoom, joinRoom, leaveRoom, endRoom, lockRoom, nameOf,
   inviteLine, setNewGameFn, loginHref, recheckAccess, pendingInvite, kickMember,
+  directLinksSupported, directLinksWanted, setDirectLinks,
 } from './roomClient.js';
 import { useAnswerBoard, openCard } from './roomBoard.js';
 import { useRoomFromAll, shareMine } from './roomSync.js';
@@ -22,7 +23,6 @@ const moduleLabel = (id) => {
   const m = MODULE_REGISTRY.find((x) => x.id === id);
   return m ? m.name : id;
 };
-const ROLES = { defuser: '💣 DEFUSER', helper: '📖 HELPER' };
 
 function ago(at) {
   const s = Math.max(0, Math.round((Date.now() - at) / 1000));
@@ -93,9 +93,9 @@ function Gate({ gate }) {
   );
 }
 
-/** The level the room plays: the host picks it (the level they're on); a member who wandered off gets
- *  a way back. */
-function LevelRow({ host }) {
+/** The level the room plays: anyone's pick moves everyone (roomLevel.js). If this app isn't on it (a
+ *  pick that couldn't open here), a way back. */
+function LevelRow() {
   const { room, mine } = useRoomLevelInfo();
   if (!room) return null;
   const away = levelSig(room) !== levelSig(mine);
@@ -103,11 +103,9 @@ function LevelRow({ host }) {
     <div className="room-row">
       <span className="room-label">LEVEL</span>
       <b>{levelName(room)}</b>
-      {host
-        ? <span className="room-hint">yours: everyone in the room is on it, and follows when you pick another</span>
-        : away
-          ? <><span className="room-hint">you’re on {levelName(mine)}</span><button type="button" className="room-btn" onClick={goToRoomLevel}>GO TO IT</button></>
-          : <span className="room-hint">the host’s pick</span>}
+      {away
+        ? <><span className="room-hint">you’re on {levelName(mine)}</span><button type="button" className="room-btn" onClick={goToRoomLevel}>GO TO IT</button></>
+        : <span className="room-hint">everyone is on it: picking another level moves the whole room</span>}
     </div>
   );
 }
@@ -204,8 +202,9 @@ function Timing({ room }) {
 }
 
 function InRoom({ S }) {
-  const { room, online, role } = S;
+  const { room, online, peers = {} } = S;
   const host = room.host === room.me;
+  const [direct, setDirect] = useState(() => directLinksWanted());
   const from = useRoomFromAll();
   const cards = useSharedCards();
   const [copied, setCopied] = useState('');
@@ -232,8 +231,8 @@ function InRoom({ S }) {
         {host && <button type="button" className="room-btn" onClick={() => lockRoom(!room.locked)}>{room.locked ? '🔓 UNLOCK' : '🔒 LOCK'}</button>}
       </div>
       {copied && <div className={copied.startsWith('✓') ? 'room-ok' : 'room-invite-line'}>{copied}</div>}
-      {!host && <div className="room-note">Only the host ({nameOf(room.host)}) can invite people, pick the level and start a new game.</div>}
-      <LevelRow host={host} />
+      {!host && <div className="room-note">Only the host ({nameOf(room.host)}) can invite people. Everything else is everyone’s: the level, New game, manuals and pictures.</div>}
+      <LevelRow />
 
       <ul className="room-members">
         {room.members.map((m) => {
@@ -244,8 +243,9 @@ function InRoom({ S }) {
               <span className="room-dot" title={on ? 'online' : 'not connected'} />
               <span className="room-name">{m.name}{m.id === room.me ? ' (you)' : ''}</span>
               {m.id === room.host && <span className="room-tag host">HOST</span>}
-              {on && on.role && ROLES[on.role] && <span className="room-tag">{ROLES[on.role]}</span>}
               {on && on.module && <span className="room-where">{moduleLabel(on.module)}</span>}
+              {m.id !== room.me && peers[m.id] === 'direct' && <span className="room-tag direct" title="A direct link to their app (WebRTC): changes come this way first, the relay and the server as backups">⚡ DIRECT</span>}
+              {m.id !== room.me && peers[m.id] === 'trying' && <span className="room-tag" title="Setting up a direct link (WebRTC)">⚡…</span>}
               {host && m.id !== room.me && (
                 <TwoPress className="room-kick" again="KICK?" onConfirm={() => kickMember(m.id)}>✕</TwoPress>
               )}
@@ -254,13 +254,14 @@ function InRoom({ S }) {
         })}
       </ul>
 
-      <div className="room-row">
-        <span className="room-label">YOU ARE</span>
-        {Object.entries(ROLES).map(([k, label]) => (
-          <button key={k} type="button" className={`room-chip ${role === k ? 'on' : ''}`} aria-pressed={role === k} onClick={() => setRole(role === k ? '' : k)}>{label}</button>
-        ))}
-        <span className="room-hint">only a label: anyone can paste anything</span>
-      </div>
+      {directLinksSupported() && (
+        <div className="room-row">
+          <span className="room-label">DIRECT LINK</span>
+          <button type="button" className={`room-chip ${direct ? 'on' : ''}`} aria-pressed={direct}
+            onClick={() => { setDirectLinks(!direct); setDirect(!direct); }}>{direct ? '⚡ ON' : 'OFF'}</button>
+          <span className="room-hint">{direct ? 'changes go straight to each teammate’s app when your networks allow it (they can see your IP address); the relay stays as the backup' : 'everything goes through the relay only'}</span>
+        </div>
+      )}
 
       <Board room={room} cards={cards} />
 
@@ -310,8 +311,10 @@ export function RoomBar() {
     return () => { document.removeEventListener('mousedown', away); document.removeEventListener('keydown', esc); };
   }, [open]);
   if (!available) return null;
-  const { room, status, error, note } = S;
+  const { room, status, error, note, retrying } = S;
   const liveWord = status === 'live' ? 'LIVE' : status === 'polling' ? 'CONNECTING…' : '';
+  // changes that didn't reach the server yet are sent again by themselves (roomClient.js)
+  const sending = room && retrying > 0 ? `⟳ Sending ${retrying === 1 ? 'a change' : `${retrying} changes`} again — they go as soon as the connection is back` : '';
 
   return (
     <div className="room-wrap" ref={wrap}>
@@ -331,9 +334,9 @@ export function RoomBar() {
       {open && (
         <div className="room-panel" role="dialog" aria-label="Room">
           {S.gate ? <Gate gate={S.gate} /> : room ? <InRoom S={S} /> : <OutOfRoom status={status} />}
-          {(error || note || liveWord) && (
+          {(error || note || liveWord || sending) && (
             <div className={`room-status ${error ? 'bad' : ''}`}>
-              {error || note || (status === 'live' ? '● LIVE — changes reach everyone within a second' : 'Connecting to the room… (changes still arrive every few seconds)')}
+              {error || sending || note || (status === 'live' ? '● LIVE — changes reach everyone within a second' : 'Connecting to the room… (changes still arrive every few seconds)')}
             </div>
           )}
         </div>

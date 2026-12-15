@@ -190,14 +190,6 @@ export function MorseModule({ isActive = true }) {
               <button className="reset-btn" type="button" onClick={handleReset} data-card-clear>
                 clear
               </button>
-              <button
-                className="reset-btn"
-                type="button"
-                style={{ borderColor: 'var(--brass)', color: 'var(--brass)' }}
-                onClick={handleSample}
-              >
-                ⚡ SAMPLE ("SHELL")
-              </button>
             </>
           }
         >

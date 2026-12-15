@@ -9,6 +9,8 @@ export const MissionSidebar = React.memo(function MissionSidebar({
   onSelectMission,
   onSelectAll,
   customLevels = [],
+  lastLevel = null,   // the last custom level played that isn't saved (App.jsx)
+  onSaveLevel = null,
   onGenerate = null
 }) {
   // Collapsed sections state: default open or first open
@@ -79,12 +81,36 @@ export const MissionSidebar = React.memo(function MissionSidebar({
             </div>
           )}
 
-          {customLevels.length > 0 && (
+          {(customLevels.length > 0 || lastLevel) && (
             <div className="sidebar-section">
               <div className="sidebar-section-header" style={{ cursor: 'default' }}>
                 <span className="sidebar-section-title">My Levels</span>
               </div>
               <div className="sidebar-missions-group">
+                {lastLevel && (
+                  <div className="sidebar-last-level">
+                    <div className="sidebar-last-row">
+                      <span className="sidebar-last-tag">LAST PLAYED · NOT SAVED</span>
+                      {onSaveLevel && (
+                        <button type="button" className="sidebar-save-btn" onClick={() => onSaveLevel(lastLevel)}
+                          title="Keep this level in My Levels">☆ SAVE</button>
+                      )}
+                    </div>
+                    <button
+                      type="button"
+                      className={`sidebar-mission-card ${activeMission && activeMission.id === lastLevel.id ? 'active' : ''}`}
+                      onClick={() => onSelectMission(lastLevel)}
+                    >
+                      <div className="mission-card-top">
+                        <span className="mission-id-badge">{lastLevel.label}</span>
+                        <span className="mission-mod-count">{lastLevel.modules.length} {lastLevel.modules.length === 1 ? 'mod' : 'mods'}</span>
+                      </div>
+                      <div className="mission-modules-list">
+                        {lastLevel.modules.map((name, i) => <span key={i} className="mission-mod-pill">{name}</span>)}
+                      </div>
+                    </button>
+                  </div>
+                )}
                 {customLevels.map(m => (
                   <button
                     key={m.id}

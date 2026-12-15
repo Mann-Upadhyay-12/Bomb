@@ -19,12 +19,19 @@ import { BOMB_CHANGELOG } from './core/bombChangelog.js';
 import { KNOWN_MODULE_NAMES } from './core/sectionsData.js';
 import { LevelGenerator } from './core/level/LevelGenerator.jsx';
 import { ModuleGroup } from './core/components/ModuleGroup.jsx';
+import { ModuleErrorBoundary } from './core/components/ModuleErrorBoundary.jsx';
+import { setBoardLevelHandlers, setBoardTimerHandler } from './core/level/boardDrop.js';
+import { setSharedState } from './core/sharedSetting.js';
+import { BOMB_CLOCK_KEY } from './core/bombClock.js';
 import { ReportButton } from './core/components/ReportButton.jsx';
 import { account } from './core/report.js';
 import { Chess63Module } from './modules/chess63/index.jsx';
 import { MODULE_REGISTRY } from './core/ModeRouter.jsx';
 
 const CUSTOM_LEVELS_KEY = 'bomb_custom_levels';
+// the last level played that isn't saved (one, replaced by the next): the sidebar offers it again
+// after a reload, with ☆ SAVE. Starting a level no longer saves it (2026-12-14)
+const LAST_LEVEL_KEY = 'bomb_last_level';
 // module ids whose copies all use the same manual (see sectionsData `shared`)
 // Levels whose 5 Chess modules use the batch solver (public/chess63.html, ported)
 const BATCH_CHESS_LEVELS = new Set(['6.4']);
@@ -68,7 +75,8 @@ import { EchoModule, echoModule } from './modules/echo/index.jsx';
 import { LevelContext } from './core/LevelContext.js';
 
 // Each module's title, eyebrow and subtitle
-const MODULE_META = {
+const MODULE_META = Object.fromEntries(  
+  Object.entries({
   mines: minesModule,
   queens: queensModule,
   morse: morseModule,
@@ -103,7 +111,8 @@ const MODULE_META = {
   wires: wiresModule,
   memory: memoryModule,
   echo: echoModule
-};
+}).sort(([a], [b]) => a.localeCompare(b))
+);
 
 
 // One module's component by id (depends on its arguments only)
@@ -193,7 +202,7 @@ const moduleName = (id) => (MODULE_META[id] && MODULE_META[id].tabLabel) || id;
 const ModuleWindow = React.memo(function ModuleWindow({ id, active, instance = 0, instanceCount = 1 }) {
   return (
     <div className="mission-module-window" data-module={id} data-card={instance} data-module-name={moduleName(id)} style={{ display: active ? 'block' : 'none' }}>
-      <RoomCard module={id} card={instance}>{renderModule(id, active, instance, instanceCount)}</RoomCard>
+      <RoomCard module={id} card={instance}><ModuleErrorBoundary name={moduleName(id)}>{renderModule(id, active, instance, instanceCount)}</ModuleErrorBoundary></RoomCard>
     </div>
   );
 });
@@ -205,7 +214,7 @@ const GroupWindow = React.memo(function GroupWindow({ id, label, count, active, 
     () => (setCounts ? (n) => setCounts(prev => ({ ...prev, [id]: n })) : null),
     [id, setCounts]
   );
-  const renderInstance = useCallback((i, a) => <RoomCard module={id} card={i}>{renderModule(id, a, i, count)}</RoomCard>, [id, count]);
+  const renderInstance = useCallback((i, a) => <RoomCard module={id} card={i}><ModuleErrorBoundary name={moduleName(id)}>{renderModule(id, a, i, count)}</ModuleErrorBoundary></RoomCard>, [id, count]);
   return (
     <div className="mission-module-window" data-module={id} data-module-name={moduleName(id)} style={{ display: active ? 'block' : 'none' }}>
       <ModuleGroup
@@ -224,7 +233,7 @@ const GroupWindow = React.memo(function GroupWindow({ id, label, count, active, 
 const Chess63Window = React.memo(function Chess63Window({ active }) {
   return (
     <div className="mission-module-window" data-module="chess63" data-module-name="5-Chess (level 6.4)" style={{ display: active ? 'block' : 'none' }}>
-      <Chess63Module />
+      <ModuleErrorBoundary name="5-Chess"><Chess63Module /></ModuleErrorBoundary>
       <ReportButton />
     </div>
   );
@@ -247,19 +256,37 @@ function ToastBanner() {
 
 export function App() {
   const [appMode, setAppMode] = useAppMode();
-  const { prefixHash, setPrefixHash, copyOnDecode, setCopyOnDecode } = useAppState();
+  const { copyOnDecode, setCopyOnDecode } = useAppState();
   const [view, setView] = useState('main'); // 'main' | 'about' | 'generate'
   const [changelogOpen, setChangelogOpen] = useState(false);
   const [customLevels, setCustomLevels] = useState(() => {
     try { return JSON.parse(localStorage.getItem(CUSTOM_LEVELS_KEY) || '[]'); } catch (e) { return []; }
   });
-  const saveCustomLevels = (next) => {
+  const saveCustomLevels = useCallback((next) => {
     setCustomLevels(next);
     try { localStorage.setItem(CUSTOM_LEVELS_KEY, JSON.stringify(next)); } catch (e) {}
-  };
+  }, []);
+  const [lastLevel, setLastLevel] = useState(() => {
+    try { const l = JSON.parse(localStorage.getItem(LAST_LEVEL_KEY) || 'null'); return l && Array.isArray(l.modules) ? l : null; } catch (e) { return null; }
+  });
+  const saveLevel = useCallback((lvl) => {
+    setCustomLevels((prev) => {
+      if (prev.some((l) => l.id === lvl.id)) return prev;
+      const next = [...prev, lvl];
+      try { localStorage.setItem(CUSTOM_LEVELS_KEY, JSON.stringify(next)); } catch (e) {}
+      return next;
+    });
+  }, []);
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [activeMission, setActiveMission] = useState(null);
   const [activeSlotIndex, setActiveSlotIndex] = useState(0);
+  // a custom level on screen that isn't saved (GENERATE LEVEL's START, a bomb picture, a teammate's)
+  React.useEffect(() => {
+    if (!activeMission || !activeMission.custom || customLevels.some((l) => l.id === activeMission.id)) return;
+    setLastLevel(activeMission);
+    try { localStorage.setItem(LAST_LEVEL_KEY, JSON.stringify(activeMission)); } catch (e) {}
+  }, [activeMission]);
+  const unsavedLast = lastLevel && !customLevels.some((l) => l.id === lastLevel.id) ? lastLevel : null;
   // Modules opened in "all modules" mode stay mounted (hidden) so switching tabs keeps their data
   const [visitedModes, setVisitedModes] = useState(() => [appMode]);
   // "Same manual" modules (Password, Simon …) in all-modules mode: how many copies to solve at once
@@ -297,6 +324,7 @@ export function App() {
     setHiddenValue([...next].join(','));
   };
   const [panels, setPanels] = useSetting('workingPanels');
+  const [autoCollapse, setAutoCollapse] = useSetting('autoCollapsePicker');
   const [needyLead, setNeedyLead] = useSetting('needyLead');
   const [needyBeep, setNeedyBeep] = useSetting('needyBeep');
 
@@ -330,9 +358,18 @@ export function App() {
     setIsSidebarOpen(false);
   }, []);
 
-  // In a room the host's level is the room's: everyone who joins opens it, and follows the host's next
-  // pick (core/room/roomLevel.js). A room made in ALL MODULES opens all modules.
+  // In a room the level is the room's: everyone who joins opens it, and anyone's next pick moves the
+  // whole room (core/room/roomLevel.js). A room made in ALL MODULES opens all modules.
   useRoomLevel(activeMission, handleSelectMission, handleSelectAll);
+
+  // A picture of the whole bomb dropped on a module (core/level/boardDrop.js): it may open a level made
+  // from the board, and set the timer to the board's (it waits for ▶)
+  const missionRef = React.useRef(activeMission);
+  missionRef.current = activeMission;
+  React.useEffect(() => {
+    setBoardLevelHandlers(handleSelectMission, () => missionRef.current);
+    setBoardTimerHandler((sec) => setSharedState(BOMB_CLOCK_KEY, { set: sec }));
+  }, [handleSelectMission]);
 
   // The room's answers board opens a module card (core/room/roomBoard.js openCard): switch to the
   // module (its slot on a level), then bring the card into view with a short outline
@@ -378,6 +415,8 @@ export function App() {
         onSelectMission={handleSelectMission}
         onSelectAll={handleSelectAll}
         customLevels={customLevels}
+        lastLevel={unsavedLast}
+        onSaveLevel={saveLevel}
         onGenerate={openGenerator}
       />
 
@@ -387,8 +426,9 @@ export function App() {
             isVisible={view === 'generate'}
             savedLevels={customLevels}
             onBack={() => setView('main')}
-            onSave={(lvl) => saveCustomLevels([...customLevels, lvl])}
+            onSave={saveLevel}
             onDelete={(id) => saveCustomLevels(customLevels.filter(l => l.id !== id))}
+            onDeleteAll={() => saveCustomLevels([])}
             onStart={(lvl) => handleSelectMission(lvl)}
           />
         </div>
@@ -399,25 +439,27 @@ export function App() {
           {/* Top Controls Bar */}
           <div className="top-bar-controls">
             <div className="top-bar-left">
-            <button
-              type="button"
-              className={`sidebar-toggle-btn ${activeMission ? 'has-mission' : ''}`}
-              onClick={() => setIsSidebarOpen(true)}
-              title="Open missions sidebar"
-            >
-              <span className="toggle-icon">☰</span>
-              <span>{activeMission ? (activeMission.custom ? `LEVEL: ${activeMission.label}` : `MISSION: ${activeMission.id}`) : 'MISSION'}</span>
-            </button>
-            {/* The bomb's timer and the needy reminder run on one clock (core/bombClock.js): starting or
-                stopping either does both. It keeps running across levels; New game stops it. */}
-            <BombTimer />
-            <NeedyTimer />
-            {/* Serial: same on every bomb in a game, so it lives here, not per module */}
-            <SerialBar />
-            {/* New game: forgets the serial, this game's manuals and every screenshot at once */}
-            <NewGameButton />
-            {/* Rooms: play one bomb together (needs a Discord login; not in bomb.html) */}
-            <RoomBar />
+              <button
+                type="button"
+                className={`sidebar-toggle-btn ${activeMission ? 'has-mission' : ''}`}
+                onClick={() => setIsSidebarOpen(true)}
+                title="Open missions sidebar"
+              >
+                <span className="toggle-icon">☰</span>
+                <span>{activeMission ? (activeMission.custom ? `LEVEL: ${activeMission.label}` : `MISSION: ${activeMission.id}`) : 'MISSION'}</span>
+              </button>
+              {/* The bomb's timer and the needy reminder run on one clock (core/bombClock.js): starting or
+                  stopping either does both. It keeps running across levels; New game stops it. */}
+              <BombTimer />
+              <NeedyTimer />
+              {/* Serial: same on every bomb in a game, so it lives here, not per module */}
+              <SerialBar />
+            </div>
+            <div className="top-bar-right">
+              {/* New game: forgets the serial, this game's manuals and every screenshot at once */}
+              <NewGameButton />
+              {/* Rooms: play one bomb together (needs a Discord login; not in bomb.html) */}
+              <RoomBar />
             </div>
           </div>
 
@@ -432,13 +474,10 @@ export function App() {
           />
 
           {/* Module Header */}
-          <div className="eyebrow" id="appEyebrow">{currentMeta.eyebrow}</div>
-          <h1 id="appTitle">{currentMeta.title}</h1>
-          <div
-            className="sub"
-            id="appSub"
-            dangerouslySetInnerHTML={{ __html: currentMeta.sub }}
-          />
+          <div className="module-head-bar">
+            <h1 id="appTitle">{currentMeta.title}</h1>
+            <span className="eyebrow" id="appEyebrow">{currentMeta.eyebrow}</span>
+          </div>
 
           {/* Active Module UI: In mission mode, render each slot independently so repeated modules are separate windows */}
           {activeMission && Array.isArray(activeMission.modules) ? (
@@ -459,8 +498,9 @@ export function App() {
                   return <Chess63Window key={`mission-${activeMission.id}-chess63-${gameEpoch}`} active={isSlotActive} />;
                 }
                 // "Same manual" modules: all copies live in one grouped window on the first copy's slot
-                // (also a single copy, so the manual is always the hidden one-line bar)
-                if (known.shared) {
+                // (also a single copy, so the manual is always the hidden one-line bar). levelTabs
+                // modules (Pipes) get a window per copy here, like the others
+                if (known.shared && !known.levelTabs) {
                   if (instance > 0) return null;
                   const reg = MODULE_REGISTRY.find(m => m.id === known.id);
                   return (
@@ -575,21 +615,6 @@ export function App() {
                 </span>
               </label>
             </div>
-            <div className="bg-row">
-              <label className="setting-check-label" htmlFor="prefixHashToggle">
-                <input
-                  type="checkbox"
-                  id="prefixHashToggle"
-                  className="setting-checkbox"
-                  checked={prefixHash}
-                  onChange={(e) => setPrefixHash(e.target.checked)}
-                />
-                <span className="setting-check-text">
-                  Prefix copied message with <code># </code> (e.g. <code># A5 C4</code>)
-                  <span className="setting-note">Off unless you tick it. Remembered on this device until you change it.</span>
-                </span>
-              </label>
-            </div>
           </div>
           <div className="about-panel bg-panel">
             <div className="bg-panel-title">NEW GAME</div>
@@ -631,6 +656,16 @@ export function App() {
                 <span className="setting-check-text">
                   Open on the module I used last
                   <span className="setting-note">Off: the page opens on the first module in the list.</span>
+                </span>
+              </label>
+            </div>
+            <div className="bg-row">
+              <label className="setting-check-label" htmlFor="autoCollapsePicker">
+                <input type="checkbox" id="autoCollapsePicker" className="setting-checkbox" checked={autoCollapse === 'on'}
+                  onChange={(e) => setAutoCollapse(e.target.checked ? 'on' : 'off')} />
+                <span className="setting-check-text">
+                  Auto-collapse ALL MODULES after picking one
+                  <span className="setting-note">Off: stays open until you press HIDE MODULES.</span>
                 </span>
               </label>
             </div>

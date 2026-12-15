@@ -16,6 +16,7 @@ import { useAnswerGate } from '../../core/useAnswerGate.js';
 import { useSharedSetting, useSharedState } from '../../core/sharedSetting.js';
 import { useInstance } from '../../core/InstanceContext.jsx';
 import { useBombSerial } from '../../core/bombSerial.js';
+import { useLevel, levelModuleCounts, boardOrder } from '../../core/LevelContext.js';
 import { Dropzone } from '../../core/Dropzone.jsx';
 import { useCardState } from '../../core/room/useCardState.js';
 import { ModuleLayout } from '../../core/components/ModuleLayout.jsx';
@@ -68,14 +69,22 @@ export function ButtonModule({ isActive = true }) {
 
   const num = (v) => (v === '' || v === null || v === undefined ? NaN : Number(v));
   let total = num(facts.total);
-  const nonNeedy = num(facts.nonNeedy), needy = num(facts.needy);
+  let nonNeedy = num(facts.nonNeedy), needy = num(facts.needy);
   // Total = non-needy + needy when only those two were given
   if (!Number.isFinite(total) && Number.isFinite(nonNeedy) && Number.isFinite(needy)) total = nonNeedy + needy;
+  // a count not typed (or pasted with the checklist) comes from the open level's bomb (2026-12-15)
+  const level = useLevel();
+  const fromLevel = levelModuleCounts(level);
+  if (!Number.isFinite(total) && fromLevel) total = fromLevel.total;
+  if (!Number.isFinite(needy) && fromLevel) needy = fromLevel.needy;
+  if (!Number.isFinite(nonNeedy) && fromLevel) nonNeedy = fromLevel.nonNeedy;
+  let buttonMods = num(facts.buttonMods);
+  if (!Number.isFinite(buttonMods) && fromLevel) buttonMods = boardOrder(level).filter(n => n === 'The Button').length;
   const ctx = {
     color, label,
     serial,
     total, nonNeedy, needy,
-    buttonMods: num(facts.buttonMods),
+    buttonMods,
     // which button of the module this is (dots in the screenshot, or typed) — "this is button 1 or 3"
     buttonNum: stage ? num(stage.current) : NaN,
     buttonTotal: stage ? num(stage.total) : NaN
@@ -164,9 +173,9 @@ export function ButtonModule({ isActive = true }) {
       setColor(r.color);
       if (r.label) setLabel(r.label);
       setStage(r.stage);
-      const colorUnsure = r.confidence < 0.45 || !BUTTON_COLORS.includes(r.color);
+      const colorUnsure = r.confidence < 0.45 || r.nearLine || !BUTTON_COLORS.includes(r.color);
       setWarn({ color: colorUnsure, label: !r.labelSure });
-      const parts = [`colour ${r.color.toUpperCase()}`];
+      const parts = [`colour ${r.color.toUpperCase()}${r.nearLine ? ` (between orange and yellow — check)` : ''}`];
       if (r.label) parts.push(`label ${r.label}${r.labelSure ? '' : ` (read "${r.labelRaw}" — check)`}`);
       else parts.push(r.ocrError ? `label unreadable (${r.ocrError})` : 'label not read — type it below');
       if (r.stage) parts.push(`button ${r.stage.current}/${r.stage.total}`);
@@ -255,14 +264,6 @@ export function ButtonModule({ isActive = true }) {
           controls={
             <>
               <button className="reset-btn" type="button" onClick={handleClear} data-card-clear>clear</button>
-              <button
-                className="reset-btn"
-                type="button"
-                style={{ borderColor: 'var(--brass)', color: 'var(--brass)' }}
-                onClick={handleSample}
-              >
-                ⚡ SAMPLE
-              </button>
               <button className="reset-btn" type="button" onClick={handleNextButton} title="Keep checklist & bomb info, clear the button">
                 ↻ next button
               </button>
@@ -310,15 +311,15 @@ export function ButtonModule({ isActive = true }) {
                 />
               </label>
               {[['total', 'TOTAL MODULES'], ['nonNeedy', 'NON-NEEDY'], ['needy', 'NEEDY'], ['buttonMods', 'BUTTON MODULES']].map(([k, lbl]) => (
-                <label key={k} className="btn-fact">
-                  <span>{lbl}</span>
+                <label key={k} className="btn-fact" title={fromLevel && facts[k] === '' ? 'From the open level: every card on the bomb counts, the ones this app can\'t solve too. Type a number to change it.' : undefined}>
+                  <span>{lbl}{fromLevel && facts[k] === '' && Number.isFinite(ctx[k]) ? ' · LEVEL' : ''}</span>
                   <input
                     type="number"
                     min="0"
                     inputMode="numeric"
                     className="search-words-field"
                     value={facts[k]}
-                    placeholder={k === 'total' && Number.isFinite(total) && facts.total === '' ? String(total) : '—'}
+                    placeholder={facts[k] === '' && Number.isFinite(ctx[k]) ? String(ctx[k]) : '—'}
                     onChange={(e) => setFact(k, e.target.value)}
                   />
                 </label>

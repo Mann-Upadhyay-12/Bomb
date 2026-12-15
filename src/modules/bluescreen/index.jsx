@@ -1,7 +1,9 @@
-import React, { useState, useEffect, useId } from 'react';
+import React, { useState, useEffect, useId, useRef } from 'react';
 import { preWarmOCR } from '../search/searchOCR.js';
-import { parseCrashMessage, solveBluescreen, countableModules, moduleLabel, ordinal, SAMPLE_MESSAGE } from './bluescreenSolver.js';
+import { parseCrashMessage, solveBluescreen, countableModules, boardLightsFromTitles, moduleLabel, ordinal, SAMPLE_MESSAGE } from './bluescreenSolver.js';
 import { readBluescreenImage } from './bluescreenVision.js';
+import { readBoard, imageToData } from '../../core/level/levelVision.js';
+import { loadImageSource } from '../../utils/image.js';
 import { useAppState } from '../../core/AppStateContext.jsx';
 import { useClipboard } from '../../core/useClipboard.js';
 import { useAnswerGate } from '../../core/useAnswerGate.js';
@@ -24,6 +26,7 @@ export function BluescreenModule({ isActive = true }) {
   const { copy } = useClipboard();
   const answerChanged = useAnswerGate();
   const uid = useId();
+  const boardFileRef = useRef(null);
 
   const [serial, setSerial] = useBombSerial();
   // in a room, the crash message, its numbers and what the picture gave are the card's, the room's:
@@ -33,6 +36,9 @@ export function BluescreenModule({ isActive = true }) {
   const [status, setStatus] = useCardState('status', { text: '', ok: null });
   const [busy, setBusy] = useState(false);
   const [previewUri, setPreviewUri] = useState('');
+  const [boardPreviewUri, setBoardPreviewUri] = useState('');
+  // optional bomb board screenshot modules (overrides level board when uploaded)
+  const [boardNames, setBoardNames] = useCardState('board', null);
   // the level's cards the Defuser has disarmed (board slots, 1-based); kept between crashes. In a room
   // they're the room's (core/room/useCardState.js): a list, since a Set isn't plain data
   const [tickedList, setTickedList] = useCardState('ticked', []);
@@ -40,14 +46,15 @@ export function BluescreenModule({ isActive = true }) {
   const setTicked = (next) => setTickedList(prev => [...(typeof next === 'function' ? next(new Set(prev)) : next)].sort((a, b) => a - b));
 
   const level = useLevel();
-  const cards = countableModules(boardOrder(level));
+  const hasUploadedBoard = Array.isArray(boardNames) && boardNames.length > 0;
+  const cards = countableModules(hasUploadedBoard ? boardNames : boardOrder(level));
   const tickedCards = cards.filter(c => ticked.has(c.slot));
   const toggle = (slot) => setTicked(prev => { const n = new Set(prev); if (n.has(slot)) n.delete(slot); else n.add(slot); return n; });
 
-  // counts: the message (or typed) first; else what the ticks say
+  // counts: the message (or typed) first; else what the ticks / board lights say
   const typedD = facts.disarmed === '' ? null : Number(facts.disarmed);
   const typedA = facts.armed === '' ? null : Number(facts.armed);
-  const tickD = tickedCards.length || null;
+  const tickD = hasUploadedBoard ? tickedCards.length : (tickedCards.length || null);
   const tickA = tickD !== null && cards.length ? cards.length - tickD : null;
   const D = typedD !== null ? typedD : tickD;
   const A = typedA !== null ? typedA : tickA;
@@ -55,7 +62,7 @@ export function BluescreenModule({ isActive = true }) {
 
   // the module's name, when the ticks match the disarmed count
   const named = r.ok && tickedCards.length === r.disarmed ? tickedCards[r.position - 1] : null;
-  const tickMismatch = cards.length > 0 && tickedCards.length > 0 && r.disarmed !== null && tickedCards.length !== r.disarmed;
+  const tickMismatch = cards.length > 0 && (hasUploadedBoard || tickedCards.length > 0) && r.disarmed !== null && tickedCards.length !== r.disarmed;
   const where = r.ok ? (r.onlyOne ? 'the only disarmed module' : `the ${ordinal(r.position)} disarmed module`) : '';
   const answer = !r.ok ? '' : named ? moduleLabel(named) : r.onlyOne ? 'Only disarmed module' : `${ordinal(r.position)} disarmed`;
 
@@ -86,18 +93,92 @@ export function BluescreenModule({ isActive = true }) {
     return true;
   });
 
+  const processBoardImage = (img, dataUri, { updateStatus = true } = {}) => {
+    const board = readBoard(imageToData(img));
+    if (!board.titles.length) return null;
+    const parsed = boardLightsFromTitles(board.titles);
+    setBoardNames(parsed.names);
+    setTicked(new Set(parsed.greenSlots));
+    setBoardPreviewUri(dataUri);
+    const unsure = board.titles.filter(t => t.unsure).length;
+    if (updateStatus) {
+      setStatus({
+        text: `✓ Board read: ${parsed.cards.length} module${parsed.cards.length === 1 ? '' : 's'} (${parsed.disarmedCount} green, ${parsed.armedCount} red)${unsure ? ` · ${unsure} unsure — check chips below` : ''}.`,
+        ok: !unsure
+      });
+    }
+    return { parsed, unsure };
+  };
+
+  const handleBoardFile = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    loadImageSource(
+      { type: 'file', file },
+      async (img, dataUri) => {
+        const boardInfo = processBoardImage(img, dataUri);
+        if (!boardInfo) {
+          setStatus({ text: '⚠ Could not find module titles in that board picture.', ok: false });
+          return;
+        }
+        // If this full-board screenshot also contains a crashed Bluescreen, grab its error number too
+        if (!facts.error) {
+          try {
+            const res = await readBluescreenImage(img);
+            if (res.error) {
+              setFacts(prev => ({ ...prev, error: prev.error || res.error.slice(0, 4) }));
+              setPreviewUri(prev => prev || dataUri);
+              if (res.ok) {
+                const { parsed, unsure } = boardInfo;
+                setStatus({
+                  text: `✓ Error ${res.error} · Board: ${parsed.cards.length} modules (${parsed.disarmedCount} green, ${parsed.armedCount} red)${unsure ? ` · ${unsure} unsure` : ''}.`,
+                  ok: res.sure && !unsure
+                });
+              }
+            }
+          } catch (_) { /* board-only image */ }
+        }
+      },
+      () => setStatus({ text: '⚠ Could not load that board picture.', ok: false })
+    );
+  };
+
   const handleImage = async (img, dataUri, fileBlob) => {
-    setPreviewUri(dataUri);
-    setLastImage(img, fileBlob);
     if (busy) return;
     setBusy(true);
-    setStatus({ text: 'Looking for the error number…', ok: null });
+    setStatus({ text: 'Reading picture…', ok: null });
     try {
       const res = await readBluescreenImage(img, (t) => setStatus({ text: t, ok: null }));
-      if (res.error) setFacts(prev => ({ ...prev, error: res.error.slice(0, 4) }));
-      setStatus(res.ok
-        ? { text: `✓ Error ${res.error}${res.sure ? '' : ' — check it against the picture'}.${facts.disarmed === '' || facts.armed === '' ? ' Now the disarmed and armed counts: paste the crash message.' : ''}`, ok: res.sure }
-        : { text: `⚠ ${res.reason}`, ok: false });
+      const boardInfo = processBoardImage(img, dataUri, { updateStatus: false });
+      if (res.ok || res.error) {
+        setPreviewUri(dataUri);
+        setLastImage(img, fileBlob);
+        if (res.error) setFacts(prev => ({ ...prev, error: res.error.slice(0, 4) }));
+        if (boardInfo && res.ok) {
+          const { parsed, unsure } = boardInfo;
+          setStatus({
+            text: `✓ Error ${res.error}${res.sure ? '' : ' (check)'} · Board: ${parsed.cards.length} modules (${parsed.disarmedCount} green, ${parsed.armedCount} red)${unsure ? ` · ${unsure} unsure` : ''}.`,
+            ok: res.sure && !unsure
+          });
+        } else {
+          setStatus(res.ok
+            ? { text: `✓ Error ${res.error}${res.sure ? '' : ' — check it against the picture'}.${D === null || A === null ? ' Now paste the crash message or board picture.' : ''}`, ok: res.sure }
+            : { text: `⚠ ${res.reason}`, ok: false });
+        }
+        return;
+      }
+      if (boardInfo) {
+        const { parsed, unsure } = boardInfo;
+        setStatus({
+          text: `✓ Board read: ${parsed.cards.length} module${parsed.cards.length === 1 ? '' : 's'} (${parsed.disarmedCount} green, ${parsed.armedCount} red)${unsure ? ` · ${unsure} unsure — check chips below` : ''}.`,
+          ok: !unsure
+        });
+        return;
+      }
+      setPreviewUri(dataUri);
+      setLastImage(img, fileBlob);
+      setStatus({ text: `⚠ ${res.reason}`, ok: false });
     } catch (e) {
       setStatus({ text: `⚠ ${e.message} — type the error number below.`, ok: false });
     } finally {
@@ -107,7 +188,8 @@ export function BluescreenModule({ isActive = true }) {
 
   const handleSample = () => { takeMessage(SAMPLE_MESSAGE); setStatus({ text: '', ok: null }); };
   const handleNextCrash = () => { setMessage(''); setFacts(emptyFacts()); setPreviewUri(''); setStatus({ text: '', ok: null }); };
-  const handleClear = () => { handleNextCrash(); setTicked(new Set()); setLastImage(null, null); setLastCopyString(''); };
+  const handleClearBoard = () => { setBoardNames(null); setBoardPreviewUri(''); setTicked(new Set()); };
+  const handleClear = () => { handleNextCrash(); handleClearBoard(); setLastImage(null, null); setLastCopyString(''); };
 
   const copyItems = [];
   if (answer) {
@@ -147,8 +229,8 @@ export function BluescreenModule({ isActive = true }) {
             <Dropzone shareReading
               onImage={handleImage}
               icon=":( 8136"
-              title="Click here, then paste the crashed Bluescreen picture"
-              sub={<>reads the <b>error number</b> — the crash message gives the counts</>}
+              title="Click here, then paste the Bluescreen or bomb board picture"
+              sub={<>reads the <b>error number</b> — or paste the <b>bomb board</b> to read green/red lights &amp; module names</>}
             />
           }
           preview={
@@ -163,7 +245,6 @@ export function BluescreenModule({ isActive = true }) {
           controls={
             <>
               <button className="reset-btn" type="button" onClick={handleClear} data-card-clear title="Clear everything, the ticked modules too">clear</button>
-              <button className="reset-btn" type="button" style={{ borderColor: 'var(--brass)', color: 'var(--brass)' }} onClick={handleSample}>⚡ SAMPLE</button>
               <button className="reset-btn" type="button" onClick={handleNextCrash} title="Keep the ticked modules, clear the error and counts">↻ next crash</button>
             </>
           }
@@ -190,30 +271,71 @@ export function BluescreenModule({ isActive = true }) {
               {factField('disarmed', 'DISARMED', tickD !== null ? String(tickD) : '—')}
               {factField('armed', 'ARMED', tickA !== null ? String(tickA) : '—')}
             </div>
-            {cards.length > 0 && (
-              <div className="search-config-row">
-                <div className="btn-config-head">
-                  <span className="search-config-label" style={{ margin: 0 }}>DISARMED AT THE CRASH — TAP THEM (BOARD ORDER):</span>
-                  <span className={`maze-status-tag ${tickMismatch ? 'warn' : ''}`}>
-                    {tickedCards.length} ticked{tickMismatch ? ` · ⚠ the counts say ${r.disarmed}` : ''}
-                  </span>
-                </div>
-                <div className="bsod-cards">
-                  {cards.map(c => (
+            <div className="search-config-row">
+              <input
+                ref={boardFileRef}
+                type="file"
+                accept="image/*"
+                style={{ display: 'none' }}
+                onChange={handleBoardFile}
+              />
+              <div className="btn-config-head">
+                <span className="search-config-label" style={{ margin: 0 }}>
+                  {cards.length > 0 ? 'DISARMED AT THE CRASH (🟢 GREEN / 🔴 RED):' : 'BOARD LIGHTS (OPTIONAL — NAMES THE MODULE):'}
+                </span>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                  {cards.length > 0 && (
+                    <span className={`maze-status-tag ${tickMismatch ? 'warn' : ''}`}>
+                      {tickedCards.length} green · {cards.length - tickedCards.length} red{tickMismatch ? ` · ⚠ counts say ${r.disarmed}` : ''}
+                    </span>
+                  )}
+                  <button
+                    type="button"
+                    className="reset-btn"
+                    onClick={() => boardFileRef.current?.click()}
+                    title="Upload bomb board screenshot to read modules and green/red lights"
+                  >
+                    📷 {hasUploadedBoard ? 'REPLACE BOARD' : 'UPLOAD BOARD'}
+                  </button>
+                  {hasUploadedBoard && (
                     <button
-                      key={c.slot}
                       type="button"
-                      className={`lvlgen-chip bsod-card ${ticked.has(c.slot) ? 'on' : ''} ${named && named.slot === c.slot ? 'hit' : ''}`}
-                      aria-pressed={ticked.has(c.slot)}
-                      title={`Card ${c.slot} on the board`}
-                      onClick={() => toggle(c.slot)}
+                      className="reset-btn"
+                      onClick={handleClearBoard}
+                      title="Clear uploaded board picture"
                     >
-                      {ticked.has(c.slot) ? '✓ ' : ''}{moduleLabel(c)}
+                      clear board
                     </button>
-                  ))}
+                  )}
                 </div>
               </div>
-            )}
+              {boardPreviewUri && (
+                <div className="preview-row show">
+                  <img src={boardPreviewUri} alt="bomb board picture" />
+                  <span>{cards.length} countable · {tickedCards.length} green / {cards.length - tickedCards.length} red</span>
+                  <button type="button" className="preview-clear-btn" onClick={handleClearBoard}>✕</button>
+                </div>
+              )}
+              {cards.length > 0 && (
+                <div className="bsod-cards">
+                  {cards.map(c => {
+                    const isGreen = ticked.has(c.slot);
+                    return (
+                      <button
+                        key={c.slot}
+                        type="button"
+                        className={`lvlgen-chip bsod-card ${isGreen ? 'on' : ''} ${named && named.slot === c.slot ? 'hit' : ''}`}
+                        aria-pressed={isGreen}
+                        title={`Card ${c.slot} on the board (${isGreen ? 'green / disarmed' : 'red / armed'})`}
+                        onClick={() => toggle(c.slot)}
+                      >
+                        {isGreen ? '🟢 ' : '🔴 '}{moduleLabel(c)}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
           </div>
         </ModuleInput>
       }

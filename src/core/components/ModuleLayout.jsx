@@ -19,16 +19,45 @@ export const useControlsSlot = () => useContext(ControlsSlot);
  * (collapsed) full width underneath.
  *
  * Under the answer: ⚑ WRONG ANSWER? for the owner and the OGs (ReportButton; nobody else sees it).
+ *
+ * flank = { left, right } (stacked copies only): an answer in two halves with the paste area between
+ * them, small, on a computer (Simon: EVEN | paste | ODD); `answers` then holds only the notes shown
+ * under them. On a phone it looks like the split above: paste area first, the two halves side by side.
  */
 export function ModuleLayout({
   input = null,
   answers = null,
   copylines = null,
   working = null,
+  flank = null,
   children = null
 }) {
   const inst = useInstance();
   const [slot, setSlot] = useState(null);
+
+  if (inst && inst.multi && flank) {
+    return (
+      <div className="module-layout-container split flank">
+        <div className="module-layout-flank">
+          <div className="module-layout-flank-l">{flank.left}</div>
+          <div className="module-layout-flank-in">
+            <ControlsSlot.Provider value={slot}>
+              {input && <div className="module-layout-input">{input}</div>}
+            </ControlsSlot.Provider>
+          </div>
+          <div className="module-layout-flank-r">{flank.right}</div>
+          {answers && <div className="module-layout-flank-notes">{answers}</div>}
+          <div className="module-layout-flank-foot">
+            <ReportButton />
+            {copylines && <div className="module-layout-copylines">{copylines}</div>}
+            <div className="module-layout-controls" ref={setSlot} />
+          </div>
+        </div>
+        {working && <div className="module-layout-working">{working}</div>}
+        {children}
+      </div>
+    );
+  }
 
   if (inst && inst.multi) {
     return (

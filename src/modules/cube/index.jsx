@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { searchCube } from './cubeSolver.js';
+import { searchCube, validateCubeObs } from './cubeSolver.js';
 import { detectCubeStickers, POS, sampleMedianRGB, cls } from './cubeVision.js';
 import { useAppState } from '../../core/AppStateContext.jsx';
 import { useToast } from '../../core/ToastContext.jsx';
@@ -39,20 +39,30 @@ export function CubeModule({ isActive = true }) {
   const activeRef = useRef(isActive);
   activeRef.current = isActive;
 
+  const cellsToObs = (c) => {
+    const obs = Array(54).fill(null);
+    for (let i = 0; i < 9; i++) {
+      obs[i] = c.U[i];
+      obs[9 + i] = c.R[i];
+      obs[18 + i] = c.F[i];
+    }
+    return obs;
+  };
+
   const solve = async (currentCells = cells) => {
     const token = ++solveToken.current;
     setSolution('');
     setStatusMsg('Searching solution…');
-    const obs = Array(54).fill(null);
-    for (let i = 0; i < 9; i++) {
-      obs[i] = currentCells.U[i];
-      obs[9 + i] = currentCells.R[i];
-      obs[18 + i] = currentCells.F[i];
-    }
+    const obs = cellsToObs(currentCells);
 
     try {
       const res = await searchCube(obs, 10, () => token === solveToken.current);
       if (token !== solveToken.current || (res && res.cancelled)) return;
+      if (res && res.invalid) {
+        setSolution('');
+        setStatusMsg('INVALID CUBE STATE — check sticker colours (wrong image?)');
+        return;
+      }
       if (res && res.timeout) {
         setSolution('');
         setStatusMsg('SEARCH TIMED OUT — check the sticker colours');
@@ -121,6 +131,14 @@ export function CubeModule({ isActive = true }) {
           sampledCells[f].push(cls(...rgb));
         }
       }
+    }
+
+    if (!b && !validateCubeObs(cellsToObs(sampledCells))) {
+      solveToken.current++;
+      setSolution('');
+      setStatusMsg("NO RUBIK'S CUBE DETECTED — wrong image?");
+      showToast("No Rubik's Cube detected in image — wrong module?");
+      return;
     }
 
     setCells(sampledCells);
@@ -199,14 +217,6 @@ export function CubeModule({ isActive = true }) {
             <>
               <button className="reset-btn" type="button" onClick={handleClear} data-card-clear>
                 clear
-              </button>
-              <button
-                className="reset-btn"
-                type="button"
-                style={{ borderColor: 'var(--brass)', color: 'var(--brass)' }}
-                onClick={handleSample}
-              >
-                ⚡ SAMPLE
               </button>
             </>
           }

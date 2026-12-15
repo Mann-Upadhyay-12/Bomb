@@ -92,7 +92,8 @@ export function NeedyTimer() {
   useEffect(() => {
     if (startedAt == null) return;
     // a clock started now has no reminder due yet; one re-synced mid-game waits for the next 30-s mark
-    let fired = Math.floor((Date.now() - startedAt + live.current.leadMs) / INTERVAL_MS);
+    // (≥ 0: a clock that starts a few seconds later, from START LEVEL, has its first one at 0:25 too)
+    let fired = Math.max(0, Math.floor((Date.now() - startedAt + live.current.leadMs) / INTERVAL_MS));
     let shown = null; // the notification on screen, closed when the cycle restarts
     let closeTimer = null;
     const id = setInterval(() => {

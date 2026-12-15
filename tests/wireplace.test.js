@@ -68,3 +68,19 @@ test('wire placement: a Discord phone screenshot with the module in it, and a se
   assert.deepEqual(r.verdicts.filter(v => v.cut).map(v => v.wire.a + '-' + v.wire.b), ['A1-A2', 'D1-D2']);
   assert.equal(r.copy, 'A1-A2 Yellow, D1-D2 White');
 });
+
+test('wire placement: 14 Dec — this module\'s own table (each Wire Placement has its own)', () => {
+  // the app answered A2-B2 Blue, A4-B4 Black here: the second module's table had replaced this one's
+  const t = readWireTable(readPng(new URL('./fixtures/wireplace_table3.png', import.meta.url)));
+  const b = readWireBoard(readPng(new URL('./fixtures/wireplace_module3.png', import.meta.url)));
+  assert.ok(t.ok, t.reason);
+  assert.ok(b.ok, b.reason);
+  assert.deepEqual(t.unsure, []);
+  assert.deepEqual(b.wires.map(w => `${w.color} ${w.a}-${w.b}`), [
+    'yellow A1-B1', 'black C1-C2', 'white D1-D2', 'blue A2-B2', 'black A3-B3', 'white C3-C4', 'yellow D3-D4', 'black A4-B4'
+  ]);
+  // C3 is white → white column: Black·C1, White·D2, White·C3, Yellow·D4
+  const r = solveWirePlacement(t, b.wires);
+  assert.equal(r.c3.color, 'white');
+  assert.equal(r.copy, 'C1-C2 Black, D1-D2 White, C3-C4 White, D3-D4 Yellow');
+});

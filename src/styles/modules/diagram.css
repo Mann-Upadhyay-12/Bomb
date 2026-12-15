@@ -72,3 +72,12 @@
 
 .dg-hand > summary { cursor: pointer; font-family: ui-monospace, Consolas, monospace; font-size: 11.5px; font-weight: 600;
   letter-spacing: .06em; color: var(--ink-soft); }
+
+/* Why the answer is SHADED / UNSHADED: the serial's vowel, or set by hand */
+.dg-rule { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: -6px;
+  font-family: ui-monospace, 'Cascadia Code', Consolas, monospace; font-size: 11.5px; line-height: 1.5; color: var(--ink-soft); }
+.dg-rule b { color: var(--brass); font-weight: 700; }
+.dg-rule.need b { color: var(--ink); }
+.dg-rule.manual { color: var(--ink); }
+.dg-rule .bg-btn { padding: 4px 10px; font-size: 11px; }
+[data-theme="parchment"] .dg-rule b { color: var(--brass-deep); }

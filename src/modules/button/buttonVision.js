@@ -21,13 +21,21 @@ function rgbToHsv(r, g, b) {
   return [h, mx ? d / mx : 0, mx];
 }
 
+// Orange | yellow. The game's yellow button is amber: hue 36–38° (#FAB649 top, #DB9627 edge; report
+// 2026-11-28, "didn't read button as yellow", tests/fixtures/button_yellow_green.png). The old line at 40°
+// called it orange. No real orange button has been seen (no checklist names one); the app's own orange
+// swatch, #F08A24, is 30°.
+export const ORANGE_YELLOW_HUE = 33;
+// a button this close to that line gets "check the colour" (BUTTON_NEAR_LINE degrees either side)
+const BUTTON_NEAR_LINE = 3;
+
 /** Colour bucket name for one pixel. */
 export function colorBucket(r, g, b) {
   const [h, s, v] = rgbToHsv(r, g, b);
   if (v < 0.22) return 'black';
   if (s < 0.2) return v > 0.62 ? 'white' : 'gray';
   if (h < 14 || h >= 340) return 'red';
-  if (h < 40) return 'orange';
+  if (h < ORANGE_YELLOW_HUE) return 'orange';
   if (h < 68) return 'yellow';
   if (h < 165) return 'green';
   if (h < 255) return 'blue';
@@ -95,6 +103,9 @@ export function analyzeButtonImage(img) {
   const [color, cb] = ranked[0];
   const btnRGB = [cb.r / cb.n, cb.g / cb.n, cb.b / cb.n];
   const confidence = cb.n / area;
+  // orange or yellow, close to the line between them: worth a look
+  const hue = rgbToHsv(...btnRGB)[0];
+  const nearLine = (color === 'orange' || color === 'yellow') && Math.abs(hue - ORANGE_YELLOW_HUE) <= BUTTON_NEAR_LINE;
 
   // Text mask: inside the button box, pixels far from the button colour
   const ix = Math.round((bx1 - bx0) * 0.07), iy = Math.round((by1 - by0) * 0.12);
@@ -158,7 +169,7 @@ export function analyzeButtonImage(img) {
     stage = { total: dots.length, current: Math.min(dots.length, done + 1), done };
   }
 
-  return { ok: true, color, confidence, labelCanvas: tc, hasInk: ink > tw * th * 0.01, stage, box: [bx0, by0, bx1, by1] };
+  return { ok: true, color, confidence, nearLine, labelCanvas: tc, hasInk: ink > tw * th * 0.01, stage, box: [bx0, by0, bx1, by1] };
 }
 
 /** Full read: colour + stage synchronously, label via OCR (snapped to `vocab`). */

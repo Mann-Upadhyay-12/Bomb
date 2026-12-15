@@ -3,7 +3,7 @@
 // answers. With mirrored cards every app should work out the same answer; when two members' answers
 // for one card differ, the board shows both in red: a misread picture or a stale manual on one side.
 import { useSyncExternalStore } from 'react';
-import { roomPart, roomWrite, inRoom, myId, TAB, sendSoon } from './roomClient.js';
+import { roomPart, roomWrite, inRoom, myId, TAB, sendSoon, changeTime, itemChange, newerChange } from './roomClient.js';
 import { ansOf, ansKey, MAX_ANSWER_CHARS } from './roomKeys.js';
 import { answered } from './roomTiming.js';
 
@@ -32,7 +32,7 @@ function sendAnswer(key) {
   sent.set(key, answer);
   const [module, card] = key.split(':');
   const fast = { t: 'ans', key: ansKey(module, Number(card), myId()), value: answer ? { a: answer } : null };
-  roomWrite('answer', { module, card: Number(card), answer }, null, fast).catch(() => sent.delete(key));
+  roomWrite('answer', { module, card: Number(card), answer }, null, fast, { lane: `ans:${key}`, replace: true }).catch(() => sent.delete(key));
 }
 function stopSending() { timers.forEach((p) => clearTimeout(p.timer)); timers.clear(); }
 
@@ -71,10 +71,19 @@ function setRemote(itemKey, value) {
   changed();
 }
 
+// when each teammate's answer was given: a re-read of the room (made before their newer answer was
+// saved) doesn't put an older answer back on the board
+let remoteAt = new Map();
 roomPart({
   onItems(items, { first }) {
-    if (first) remote = new Map();
-    for (const it of items) if (it.key.startsWith('ans:')) setRemote(it.key, it.value);
+    if (first) { remote = new Map(); remoteAt = new Map(); }
+    for (const it of items) {
+      if (!it.key.startsWith('ans:')) continue;
+      const c = itemChange(it);
+      if (!first && !newerChange(c, remoteAt.get(it.key))) continue;
+      remoteAt.set(it.key, c);
+      setRemote(it.key, it.value);
+    }
     // joining (or back after a reload): the room hears what this app shows now
     if (first) { sent.clear(); for (const key of local.keys()) queueSend(key); }
     changed();
@@ -84,10 +93,13 @@ roomPart({
     if (msg.tab === TAB) return; // our own: shown from `local` already
     // straight from an app: only its own answers
     if (msg.fast && (ansOf(msg.key) || {}).member !== msg.from) return;
+    const c = changeTime(msg);
+    if (!newerChange(c, remoteAt.get(msg.key))) return;
+    remoteAt.set(msg.key, c);
     setRemote(msg.key, msg.value);
   },
-  onNewGame() { remote = new Map(); sent.clear(); stopSending(); changed(); },
-  onLeave() { remote = new Map(); sent.clear(); stopSending(); changed(); },
+  onNewGame() { remote = new Map(); remoteAt = new Map(); sent.clear(); stopSending(); changed(); },
+  onLeave() { remote = new Map(); remoteAt = new Map(); sent.clear(); stopSending(); changed(); },
 });
 
 // ── the board ───────────────────────────────────────────────────────────────────────────────────

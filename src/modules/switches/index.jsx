@@ -4,7 +4,8 @@ import { detectSwitchesAndGoals } from './switchesVision.js';
 import { useAppState } from '../../core/AppStateContext.jsx';
 import { useClipboard } from '../../core/useClipboard.js';
 import { useAnswerGate } from '../../core/useAnswerGate.js';
-import { discordPlain } from '../../utils/discordText.js';
+import { useAirText } from '../../core/airPaste.js';
+import { useCardState } from '../../core/room/useCardState.js';
 import { Dropzone } from '../../core/Dropzone.jsx';
 import { ModuleLayout } from '../../core/components/ModuleLayout.jsx';
 import { ModuleInput } from '../../core/components/ModuleInput.jsx';
@@ -13,22 +14,26 @@ import { CopyLines } from '../../core/components/CopyLines.jsx';
 import { WorkingPanel } from '../../core/components/WorkingPanel.jsx';
 import { SwitchesWorking } from './working.jsx';
 
-const isTextField = el => el && (el.tagName === 'TEXTAREA' || (el.tagName === 'INPUT' && el.type !== 'file' && el.type !== 'checkbox'));
-
 export function SwitchesModule({ isActive = true }) {
   const { copyOnDecode, setLastCopyString, setLastImage } = useAppState();
   const { copy } = useClipboard();
   const answerChanged = useAnswerGate();
 
-  const [initState, setInitState] = useState('UUUUU');
-  const [goalState, setGoalState] = useState('DDDDD');
-  const [forbiddenText, setForbiddenText] = useState('');
+  // One pool in a room (core/room/useCardState.js): the start, the goal and the forbidden list are the
+  // card's, so whoever pastes the Defuser's picture and whoever pastes the Helper's list, every app
+  // solves the same module. Only the app that took the picture reads it (<Dropzone shareReading>).
+  const [initState, setInitState] = useCardState('start', 'UUUUU');
+  const [goalState, setGoalState] = useCardState('goal', 'DDDDD');
+  const [forbiddenText, setForbiddenText] = useCardState('forbidden', '');
   // the switches were read from a picture, loaded from the sample or set by hand: until then the
   // default UUUUU → DDDDD isn't a real module, so nothing is answered
-  const [ready, setReady] = useState(false);
+  const [ready, setReady] = useCardState('ready', false);
+  // every Helper has a forbidden list, and a route found without it can walk into one (boom), so
+  // there's no answer until it's in — unless someone says this bomb really has none
+  const [noList, setNoList] = useCardState('noList', false);
   const [editMode, setEditMode] = useState('init'); // 'init' or 'goal'
   const [stepIdx, setStepIdx] = useState(0);
-  const [status, setStatus] = useState({ text: '', ok: null });
+  const [status, setStatus] = useCardState('status', { text: '', ok: null });
   const [previewUri, setPreviewUri] = useState('');
   const [previewMeta, setPreviewMeta] = useState('');
 
@@ -36,7 +41,8 @@ export function SwitchesModule({ isActive = true }) {
   // manual can come in either order
   const forbidden = useMemo(() => swParseForbidden(forbiddenText), [forbiddenText]);
   const init = swNorm(initState), goal = swNorm(goalState);
-  const path = useMemo(() => (ready ? swBFS(init, goal, forbidden) : null), [ready, init, goal, forbidden]);
+  const listIn = forbidden.length > 0 || noList;
+  const path = useMemo(() => (ready && listIn ? swBFS(init, goal, forbidden) : null), [ready, listIn, init, goal, forbidden]);
   const moveSeq = swMoves(path);
   const answer = path ? (moveSeq || 'Already solved') : '';
   useEffect(() => { setStepIdx(0); }, [path && path.join()]);
@@ -49,22 +55,12 @@ export function SwitchesModule({ isActive = true }) {
   }, [answer, isActive]);
 
   // The Helper's forbidden list pasted anywhere on the page (outside a text box) loads it, like the
-  // manuals of the other modules
-  useEffect(() => {
-    if (!isActive) return undefined;
-    const onPaste = (e) => {
-      if (isTextField(document.activeElement)) return;
-      const cd = e.clipboardData;
-      if (!cd || Array.from(cd.items || []).some(it => it.kind === 'file')) return;
-      const t = discordPlain(cd.getData('text'));
-      if (!t || /^https?:\/\//i.test(t.trim()) || !swParseForbidden(t).length) return;
-      e.preventDefault();
-      e.stopImmediatePropagation();
-      setForbiddenText(t.trim());
-    };
-    window.addEventListener('paste', onPaste, true);
-    return () => window.removeEventListener('paste', onPaste, true);
-  }, [isActive]);
+  // manuals of the other modules (and goes to the room)
+  useAirText(isActive, (t) => {
+    if (!swParseForbidden(t).length) return false;
+    setForbiddenText(t);
+    return true;
+  });
 
   const handleImage = (img, dataUri, fileBlob) => {
     setPreviewUri(dataUri);
@@ -80,7 +76,7 @@ export function SwitchesModule({ isActive = true }) {
     setInitState(a);
     setGoalState(b);
     setReady(true);
-    setStatus({ text: `✓ Start ${a} → goal ${b}${forbiddenText.trim() ? '' : ' — paste the forbidden list (Ctrl+V anywhere) if this bomb has one'}`, ok: true });
+    setStatus({ text: `✓ Start ${a} → goal ${b}`, ok: true });
   };
 
   const touch = () => { setReady(true); setStatus({ text: '', ok: null }); };
@@ -110,6 +106,7 @@ export function SwitchesModule({ isActive = true }) {
     setInitState('UUUUU');
     setGoalState('DDDDD');
     setForbiddenText('');
+    setNoList(false);
     setReady(false);
     setStatus({ text: '', ok: null });
     setPreviewUri('');
@@ -120,7 +117,8 @@ export function SwitchesModule({ isActive = true }) {
 
   const movesCount = path ? path.length - 1 : 0;
   // why there is no answer
-  const placeholder = !ready ? 'PASTE THE SWITCHES PICTURE'
+  const placeholder = !ready ? (forbidden.length ? 'LIST IN — PASTE THE SWITCHES PICTURE' : 'PASTE THE SWITCHES PICTURE')
+    : !listIn ? 'WAITING FOR THE FORBIDDEN LIST — Ctrl+V IT ANYWHERE'
     : forbidden.includes(init) ? 'START POSITION IS FORBIDDEN — CHECK IT'
     : forbidden.includes(goal) ? 'GOAL IS A FORBIDDEN STATE — CHECK IT'
     : 'NO PATH AVOIDS THE FORBIDDEN STATES';
@@ -144,7 +142,7 @@ export function SwitchesModule({ isActive = true }) {
       input={
         <ModuleInput
           dropzone={
-            <Dropzone
+            <Dropzone shareReading
               onImage={handleImage}
               icon="🎚️ ⬆ ⬇ ⬆ ⬇ ⬆"
               title="Click here, then paste a screenshot of the 5 switches"
@@ -164,18 +162,16 @@ export function SwitchesModule({ isActive = true }) {
               <button className="reset-btn" type="button" onClick={handleClear} data-card-clear>
                 clear
               </button>
-              <button
-                className="reset-btn"
-                type="button"
-                style={{ borderColor: 'var(--brass)', color: 'var(--brass)' }}
-                onClick={handleSample}
-              >
-                ⚡ SAMPLE
-              </button>
             </>
           }
         >
           {status.text && <div className={`module-hint ${status.ok === false ? 'bad' : status.ok ? 'ok' : ''}`}>{status.text}</div>}
+          {ready && !listIn && (
+            <div className="module-hint">
+              No answer until the Helper's forbidden list is in — paste it (Ctrl+V anywhere).{' '}
+              <button type="button" className="bg-btn" onClick={() => setNoList(true)}>THIS BOMB HAS NO LIST</button>
+            </div>
+          )}
           <div className="switches-config" style={{ display: 'flex', flexDirection: 'column', gap: '14px', marginBottom: '16px' }}>
             <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap' }}>
               <div style={{ flex: 1, minWidth: '180px' }}>

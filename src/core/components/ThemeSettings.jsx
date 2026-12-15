@@ -139,7 +139,7 @@ export function ThemeSettings() {
 
       <div className="bg-row theme-reset-row">
         <button type="button" className="bg-btn" onClick={resetColors} disabled={!custom && theme === 'dark'}>Reset all colors</button>
-        <span className="setting-note-inline">Remembered on this device. The 📜 / 🌙 button in the modules switches between Midnight and Parchment.
+        <span className="setting-note-inline">Remembered on this device.
           {skin ? ` Changing a colour by hand turns the ${SKINS[skin].name} look off (its colours stay).` : ''}</span>
       </div>
     </div>

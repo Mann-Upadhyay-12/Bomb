@@ -5,14 +5,13 @@ import { startingModule } from './settings.js';
 // The app's shared state, split into one context per part that changes on its own, because every
 // module window stays mounted: one context for all of it re-rendered every module on each tab
 // switch, copy and paste. Now a change re-renders only what reads it:
-//   useAppState() — the settings every module reads (auto-copy, # prefix) and every setter (stable)
+//   useAppState() — the settings every module reads (auto-copy) and every setter (stable)
 //   useAppMode()  — [appMode, setAppMode]: the module on screen (App, the picker)
 //   useClip()     — what the page last copied and whether that worked (the answer panels)
 const AppStateContext = createContext(null);
 const AppModeContext = createContext(null);
 const ClipContext = createContext(null);
 
-export const PREFIX_HASH_KEY = 'bomb_prefix_hash';
 
 export function AppStateProvider({ children }) {
   const [appMode, setAppMode] = useState(startingModule); // Settings: the last module used, or the first one shown
@@ -28,24 +27,6 @@ export function AppStateProvider({ children }) {
   // can say "COPIED ✓" or "NOT COPIED". A phone (iPhones above all) refuses a copy that doesn't
   // come straight from a tap, so an auto-copy there can fail, and toasts are off in the bomb app.
   const [clip, setClip] = useState({ text: '', ok: true });
-  // "# " before copied answers: off until the player ticks it in Settings. Their pick (on or off) is
-  // saved and kept on this device until they change it; nothing else writes it.
-  const [prefixHash, setPrefixHashState] = useState(() => {
-    try {
-      return localStorage.getItem(PREFIX_HASH_KEY) === 'true';
-    } catch (e) {
-      return false;
-    }
-  });
-
-  const setPrefixHash = useCallback((val) => {
-    const boolVal = Boolean(val);
-    setPrefixHashState(boolVal);
-    try {
-      localStorage.setItem(PREFIX_HASH_KEY, String(boolVal));
-    } catch (e) {}
-  }, []);
-
   // The modules still report their last answer and image, but nothing reads them any more:
   // kept in a ref so those calls don't re-render the app.
   const last = useRef({ copyString: '', img: null, file: null });
@@ -55,13 +36,11 @@ export function AppStateProvider({ children }) {
   const value = useMemo(() => ({
     copyOnDecode,
     setCopyOnDecode,
-    prefixHash,
-    setPrefixHash,
     setAppMode,
     setClip,
     setLastCopyString,
     setLastImage
-  }), [copyOnDecode, prefixHash]);
+  }), [copyOnDecode]);
   const mode = useMemo(() => [appMode, setAppMode], [appMode]);
 
   return (
@@ -80,7 +59,7 @@ function need(ctx, name) {
   return ctx;
 }
 
-/** { copyOnDecode, setCopyOnDecode, prefixHash, setPrefixHash, setAppMode, setClip, setLastCopyString, setLastImage } */
+/** { copyOnDecode, setCopyOnDecode, setAppMode, setClip, setLastCopyString, setLastImage } */
 export function useAppState() {
   return need(useContext(AppStateContext), 'useAppState');
 }

@@ -83,7 +83,7 @@
 [data-skin="yuza"] .sidebar-title,
 [data-skin="yuza"] .mgroup-manual-name,
 [data-skin="yuza"] .settings-card-title { font-family: var(--yz-font); font-weight: 700; letter-spacing: .02em; }
-[data-skin="yuza"] .dropzone .dz-title { font-size: 24px; }
+[data-skin="yuza"] .dropzone .dz-title { font-size: 16px; }
 [data-skin="yuza"] .sidebar-title { color: var(--yz-red); }
 
 /* ── panels: plum borders with a thin blood-red edge on top ── */
@@ -197,7 +197,7 @@
   display: block;
   width: 150px;
   height: 4px;
-  margin-top: 8px;
+  margin-top: 5px;
   background: linear-gradient(90deg, var(--dx-blue), var(--dx-pink) 70%, #fff);
   clip-path: polygon(4px 0, 100% 0, calc(100% - 4px) 100%, 0 100%);
 }
@@ -214,7 +214,7 @@
 [data-skin="dixie"] .sidebar-title,
 [data-skin="dixie"] .mgroup-manual-name,
 [data-skin="dixie"] .settings-card-title { font-family: var(--dx-font); font-weight: 700; }
-[data-skin="dixie"] .dropzone .dz-title { font-size: 20px; color: #fff; }
+[data-skin="dixie"] .dropzone .dz-title { font-size: 15px; color: #fff; }
 [data-skin="dixie"] .sidebar-title { color: var(--dx-blue); }
 
 /* ── panels: a thin hot-pink edge on top (no soft glow), a light blue edge on the answer ── */

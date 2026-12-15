@@ -15,7 +15,7 @@
 // The writes below also take mid, the change's id: the app sends the change on the live channel itself
 // as well (fast), and the copy sent from here carries the same id so each app applies it once.
 //   POST put      { key, value, game, tab }   a shared item (roomKeys.js); 409 when the game moved on.
-//                              key 'level' (the level the room plays) is host only
+//                              key 'level' (the level the room plays): anyone's pick, checked
 //   POST puts     { module, card, items: [{ key, value }], game, tab }   a card's reading: several of its
 //                              state: values in one write (the app that read the picture sends them)
 //   POST card     { module, card, url, id, game, tab }   a card took a picture from a link (shared as it is)
@@ -24,7 +24,7 @@
 //   POST answer   { module, card, answer, game, tab }   the answer this card shows in your app, for the
 //                              answers board ('' takes it off)
 //   POST kick     { id }       host only: removes a member for good; the room gets a new secret topic
-//   POST new-game              host only: the room's game number goes up; every app clears its game
+//   POST new-game              anyone in the room: the room's game number goes up; every app clears its game
 // Old rooms are cleaned up when a room is made and at most hourly on any action (lib/rooms.js).
 // Every change is sent to the room's live channel (lib/rooms.js broadcast).
 import { readSession, sessionSecret } from '../lib/session.js';
@@ -37,8 +37,10 @@ import {
 } from '../lib/rooms.js';
 import { normCode, roomKeyOk, roomKeyKept, MAX_CARDS, MAX_ANSWER_CHARS, ansKey, LEVEL_KEY, levelOk, stateOf, MAX_PUTS } from '../src/core/room/roomKeys.js';
 
-// About 10 writes a second per person (typing in a manual box is debounced by the app already)
-const BURST = 20, PER_SEC = 10;
+// A runaway app can't flood the database: about 40 writes a second per person, 150 at once. A whole-bomb
+// picture sends a picture, a reading and an answer per module card at once (~50 writes); the old limit
+// (20 at once) refused most of them, and the app didn't send them again. It does now (roomClient.js).
+const BURST = 150, PER_SEC = 40;
 const buckets = new Map();
 function slow(id, now = Date.now()) {
   const b = buckets.get(id) || { n: BURST, at: now };
@@ -176,7 +178,7 @@ async function act(action, request, me) {
       return json({ ok: true, room: await roomView(moved, me.id) });
     }
     if (action === 'new-game') {
-      const no = hostOnly(room, me); if (no) return no;
+      // anyone in the room (2026-12-14: whoever sees the next bomb start can start it for everyone)
       const next = await nextGame(room, now);
       await tell(room, { t: 'new-game', game: next.game });
       return json({ ok: true, game: next.game });
@@ -197,6 +199,9 @@ async function act(action, request, me) {
     // app applies one copy
     const givenMid = String(field('mid') || '');
     const mid = /^[A-Za-z0-9-]{8,40}$/.test(givenMid) ? givenMid : undefined;
+    // when the app made the change (its clock): with two changes to one value, every app keeps the newer
+    const givenSent = Number(field('sent'));
+    const sent = Number.isFinite(givenSent) && Math.abs(givenSent - now) < 864e5 ? givenSent : undefined;
     // a picture entry's id is picked by the app, so the card that took it knows it already has it
     const given = String(field('id') || '');
     const entryId = /^[A-Za-z0-9-]{8,40}$/.test(given) ? given : newId();
@@ -210,12 +215,11 @@ async function act(action, request, me) {
       const size = JSON.stringify(value).length;
       if (size > MAX_VALUE_BYTES) return json({ error: 'too-big' }, 413);
       if (key.startsWith('count:') && !(Number.isInteger(value) && value >= 1 && value <= MAX_CARDS)) return json({ error: 'value' }, 400);
-      if (key === LEVEL_KEY) {
-        const no = hostOnly(room, me); if (no) return no;
-        if (!levelOk(value)) return json({ error: 'value' }, 400);
-      }
-      await putItem(room, key, value, me.id, now);
-      await tell(room, { t: 'put', key, value, game: room.game, tab, mid });
+      // the level: anyone's pick (2026-12-14; it was the host's only, so a level a teammate made from the
+      // bomb's picture never reached the room)
+      if (key === LEVEL_KEY && !levelOk(value)) return json({ error: 'value' }, 400);
+      await putItem(room, key, value, me.id, now, sent);
+      await tell(room, { t: 'put', key, value, game: room.game, tab, mid, sent });
       return json({ ok: true });
     }
 
@@ -234,8 +238,8 @@ async function act(action, request, me) {
         items.push({ key: it.key, value: it.value === undefined ? null : it.value });
       }
       if (JSON.stringify(items).length > MAX_VALUE_BYTES) return json({ error: 'too-big' }, 413);
-      await putItems(room, items, me.id, now);
-      await tell(room, { t: 'puts', key, items, game: room.game, tab, mid });
+      await putItems(room, items, me.id, now, sent);
+      await tell(room, { t: 'puts', key, items, game: room.game, tab, mid, sent });
       return json({ ok: true });
     }
 
@@ -246,7 +250,7 @@ async function act(action, request, me) {
       const answer = String(body.answer ?? '').replace(/\s+/g, ' ').trim().slice(0, MAX_ANSWER_CHARS);
       const [, module, n] = key.split(':');
       const aKey = ansKey(module, Number(n), me.id);
-      await putAnswer(room, aKey, answer || null, me.id, now);
+      await putAnswer(room, aKey, answer || null, me.id, now, sent);
       await tell(room, { t: 'ans', key: aKey, value: answer ? { a: answer } : null, game: room.game, tab, mid });
       return json({ ok: true });
     }

@@ -34,7 +34,7 @@ opened by a guest keeps `room=` in the address and opens the panel by itself.
 | Codes, topics, rooms, members, items, card picture lists, pictures, broadcast, clean-up | `lib/rooms.js` |
 | The API: `GET state / picture`, `POST create / join / leave / end / lock / kick / put / card / picture / clear / answer / new-game` | `api/room.js` |
 | What a room may share (the allow-list), room codes | `src/core/room/roomKeys.js` |
-| Joining, the live channel, presence, polling fallback, host-only New game | `src/core/room/roomClient.js` |
+| Joining, the live channel, presence, polling fallback, New game (anyone's since 2026-12-14), writes sent again until they land | `src/core/room/roomClient.js` |
 | Layer 1: manuals, tables and word lists (through `sharedSetting.js`) | `src/core/room/roomSync.js` |
 | Layer 3: module pictures, counts, CLEAR per card | `src/core/room/roomCards.js`, `RoomCard.jsx`, `Dropzone.jsx` |
 | Layer 2: the answers board (AnswerPanel tells it each card's answer) | `src/core/room/roomBoard.js`, `AnswerPanel.jsx` |
@@ -114,7 +114,9 @@ opened by a guest keeps `room=` in the address and opens the panel by itself.
   chip yet for manuals outside the 📖 bars (Astrology, Laundry …); the panel lists those.
 - **Codes:** the join box also takes a whole invite line, or any text with exactly one code in it.
 - **The room's level (2026-11-26):** item `level` (`src/core/room/roomLevel.js`; `levelOk` / `levelValue`
-  in `roomKeys.js`), host only (api/room.js 403 for anyone else), kept across New games (game 0). A room
+  in `roomKeys.js`), kept across New games (game 0). Since 2026-12-14 anyone's pick is the room's (the
+  newer of two picks wins everywhere); it was host only, so a level a member made from the bomb's picture
+  stayed on their screen. A room
   made on a level (1.2, or one from GENERATE LEVEL, which travels whole: name + module list) opens that
   level for everyone who joins; made in ALL MODULES it is `{ all: true }`. The host's next pick moves
   everyone; a member can look at another level, and the panel shows the room's with GO TO IT. Re-reads of
@@ -169,7 +171,7 @@ Not checked against the real Supabase: the secret key only exists in Production.
 | Room size | **2–4.** The host picks 2, 3 or 4 when creating; 4 is the most |
 | Invites | **The host** invites: the code and the invite link are shown to the host only |
 | What is shared | **Everything** about the game while you're in a room: manuals, word lists, module pictures, counts, what's typed or tapped in a module, answers |
-| Who can press New game in a room | **Only the host** |
+| Who can press New game in a room | **Anyone in the room** (2026-12-14; it was only the host) |
 | Answers board and pictures in the first version | **Yes.** The defuser pastes the bomb's module pictures and the helper pastes the manuals, in the same room. They work together through the app, and the Discord game channel stays clean |
 | Heist | **Stays out** |
 
@@ -205,8 +207,8 @@ device and your taste, and sharing them would restyle a friend's app.
    the module picture, so each one works out the same answer by itself.
 7. **Room board.** A list in the room bar: every module card, who pasted its picture, and its
    answer. `PASSWORD #2 · CLOCK · Dixie`. Tap a row to jump to that card.
-8. **New game:** only the host can press it. It clears the game data for the whole room (more in
-   section 8).
+8. **New game:** anyone in the room can press it (2026-12-14; it was only the host). It clears the
+   game data for the whole room (more in section 8).
 9. **Leave.** Each member can leave. The host can **End room**, which closes it for everyone.
    Rooms close by themselves after 6 hours with no activity.
 
@@ -455,7 +457,7 @@ membership.
 | `GET /api/room/state` | members + every item of the current game | for first load, reloads and reconnects |
 | `POST /api/room/put` `{ key, value }` | upserts one item, then broadcasts it | the key must be a ROOM_KEYS / ROOM_KEPT key, `count:`, `state:`, `answer:` or `clear:`, and the value at most ~64 KB. About 10 a second per person |
 | `POST /api/room/picture` (multipart: module, card, image) | stores the picture, then puts `card:<module>:<n>` with its signed link | PNG / JPEG / WebP only, at most 3 MB (the same checks as `lib/report.js`) |
-| `POST /api/room/new-game` | **host only** (403 for anyone else): bumps `game`, broadcasts `new-game` | everyone's app runs `startNewGame()` |
+| `POST /api/room/new-game` | anyone in the room (host only until 2026-12-14): bumps `game`, broadcasts `new-game` | everyone's app runs `startNewGame()` |
 | `POST /api/room/leave` | marks you as left | the host's role passes on, and the room ends when the last member leaves |
 | `POST /api/room/kick` `{ id }`, `/lock`, `/end` | host only | a kick also **changes the topic**: the others re-read `/state` and get the new one, the kicked person gets 403 |
 
@@ -481,7 +483,11 @@ Hide all of it in `bomb.html` (`__BOMB_ONLY__`, the offline copy) and when not l
 
 ---
 
-## 8. New game in a room (host only)
+## 8. New game in a room (anyone, since 2026-12-14)
+
+> 2026-12-14: the players asked for everything to be everyone's ("no one wastes time on who is the
+> helper"): anyone's New game now starts the next game for the whole room (still two presses), and the
+> 💣 DEFUSER / 📖 HELPER tags are gone. What follows is the first plan, kept for the record.
 
 Today, in solo play, **🆕 NEW GAME** in the top bar takes two presses within 4 seconds. It
 forgets everything that changes from one game to the next (`GAME_ITEMS` in `newGame.js`):

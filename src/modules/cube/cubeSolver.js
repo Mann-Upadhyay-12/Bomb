@@ -50,7 +50,25 @@ const MN = [];
 FACES.split('').forEach(f => MN.push(f, f + "'"));
 const OPP = [3, 4, 5, 0, 1, 2];
 
-export async function searchCube(obs, maxD, tick) {
+export function validateCubeObs(obs) {
+  if (!Array.isArray(obs) || obs.length < 27) return false;
+  const counts = [0, 0, 0, 0, 0, 0];
+  for (let i = 0; i < obs.length; i++) {
+    const c = obs[i];
+    if (!c) continue;
+    const ci = SOLVED.indexOf(c);
+    if (ci < 0) return false;
+    if (i % 9 === 4 && ci !== ((i / 9) | 0)) return false;
+    if (++counts[ci] > 9) return false;
+  }
+  return true;
+}
+
+export async function searchCube(obs, maxD, tick, timeoutMs = 4000) {
+  if (!validateCubeObs(obs)) {
+    return { invalid: true, len: 0, sols: [] };
+  }
+
   const vis = [], want = [];
   obs.forEach((c, i) => {
     if (c) {
@@ -66,9 +84,17 @@ export async function searchCube(obs, maxD, tick) {
   for (let i = 1; i <= maxD; i++) bufs.push(new Uint8Array(54));
   const seq = [];
   let hits, seen, L;
+  let nodes = 0;
+  let timedOut = false;
   const nv = vis.length;
+  const startTime = Date.now();
 
   const dfs = (d, only) => {
+    if (timedOut) return;
+    if ((++nodes & 4095) === 0 && Date.now() - startTime > timeoutMs) {
+      timedOut = true;
+      return;
+    }
     const s = bufs[d];
     for (let m = 0; m < 12; m++) {
       if (d === 0 && only >= 0 && m !== only) continue;
@@ -103,11 +129,10 @@ export async function searchCube(obs, maxD, tick) {
         for (let i = 0; i < 54; i++) t[P[i]] = s[i];
         dfs(d + 1, -1);
       }
-      if (hits.length >= 40) return;
+      if (timedOut || hits.length >= 40) return;
     }
   };
 
-  const startTime = Date.now();
   for (L = 0; L <= maxD; L++) {
     hits = [];
     seen = new Set();
@@ -115,13 +140,16 @@ export async function searchCube(obs, maxD, tick) {
       if (vis.every((i, k) => start[i] === want[k])) return { len: 0, sols: [''] };
       continue;
     }
-    // Yield each depth level to let the browser breathe
-    await new Promise(r => setTimeout(r, 0));
-    if (Date.now() - startTime > 4000) {
-      return { timeout: true, len: L, sols: [] };
-    }
     for (let f = 0; f < 12; f++) {
+      // Yield between root branches so the UI stays responsive and cancellations apply promptly
+      await new Promise(r => setTimeout(r, 0));
+      if (Date.now() - startTime > timeoutMs) {
+        return { timeout: true, len: L, sols: [] };
+      }
       dfs(0, f);
+      if (timedOut) {
+        return { timeout: true, len: L, sols: [] };
+      }
       if (tick && (await tick(L, f)) === false) return { cancelled: true, len: L };
       if (hits.length >= 40) break;
     }

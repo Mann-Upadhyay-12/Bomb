@@ -69,7 +69,7 @@ const NUM = '(\\d+(?:[.,]\\d+)?)';
 const WORDS = ['batteries', 'battery', 'biggest', 'largest', 'smallest', 'tallest', 'shortest', 'exactly', 'without',
   'greater', 'minimum', 'maximum', 'higher', 'contains', 'fewer', 'total', 'under', 'below', 'above', 'round', 'least',
   'lower', 'volts', 'less', 'more', 'most', 'over', 'than', 'only', 'none', 'with', 'volt', 'has', 'and', 'any', 'or',
-  'at', 'no'].sort((a, b) => b.length - a.length);
+  'at', 'no', 'matching', 'identical', 'same', 'pair', 'one', 'two', 'three', 'four'].sort((a, b) => b.length - a.length);
 export function splitWords(text) {
   const s = String(text || '').toLowerCase().replace(/[’`]/g, "'").replace(/(\d)\s*,\s*(\d)/g, '$1.$2').replace(/\s+/g, '');
   const out = [];
@@ -103,6 +103,13 @@ export function parseCondition(text, icon = null) {
   const round = /\bround\b/.test(t);
   if (/\b(biggest|largest|tallest)\b/.test(t)) return { type: 'biggest', color: icon, round };
   if (/\b(smallest|shortest)\b/.test(t)) return { type: 'smallest', color: icon, round };
+  // "Two matching batteries": at least that many batteries of one kind (same colour)
+  if (/\b(matching|identical|same|pair)\b/.test(t)) {
+    const words = { one: 1, two: 2, three: 3, four: 4 };
+    const w = t.match(/\b(one|two|three|four|\d+)\b/);
+    const n = w ? (words[w[1]] || Number(w[1])) : 2;
+    return { type: 'matching', op: /\bexactly\b/.test(t) ? '=' : '>=', n };
+  }
   const volts = t.match(new RegExp(NUM + 'v\\b'));
   if (volts) return { type: 'volts', op, v: Number(volts[1]) };
   const num = t.match(new RegExp('\\b' + NUM + '\\b'));
@@ -131,6 +138,7 @@ export const kindLabel = (c) => (c ? (BATTERY_KINDS[c] ? BATTERY_KINDS[c].label 
 /** Plain words for a parsed condition (shown next to the row). */
 export function describeCondition(c) {
   if (!c || c.type === 'unknown') return 'not understood';
+  if (c.type === 'matching') return `${c.op === '=' ? 'exactly' : 'at least'} ${c.n} matching batteries`;
   if (c.type === 'volts') return `total ${opWord[c.op]} ${fmtVolts(c.v)}`;
   if (c.type === 'count') {
     const what = c.color ? `${kindLabel(c.color)} batter${c.n === 1 ? 'y' : 'ies'}` : `batter${c.n === 1 ? 'y' : 'ies'}`;
@@ -146,6 +154,12 @@ export function evalCondition(c, batteries) {
   if (!c || c.type === 'unknown') return null;
   const list = batteries || [];
   if (c.type === 'volts') return cmp(list.reduce((a, b) => a + (Number(b.volts) || 0), 0), c.op, c.v);
+  if (c.type === 'matching') {
+    const counts = {};
+    for (const b of list) counts[b.color] = (counts[b.color] || 0) + 1;
+    const vals = Object.values(counts);
+    return c.op === '=' ? vals.includes(c.n) : Math.max(0, ...vals) >= c.n;
+  }
   if (c.type === 'count') return cmp(c.color ? list.filter(b => b.color === c.color).length : list.length, c.op, c.n);
   if (!c.color) return null;
   const pool = c.round ? list.filter(b => b.round) : list;

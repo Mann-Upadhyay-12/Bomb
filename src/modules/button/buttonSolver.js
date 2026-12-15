@@ -116,6 +116,20 @@ function charTest(what) {
   return null;
 }
 
+// "All characters are unique" and the like → a serial clause, or null when it isn't about that.
+// "characters" can only be the serial's (no other part of a module has characters that repeat).
+function uniqueCharsClause(t) {
+  if (!/\b(?:characters?|chars?|symbols?)\b/.test(t) || /\b(?:label|button|wires?|modules?|words?)\b/.test(t)) return null;
+  const rep = /\b(?:repeat\w*|duplicat\w*|twice|more\s+than\s+once|same|identical|shared)\b/.test(t);
+  const uni = !rep && /\b(?:unique|distinct|different|once)\b/.test(t);
+  if (!rep && !uni) return null;
+  const neg = /\b(?:no|not|none|never|nothing|doesnt|dont|isnt|arent|without)\b/.test(t);
+  const unique = uni !== neg; // "unique" or "no … repeats"
+  return unique
+    ? { kind: 'serial', desc: 'serial characters all unique', eval: c => (c.serial ? !hasRepeat(c.serial) : null) }
+    : { kind: 'serial', desc: 'serial repeats a character', eval: c => (c.serial ? hasRepeat(c.serial) : null) };
+}
+
 // Which bomb fact a "count" subject refers to (order matters: non-needy before needy)
 function countSubject(t) {
   if (/non[-\s]?needy/.test(t)) return 'nonNeedy';
@@ -136,7 +150,7 @@ export const FACT_LABELS = {
  * eval returns null when the needed fact hasn't been entered yet.
  */
 export function compileClause(raw) {
-  const t = raw.trim().toLowerCase().replace(/[“”"']/g, '').replace(/\.$/, '').replace(/^(?:if|when)\s+/, '').replace(/^the\s+/, '');
+  let t = raw.trim().toLowerCase().replace(/[“”"']/g, '').replace(/\.$/, '').replace(/^(?:if|when)\s+/, '').replace(/^the\s+/, '');
   let m;
   if (!t) return null;
   if (/^(?:otherwise|else|default|any other case|in all other cases|none of the above)/.test(t)) {
@@ -234,6 +248,12 @@ export function compileClause(raw) {
     return { kind: 'serial', desc: 'serial has no repeats', eval: c => (c.serial ? !hasRepeat(c.serial) : null) };
   }
 
+  // Every character different (2026-12-15, Wires): "all characters are unique", "every character in the
+  // serial is different", "no character appears more than once", "no two characters are the same";
+  // the other way round: "not all characters are unique", "a character repeats"
+  const uq = uniqueCharsClause(t);
+  if (uq) return uq;
+
   // One kind of serial character against another: "serial has at least as many letters as digits",
   // "serial has more vowels than consonants", "there are fewer digits than letters in the serial"
   const cmp = serialComparison(t);
@@ -281,7 +301,13 @@ export function compileClause(raw) {
   }
 
   // Module counts: "there is exactly 1 needy module", "there are at least 2 needy modules",
-  // "total module count is even", "number of Button modules is 3", "no needy modules"
+  // "total module count is even", "number of Button modules is 3", "no needy modules",
+  // "the bomb has more than 5 modules", "there is an odd number of modules on the bomb"
+  if (/\bmodules?\b/.test(t)) t = t.replace(/\b(?:an?\s+)?(odd|even)\s+(?:number|amount|count)\s+of\b/, '$1');
+  if ((m = t.match(/^(?:the\s+)?bomb\s+(?:has|contains|holds)\s+(.+?)\s+((?:non[-\s]?needy|needy|button)?\s*modules?)(?:\s+(?:on\s+it|in\s+total|total))?$/))) {
+    const q = parseQuantity(m[1]), subj = countSubject(m[2]);
+    if (q && subj) return { kind: 'count', fact: subj, desc: `${FACT_LABELS[subj]} ${q.desc}`, eval: c => (Number.isFinite(c[subj]) ? q.test(c[subj]) : null) };
+  }
   if ((m = t.match(/^there\s+(?:is|are)\s+(.+?)\s+((?:non[-\s]?needy|needy|button|total|batter\w*)?\s*(?:modules?|batteries|battery)(?:\s+(?:on the bomb|in total))?)$/))
     || (m = t.match(/^(no|zero|exactly\s+\S+|at least\s+\S+|at most\s+\S+|more than\s+\S+|fewer than\s+\S+|less than\s+\S+|\d+|\S+\s+or\s+(?:more|fewer|less))\s+((?:non[-\s]?needy|needy|button|total)\s*modules?)$/))) {
     const q = parseQuantity(m[1]), subj = countSubject(m[2]);

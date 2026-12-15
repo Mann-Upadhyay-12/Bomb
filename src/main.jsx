@@ -6,6 +6,10 @@ import { ToastProvider } from './core/ToastContext.jsx';
 import { App } from './App.jsx';
 
 import { GameChooser, SwitchGameLink, currentGame, chooserCss } from './core/GameChooser.jsx';
+import { installDropGuard } from './core/dropGuard.js';
+
+// a picture or link dropped where nothing takes it must never replace the app (core/dropGuard.js)
+installDropGuard();
 
 // Each game's CSS is added only when that game is chosen (both style body / :root differently).
 const BOMB_CSS = import.meta.glob('./styles/**/*.css', { query: '?inline', import: 'default', eager: true });

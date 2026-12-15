@@ -30,6 +30,37 @@
 .module-layout-left .module-input-wrap { display: flex; flex-direction: column; gap: 10px; margin-bottom: 0; }
 @media (max-width: 760px) { .module-layout-split { grid-template-columns: minmax(0, 1fr); } }
 
+/* flank (ModuleLayout `flank`, Simon with several copies). A phone looks like the split above: paste
+   area, then the two answer halves side by side. A computer puts the paste area, small, between them:
+   EVEN | paste | ODD, the notes and buttons underneath. */
+.module-layout-flank { display: grid; gap: 10px; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-areas: "in in" "notes notes" "l r" "foot foot"; }
+.module-layout-flank-in { grid-area: in; min-width: 0; }
+.module-layout-flank-l { grid-area: l; min-width: 0; display: flex; }
+.module-layout-flank-r { grid-area: r; min-width: 0; display: flex; }
+.module-layout-flank-l > *, .module-layout-flank-r > * { flex: 1 1 auto; min-width: 0; }
+.module-layout-flank-notes { grid-area: notes; min-width: 0; }
+.module-layout-flank-foot { grid-area: foot; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+.module-layout-flank-in .module-input-wrap { display: flex; flex-direction: column; gap: 10px; margin-bottom: 0; }
+.module-layout-flank-foot .report-row { margin: 0; }
+.module-layout-flank-foot .module-layout-controls:empty { display: none; }
+.module-layout-flank-foot .module-layout-controls .controls { justify-content: center; margin: 0; }
+/* a wide touch screen (tablet): paste area left, answer right, like the split */
+@media (min-width: 761px) {
+  .module-layout-flank { column-gap: 16px; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-rows: auto auto 1fr; grid-template-areas: "in notes notes" "in l r" "in foot foot"; }
+}
+/* a computer: EVEN | paste | ODD */
+@media (hover: hover) and (pointer: fine) and (min-width: 761px) {
+  .module-layout-flank { column-gap: 12px; grid-template-columns: minmax(0, 1fr) minmax(150px, 210px) minmax(0, 1fr);
+    grid-template-rows: none; grid-template-areas: "l in r" "notes notes notes" "foot foot foot"; }
+  .module-layout-flank-foot { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; }
+  .module-layout-flank-foot .module-layout-controls { grid-column: 2; grid-row: 1; }
+  .module-layout-flank-foot .report-row { grid-column: 3; grid-row: 1; }
+  .module-layout-flank-foot .report-row:has(.report-box) { grid-column: 1 / -1; grid-row: 2; }
+  .module-layout-flank-foot .module-layout-copylines { grid-column: 1 / -1; }
+}
+
 /* ═══════════ MODULE GROUP (several copies of a "same manual" module) ═══════════ */
 .mgroup { display: flex; flex-direction: column; gap: 14px; }
 .mgroup-manual { border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; background: var(--paper-raised); }
@@ -108,6 +139,13 @@
 .mgroup-manual-debug { margin-left: auto; background: transparent; border: 1px solid var(--line); border-radius: 6px; color: var(--ink-soft);
   font: inherit; padding: 2px 8px; cursor: pointer; }
 .mgroup-manual-debug:hover { border-color: var(--brass); color: var(--brass); }
+/* phones: the arrow on the left opens the text box (the button on the right pastes) */
+.mgroup-manual-arrow { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 34px;
+  margin: -8px -8px -8px -10px; padding: 0; background: transparent; border: 0; color: var(--ink-soft); font-size: 13px; line-height: 1;
+  cursor: pointer; transition: transform .15s ease, color .15s ease; }
+.mgroup-manual-arrow[aria-expanded="true"] { transform: rotate(90deg); color: var(--brass); }
+.mgroup-manual-note { margin-top: 6px; font-family: ui-monospace, Consolas, monospace; font-size: 11px; color: #F59E0B; }
+[data-theme="parchment"] .mgroup-manual-note { color: #9A5B13; }
 .mgroup-manual-bar .mgroup-manual { border: 0; padding: 8px 0 2px; background: transparent; }
 .mgroup-manual-sub { font-family: ui-monospace, Consolas, monospace; font-size: 10.5px; font-weight: 700; letter-spacing: .08em; color: var(--ink-soft); margin-bottom: 6px; }
 [data-theme="parchment"] .mgroup-manual-status.on { color: var(--select-green-deep); }

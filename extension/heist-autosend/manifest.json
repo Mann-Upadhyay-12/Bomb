@@ -1,24 +1,38 @@
 {
   "manifest_version": 2,
   "name": "Heist auto-send",
-  "version": "1.3",
-  "description": "When Discord shows a new Heist image, sends it to the open Heist app and copies the answer. Glass and Caesar instructions are read from a screenshot of the tab (OCR). Never reads or changes Discord's page.",
+  "version": "1.5",
+  "description": "When Discord shows a new Heist image, sends it to the Heist app (https://bomb-tan-one.vercel.app/#play=heist) and copies the answer. Glass and Caesar instructions are read from a screenshot of the tab (OCR). Never reads or changes Discord's page.",
   "browser_specific_settings": {
     "gecko": {
-      "id": "heist-autosend@local"
+      "id": "heist-autosend@Mann.dev"
     }
   },
   "permissions": [
+    "tabs",
     "webRequest",
     "notifications",
     "clipboardWrite",
+    "downloads",
     "storage",
     "<all_urls>",
     "*://cdn.discordapp.com/*",
     "*://media.discordapp.net/*",
-    "*://discord.com/*"
+    "*://discord.com/*",
+    "https://bomb-tan-one.vercel.app/*",
+    "http://localhost/*"
   ],
+  "icons": {
+    "16": "icons/icon-16.png",
+    "48": "icons/icon-48.png",
+    "128": "icons/icon-128.png"
+  },
   "browser_action": {
+    "default_icon": {
+      "16": "icons/icon-16.png",
+      "48": "icons/icon-48.png",
+      "128": "icons/icon-128.png"
+    },
     "default_title": "Heist auto-send",
     "default_popup": "popup.html"
   },
@@ -32,6 +46,8 @@
   "content_scripts": [
     {
       "matches": [
+        "https://bomb-tan-one.vercel.app/*",
+        "http://localhost/*",
         "<all_urls>"
       ],
       "js": [

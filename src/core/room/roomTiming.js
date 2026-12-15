@@ -48,6 +48,13 @@ export function tripFrom(id, sentAt) {
   return t > -100 && t < 60000 ? Math.max(0, Math.round(t)) : null;
 }
 
+/** A time on a teammate's clock (`at`, ms) on ours: the pings tell how far apart the clocks are
+ *  (unknown yet: taken as the same). */
+export function onOurClock(id, at) {
+  const l = snap.links[id];
+  return Number.isFinite(at) ? at - (l && Number.isFinite(l.offset) ? l.offset : 0) : NaN;
+}
+
 /** A small change from a teammate came the fast way (a tap, a manual, a count …). */
 export function changeArrived(from, sentAt, key) {
   changed({ change: { from, key: String(key || ''), trip: tripFrom(from, sentAt), at: Date.now() } });

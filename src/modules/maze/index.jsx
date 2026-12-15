@@ -45,7 +45,11 @@ export function MazeModule({ isActive = true }) {
 
   const [startPos, setStartPos] = useState({ r: 0, c: 0 });
   const [goalPos, setGoalPos] = useState({ r: 7, c: 7 });
-  const [dotsLoaded, setDotsLoaded] = useState(false);
+  // which dot is known (from a picture or a tap): a card cut from a whole-bomb picture shows only the
+  // yellow goal, and the start must not silently stay at (1,1)
+  const [seen, setSeen] = useState({ start: false, goal: false });
+  const dotsLoaded = seen.start && seen.goal;
+  const dotsMissing = seen.start !== seen.goal ? (seen.start ? 'goal' : 'start') : '';
   const [tapSets, setTapSets] = useState('start'); // what a tap / left-click on the board moves
   const [previewUri, setPreviewUri] = useState('');
   const [previewMeta, setPreviewMeta] = useState('');
@@ -63,6 +67,8 @@ export function MazeModule({ isActive = true }) {
     ? 'PASTE MANUAL STRIP & SCREENSHOT'
     : !wallsLoaded
     ? `NEED MANUAL (MAZE #${myIndex + 1})`
+    : dotsMissing
+    ? `TAP THE ${dotsMissing === 'start' ? 'START (🔴)' : 'GOAL (🟡)'} ON THE BOARD`
     : !dotsLoaded
     ? 'NEED DEFUSER SCREENSHOT'
     : (startPos.r === goalPos.r && startPos.c === goalPos.c)
@@ -82,7 +88,10 @@ export function MazeModule({ isActive = true }) {
     const dots = detectMazeDots(img);
     if (dots.startPos) setStartPos(dots.startPos);
     if (dots.goalPos) setGoalPos(dots.goalPos);
-    setDotsLoaded(true);
+    setSeen({ start: Boolean(dots.startPos), goal: Boolean(dots.goalPos) });
+    // one dot missing: a tap on the board sets that one
+    if (!dots.startPos) setTapSets('start');
+    else if (!dots.goalPos) setTapSets('goal');
   };
 
   // The defuser's screenshot (red/yellow dots) is this card's; anything else is the manual —
@@ -110,7 +119,7 @@ export function MazeModule({ isActive = true }) {
     mazeManualStore.setOne(myIndex, { grid: SAMPLE_MAZE_WALLS, count: 0, fallback: false, thumb: null });
     setStartPos({ r: 0, c: 0 });
     setGoalPos({ r: 7, c: 7 });
-    setDotsLoaded(true);
+    setSeen({ start: true, goal: true });
     showToast('SAMPLE MAZE LOADED ✓');
   };
 
@@ -118,7 +127,7 @@ export function MazeModule({ isActive = true }) {
   const handleClear = () => {
     setStartPos({ r: 0, c: 0 });
     setGoalPos({ r: 7, c: 7 });
-    setDotsLoaded(false);
+    setSeen({ start: false, goal: false });
     setPreviewUri('');
     setPreviewMeta('');
     setLastImage(null, null);
@@ -162,14 +171,6 @@ export function MazeModule({ isActive = true }) {
               <button className="reset-btn" type="button" onClick={handleClear} data-card-clear>
                 clear
               </button>
-              <button
-                className="reset-btn"
-                type="button"
-                style={{ borderColor: 'var(--brass)', color: 'var(--brass)' }}
-                onClick={handleSample}
-              >
-                ⚡ LOAD SAMPLE MAZE
-              </button>
             </>
           }
         >
@@ -178,7 +179,10 @@ export function MazeModule({ isActive = true }) {
               {wallsLoaded ? `WALLS: MANUAL MAZE #${myIndex + 1} ✓` : `WALLS: waiting for the manual (maze #${myIndex + 1})`}
             </span>
             <span className={`maze-status-tag ${dotsLoaded ? 'ok' : ''}`}>
-              {dotsLoaded ? 'DOTS ✓' : 'DOTS: waiting for the defuser screenshot'}
+              {dotsLoaded ? 'DOTS ✓'
+                : dotsMissing === 'start' ? 'GOAL 🟡 ✓ · the start (🔴) isn’t on this picture: tap it on the board, or paste the maze’s own screenshot'
+                : dotsMissing === 'goal' ? 'START 🔴 ✓ · the goal (🟡) isn’t on this picture: tap it on the board (🟡 GOAL)'
+                : 'DOTS: waiting for the defuser screenshot'}
             </span>
           </div>
         </ModuleInput>
@@ -204,8 +208,8 @@ export function MazeModule({ isActive = true }) {
             foundPath={path}
             tapSets={tapSets}
             onTapSets={setTapSets}
-            onCellLeftClick={(r, c) => { (tapSets === 'goal' ? setGoalPos : setStartPos)({ r, c }); setDotsLoaded(true); }}
-            onCellRightClick={(r, c) => { setGoalPos({ r, c }); setDotsLoaded(true); }}
+            onCellLeftClick={(r, c) => { (tapSets === 'goal' ? setGoalPos : setStartPos)({ r, c }); setSeen(tapSets === 'goal' ? (v) => ({ ...v, goal: true }) : (v) => ({ ...v, start: true })); }}
+            onCellRightClick={(r, c) => { setGoalPos({ r, c }); setSeen((v) => ({ ...v, goal: true })); }}
           />
         </WorkingPanel>
       }

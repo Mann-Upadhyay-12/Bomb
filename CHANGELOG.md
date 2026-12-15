@@ -4,6 +4,267 @@ Newest first. Dates are when the work was committed. Both games also show a shor
 players under About → CHANGELOG: Heist's in `src/heist/heistMarkup.html` (its v1.27 is this
 session's), the bomb app's in `src/core/bombChangelog.js`. Add a line there when a change ships.
 
+## 2026-12-15 — Wires: "all characters are unique" and rules on the number of modules
+
+- The clause parser shared by Wires and The Button (`buttonSolver.js` `compileClause`) reads "all characters
+  are unique" and the other ways to say it ("every character in the serial is different", "no character
+  appears more than once", "no two characters are the same", "the serial contains no duplicate
+  characters"), and the other way round ("not all characters are unique", "a character repeats").
+  It also reads "the bomb has more than 5 modules", "there is an odd number of modules (on the bomb)",
+  "the bomb has 7 modules".
+- Wires now takes rules on the number of modules (total, needy, non-needy). The count comes from the open
+  level (`LevelContext.js` `levelModuleCounts`): every card the board showed counts, including the ones
+  without a solver here and the unrecognised ones. Needy modules (the field guide's: Bluescreen, Breaker,
+  Knobs, Laundry, Pressure, The Eye) are also counted on their own. The field MODULES ON THE BOMB · LEVEL
+  shows the count when the manual uses it; a typed number wins (ALL MODULES has no level). With no count
+  the answer says NEED: NUMBER OF MODULES.
+- The Button's TOTAL / NON-NEEDY / NEEDY / BUTTON MODULES fields fill themselves from the level the same
+  way when left empty.
+- `boardOrder` leaves out Batteries: Generate Level puts it in the level's card list for a red board, but
+  it isn't a card. Bluescreen counted it as the first card of such a level; it doesn't now.
+- Checked in headless Firefox: a level from `level_board_full.png` (36 cards + Batteries) gives Wires 36;
+  the unique-serial rule and the "more than 30 modules" rule pick the right wire; a typed 12 wins.
+  `tests/wires.test.js`.
+
+## 2026-12-15 — Generate Level: a picture with the timer under it no longer starts the level
+
+- `LevelGenerator.jsx`: a selection screen (board + timer) dropped into Generate Level used to make and
+  open the level at once (2026-12-13), so the list couldn't be checked, named or saved there. Now every
+  picture only fills the list and the timer box; ▶ START LEVEL starts it (and the timer, 3 s later).
+  Dropped on a module, a selection screen still opens its level (`boardDrop.js`). Checked in headless
+  Firefox with `level_select_epsilon.png` (7 modules, 3:00) and `level_board_timer.png` (6:00).
+
+## 2026-12-14 — Levels aren't saved on start; the sidebar no longer stutters in Firefox; stray drops can't replace the app
+
+- **Starting a level doesn't save it** (`LevelGenerator.jsx`, `App.jsx`, `MissionSidebar.jsx`): ▶ START LEVEL
+  and the selection screen (a board with its timer) used to add a level to My Levels every time. Now
+  only 💾 Save level saves. The last custom level played that isn't saved (from the generator, a bomb
+  picture or a teammate) is kept alone in `bomb_last_level`; the sidebar shows it as LAST PLAYED · NOT
+  SAVED with ☆ SAVE, and the next one replaces it. The generator's saved list has Delete all (two
+  presses) for the pile from before.
+- **My Levels was invisible in the sidebar**: `.sidebar-content` is a column flexbox and the My Levels
+  box (`overflow: hidden`, so min-height 0) was squeezed to 2 px by the 3,920 px missions list. The
+  rows no longer shrink; the sidebar scrolls.
+- **Sidebar lag in Firefox**: the backdrop's `backdrop-filter: blur(2px)` made Firefox re-blur the whole
+  page; opening the sidebar froze 100–184 ms on its first frame (headless Firefox 160, rAF frame times;
+  Chromium wasn't affected). Removed: every frame ≤ 18 ms now. The rest of the UI was measured in
+  Firefox too and is fine: the page shows its UI ~120 ms after loading, module switches 0–2 ms (first
+  open and after), the ALL MODULES list, About, typing and scrolling all at 60 fps, no idle work.
+- **Stray drops** (`core/dropGuard.js`, installed in `main.jsx` for both games): a picture or link dropped
+  where no picture box took it was opened by the browser in place of the app (pictures and answers
+  lost, except in a room). It happened on Battleship (no picture box), About, the open sidebar, and for
+  a picture or link dragged from the page itself. The guard runs after every box's own handlers (moved
+  to the end of the window's listeners at each dragenter): a drag over the page is accepted, a drop
+  nobody took is cancelled, a drag from the page itself shows "no drop"; text dragged into a text box
+  still goes in. Every drop handler (Dropzone, ModuleGroup, Chess63, Heist) now answers with
+  `dropEffectFor` (utils/image.js): copy, unless the drag's source allows only a link or a move (a
+  "copy" answer to those made the browser refuse the drop). Checked with synthetic drags in Firefox:
+  before, 5 of 9 cases were left to the browser; after, all 9 are cancelled and the boxes still read
+  their pictures. `tests/dropGuard.test.js`.
+
+## 2026-12-14 — Rooms: nothing gets lost; anyone sets the level and starts New game; no role tags
+
+The user's game: two players weren't on the same level and one got nothing the other pasted. Found
+and fixed in the room code (`src/core/room/`, `api/room.js`, `lib/rooms.js`):
+
+- **Writes are sent again until they land** (`roomClient.js` `roomWrite`): a write that got no answer, a
+  5xx, 408 or 429 is retried after 0.5, 1, 2, 4 s then every 8 s, while still in that room and game
+  (kept keys ignore the game), with the same `mid`. Before, it was dropped: the teammates on the live
+  channel had it, but the room didn't (a re-read, a reload or a late joiner lost it). The room bar says
+  `⟳ Sending a change again` meanwhile (`S.retrying`). A request is given up after 20 s (60 s for a
+  picture) so one hung request can't hold the rest back.
+- **Lanes**: one value's writes (a manual, a card's pictures, a card's reading, an answer, the level) go
+  one after another; with `replace`, a newer value makes an older write that's still waiting unneeded.
+  Two writes side by side could land in the wrong order (the room kept the older manual), and two
+  pictures pasted into one card at once both read the same old list on the server (one was lost).
+  `addCardPic` also skips an entry id it already has, so a retry can't add a picture twice.
+- **The server's limit was too low**: 20 writes at once, 10/s per person. A whole-bomb picture makes a
+  picture, a reading and an answer per card (~50 writes) and most got 429, never sent again. Now 150 at
+  once, 40/s (and they're retried).
+- **Re-reads don't undo newer changes** (`roomSync.js`, `useCardState.js`, `roomLevel.js`, `roomBoard.js`):
+  the room's items now carry when the change was made (the server saves `sent` as `updated_at`;
+  `itemChange`), and a re-read (tab back in view, reconnect, the 30 s check) applies an item only when it
+  is newer than what the app has. A re-read that left before a teammate's paste was saved used to put
+  the old manual back, and the paste's server copy (same `mid`) was then skipped as a repeat.
+- **A change from a game this app hadn't caught up with** was marked as heard before being dropped, so
+  its server copy was skipped after catching up. Only applied messages are marked now.
+- **Pasted while not in the room yet**: a manual or setting changed before joining or in the second after
+  a reload (the room not read yet) was never sent, only SHARE MY MANUALS sent it. Now it goes when the
+  app gets in, if it is newer than the room's (and under 15 minutes old). Pictures pasted while the room
+  is on its way (`roomExpected()`) are sent once it's in.
+- **The live channel is always used** next to WebRTC direct links. It was skipped when every teammate had
+  a direct link, and a link that had died without closing swallowed the change. The copy that comes
+  second is skipped (same `mid`).
+- **30 s check**: with the live channel up, the room is still read every 30 s while the tab is on screen,
+  so anything the channel lost quietly shows up.
+- **Invite links**: joining from an invite returned before the app set up its tab-back and back-online
+  re-reads, so that player never caught up after switching tabs. Fixed in `bootRoom`.
+- **Anyone's level is the room's** (`roomLevel.js`, server check removed): a level a member opened (from
+  MISSION, GENERATE LEVEL or a dropped bomb picture) stayed on their screen only; the host's was the
+  room's. Now the newer pick wins in every app.
+- **Anyone can start a New game** (still two presses; `NewGameButton.jsx`, server check removed).
+- **No more 💣 DEFUSER / 📖 HELPER tags**: the YOU ARE row, the tags next to names and the role in presence
+  are gone (an old app's `role` is ignored).
+- The room panel opens leftwards from the 👥 button (it ran off the right edge of the screen).
+- Tests: `tests/roomFast.test.js` +8 (retries, lanes, two pictures in one card, re-reads, any member's
+  level, the missed New game, offline changes, a picture during a join), `tests/rooms.test.js` (anyone's
+  New game and level, `sent` saved, a picture sent twice kept once). 394 pass.
+- Checked with three players in headless Brave against the real `api/room.js` on the fake Supabase with
+  an SSE stand-in for Realtime: a member's level moves the host; Wire Placement and Pipes answers reach
+  everyone; with every live message lost and 4 writes failing (503), the teammate still gets Pipes in
+  ~0.25 s and a late joiner gets everything from the room; a picture pasted during a reload (room read
+  held back 6 s) reaches the others once it's in; a member's New game clears everyone.
+
+## 2026-12-14 — Wire Placement: a table per module; Pipes #1 / #2 tabs in a level
+
+- **Wire Placement** (`modules/wireplace/index.jsx`): every Wire Placement module on a bomb has its own
+  table. The table lived in `useSharedState('wireplace_table')`, shared by every card, so the second
+  module's table changed the first card's answer (user's game: A2-B2 Blue, A4-B4 Black instead of C1-C2
+  Black, D1-D2 White, C3-C4 White, D3-D4 Yellow). It's now each card's own `useState`. Rooms get it the
+  way they get the board: the card's pictures are replayed into the same card. `wireplace_table` left
+  `GAME_MEMORY` and `ROOM_MEMORY` (New game remounts the cards). One CLEAR (`data-card-clear`) empties the
+  table and the board. Test: `wireplace_table3.png` + `wireplace_module3.png` (C3 white → 4 cuts).
+- **Pipes in a level** (`sectionsData.js` `levelTabs: true`, `App.jsx`, `ModeRouter.jsx`): each copy is a
+  tab of its own (PIPES #1, PIPES #2: a `ModuleWindow` per copy, `data-card` = copy), not one grouped page.
+  All-modules mode keeps the group (cards + modules-to-solve bar). The module itself is unchanged (the
+  helper's coloured picture answers; the grey one only cross-checks).
+- Checked in headless Brave: Wire Placement card 1 keeps its 4 cuts after card 2 gets the 23 Nov table +
+  board (A1-A2 Yellow); a saved level Pipes / Wire Placement / Pipes shows the tabs PIPES #1, WIRE
+  PLACEMENT, PIPES #2, and the helper picture in #1 answers #1 only.
+
+## 2026-12-13 — Whole-bomb pictures, picture check, WebRTC links, typed timer waits, Maze screenshots
+
+- **Picture check** (`core/pictureCheck.js`, `Dropzone.jsx`): every picture a module's Dropzone takes
+  (not a room teammate's) is read for module titles first with the level generator's `readBoard`
+  (`pass: 1`, ≤ 1400 px): 1–25 ms on every fixture. One sure title (score ≥ 0.6, not `unsure`) that isn't
+  this module's (window `data-module`; `chess63` counts as Chess) → refused with READ IT ANYWAY. ≥ 3
+  titles on ≥ 2 rows → a board (unless every title is this module's: a Maze manual of 3+ mazes). No
+  title → read as before. Every fixture of a module passes in its own module; none is refused.
+- **Crash safety**: `ModuleErrorBoundary` round every module window / group card / Chess63 (RESET MODULE
+  remounts it); the Dropzone runs `onImage` / `onFiles` in a try/catch and catches a rejected promise,
+  saying it in the box. Checked in headless Brave: 5 title-less foreign pictures into all 34 modules, no
+  crash, no exception (Morse logs "not a valid GIF").
+- **Whole-bomb pictures** (`core/level/boardDrop.js`, `boardCards.js`): a board with the red timer under
+  it (`readTimer` box below the lowest title) is the selection screen → `levelFromBoard` opens the level
+  and sets the clock to `{ set: sec }` (waits for ▶); nothing else is read (its cards aren't the real
+  puzzles). Without a timer it's the bomb in game → the level from the board unless the open one has
+  every module (`levelCovers`), then each card of a `BOARD_READS` module (button, circuit, knob,
+  switches, password, piano, echo) is cut out at 440 px (title cap 24 px, title top 34 px on a module
+  picture), turned into a PNG File and offered (`offerCards`); the matching Dropzone (module + copy index)
+  takes it with `useBoardCard` and loads it like a paste (so rooms mirror it). Checked on the user's
+  board (`tests/fixtures/bomb_overview_9.png`): Button RED/RED, Circuit 4 resistors, Knobs
+  XXXOXX/XXOOOX, Switches UUDDU → UDUDU, Passwords CRIPT and BTTRR, Echo ZORIL, Piano B♭4 → D♭4 = Major 6th.
+  2026-12-14, user's 2×3 board pasted in air (level made, but Balance / Wires / Astrology / Wire Placement
+  got nothing: they weren't in `BOARD_READS`): added, each checked on its crop (`bomb_overview_6.png`):
+  Balance Ca + HBr → CaBr2 + H2 (1 2 1 1), Wires black black blue red black, Astrology 13 stars
+  Sagittarius / Virgo / Orion / Hercules, Wire Placement 8 wires, Button WHITE / BLUE. Wire Placement's
+  board line said "no wire on C3" until the table was in (the solver returned before finding it): fixed.
+  Same day, 3 more boards (`bomb_overview_9b / _8 / _6b.png`): added Complex Wires, Memory, Diagram,
+  Hangman, Blackjack, Maze, Bluescreen, each checked in the browser on its card. Bluescreen is in
+  `BOARD_WHOLE`: it is offered the whole board (forced past the picture check), also when the board is
+  pasted on Bluescreen itself (it read it before the check existed; the check had started sending it
+  away as cards). Maze: `findDotsGrid` scans from the middle out (the board's dark background above a
+  cut card looked like the panel, so the grid's top was the card frame); the bomb view has no red dot,
+  so the module keeps which dot it knows (`seen`) and asks for the other instead of solving from (1,1).
+  Not given cards: Mines (bomb view shows opened squares without numbers: it read 24 "safe" squares),
+  Who's on First (blank there).
+  Piano's accidental height test went 0.85 → 0.78 of a staff space (the scaled-up ♭ is 19 px at s = 23).
+  Generate Level opens a level by itself when the pasted board has a timer (and no unknown title).
+- **Bomb clock** (`bombClock.js`): stored value is a running `{ at, sec }` or a typed `{ set }`.
+  `setTime(sec)` corrects a running clock, else only sets it; ▶ starts from the typed time. Top bar
+  timer and Batteries' box use it (Batteries' button says ▶ 6:42 then).
+- **Piano**: Dropzone `onText(text)` gets the words pasted / dropped with a picture (`textBesidePicture`,
+  Discord markup off); `extractImageFromPaste` now finds the picture in copied HTML too
+  (`pictureInHtml`: an attachment first, never an emoji or avatar). Piano's key comes from
+  `pnParseKey`; the bot's message alone works in air (`useAirText(..., { passPictures: true })` lets a
+  picture in the same paste go on to the picture box). A group card drop carries the text in `inject.text`.
+- **Maze** (`mazeVision.js`): `findDotsGrid` finds the defuser's grid where the card's dark inner panel
+  ends (median over the middle rows / columns), dots only counted inside it; a light board → a manual.
+  The 440 spot stays as the fallback. Fixtures `maze_helper_walls.png`, `maze_defuser_dots.png`.
+- **Rooms, WebRTC** (`room/roomPeer.js`): option E of `docs/rooms-architecture.md`. Signalling (hello /
+  offer / answer / ice / bye) on the room's live channel, only from members; STUN only (Google,
+  Cloudflare), no TURN; the lower tab id offers; one ordered reliable channel per pair of tabs; a link
+  only delivers messages `from` its own person. `sendFast` sends on every open link and skips the live
+  channel when every other online tab (presence keys) got it; the server copy still goes as before.
+  Room panel: ⚡ DIRECT / ⚡… per member and a DIRECT LINK switch (`bombvision_room_p2p`). Tests with a
+  fake RTCPeerConnection (`tests/roomPeer.test.js`); a real pair in headless Brave linked in ~50 ms and
+  passed a 200 KB message.
+- **Rooms, text sync** (`roomClient.js`, `roomSync.js`, `useCardState.js`): a teammate's live change was
+  dropped while this app's own change to that key was pending or on its way to the server (seconds), and
+  its server copy was then skipped as a duplicate (same mid), so it showed only when someone typed again.
+  Now last-writer-wins on the time the change was made (`sent`, forwarded by `api/room.js`; teammates'
+  clocks corrected by the pings' offset; ties → higher tab id), applied to live messages; a newer remote
+  change cancels our pending send. Typing: the first change at once (fast + server), then the fast ways
+  every 50 ms (`roomLive`, `liveSoon`) and the server every 300 ms as before.
+- **Search** word list was `useState` + localStorage, so the room key it's listed under never changed:
+  now `useSharedSetting`. **Logic**'s box follows the shared P–T values when they change from outside.
+
+## 2026-11-28 — Generate Level reads the board's timer; START LEVEL starts it 3 s later
+
+- **Level generator** (`core/level/timerVision.js`, `LevelGenerator.jsx`): user asked that when a pasted
+  board shows the bomb's timer (Epsilon, red 06:00 bottom right), START starts the timer with it, after
+  3 seconds. `readTimer` finds red ink (`r > 150`, `r − max(g, b) > 90`) in lines with ≥ 0.5 black round
+  them (the timer box 0.79–0.83; card LEDs and the red board ≤ 0.05), cuts glyphs by columns (the colon
+  is the narrow, short one) and matches digits against references. The font is DejaVu Sans Bold: the
+  real 0, 2 and 6 (Epsilon 06:00, Gamma 02:00) score 0.87–0.94 against it here, the next digit ≤ 0.6.
+  References: `scripts/build-timer-refs.mjs` → `timerDigitRefs.js`, from
+  `tests/fixtures/timer_digits_dejavu.png` (that font, rendered at the timer's size and colours). Only
+  0, 2 and 6 have been seen on a real board so far. The level stores `timer` (seconds); the generator
+  shows it in an editable ⏱ BOMB TIMER box (empty = none). ▶ START LEVEL and a saved level's ▶ Start call
+  `start(timer, 3000)`; picking a level from the sidebar or a room doesn't start it. Picture kept as
+  `tests/fixtures/level_board_timer.png`, tests in `tests/level.test.js`.
+- **Bomb clock** (`core/bombClock.js`): `start(sec, delayMs)` stores `at` in the future; `bombSecondsLeft`
+  holds at `sec` until then (6:00, not 6:03) and `bombStartsIn` gives the wait, shown as "in 3" in the
+  top bar's timer. The needy reminder's first cycle is clamped to ≥ 0, so a delayed start doesn't fire
+  one early.
+
+## 2026-11-28 — Chess answers in UCI
+
+- **Chess, Chess63** (`modules/chess/index.jsx`, `modules/chess63/chess63Core.js`): the module accepts
+  "SAN (Qxf7#) or UCI (d1f7)", and the game's bot sometimes fails on SAN with its + / # (user). The
+  answer shown big, copied on solve, in the copy lines, the group summary and Chess63's COPY ALL is now
+  the UCI move (`d1f7`, a promotion `e7e8q`); SAN is the small line under it, with COPY … AS SAN
+  (Chess) / Copy SAN (Chess63). Moves are still checked legal on the board (`legalSan`) first. The
+  blunder ties list is in UCI too.
+
+## 2026-11-28 — The Button: the game's amber yellow read as orange
+
+- **The Button** (`modules/button/buttonVision.js colorBucket`): report from Ember, "didn't read button as
+  yellow" (serial JY5E2QHH, button 3/3, label GREEN). The game's yellow button is amber: hue 36–38°
+  (#FAB649 top, #DB9627 edge). The orange | yellow line was at 40°, so it read ORANGE and answered
+  "Otherwise: 7s" instead of "button is yellow and label says Green: 12s". The line is now 33°
+  (`ORANGE_YELLOW_HUE`); the app's own orange swatch (#F08A24) is 30°. No real orange button has been
+  seen and no checklist so far names one. A button within 3° of the line is marked "between orange and
+  yellow — check" (`nearLine`, the colour swatch warns). Picture kept as
+  `tests/fixtures/button_yellow_green.png`, test in `tests/button.test.js`.
+
+## 2026-11-28 — Switches: one pool in a room, no answer without the forbidden list
+
+- **Switches** (`modules/switches/index.jsx`): in a room, Yuzakii pasted the Defuser's picture first and
+  got SW1 → SW3 → SW4 with no forbidden list; the Helper's list was pasted only on the other computer
+  (it was the module's own useState), so that app answered SW5 → SW1 → … and the two never met. Now
+  the start, goal, forbidden list, "ready" and the read status are card state (`useCardState`), the
+  picture box is `shareReading` (only the paster reads it), and the list is taken with `useAirText`.
+  There is no answer until a forbidden list is in (every Helper has one, and a route without it can
+  walk into one); THIS BOMB HAS NO LIST lets it solve anyway. CLEAR drops it.
+- **Room person check** (`core/room/useCardState.js`): the "a person did this" mark listens on window
+  (capture), not document, so a text manual pasted in air (whose window listener stops the event)
+  still counts as a person's change, e.g. pasted from the right-click menu.
+
+## 2026-11-28 — Rooms: modules-to-solve count flipped forever (React #185)
+
+- **Room counts** (`core/room/roomCards.js useRoomCounts`): live-site crash "Minified React error
+  #185" (maximum update depth). In a room: paste a 2-panel Diagram strip in All Modules (`inst.grow(2)`
+  → count 2), then tap 1 in the count bar. The effect that sends our count wrote `counts` directly (no
+  notify), so the store snapshot only showed it a render later. Then the effect that follows the room
+  compared that snapshot (our old 2) with our count (1), took it for a teammate's change and set 2;
+  the send effect then wrote 1, and so on: `put count:diagram` 2, 1, 2, 1 … until React stopped.
+  Now the follow effect applies only counts the room *changed* since it last caught up (`seen` ref),
+  and our own writes update `seen`. Checked in headless Chromium against a fake `/api/room` with the
+  dev build: the old code throws #185 after 14 puts; the new one sends 2 then 1. Joining (room has 3
+  → 3 cards), a teammate's 4, our 2, and a teammate's 5 arriving while we tap 3 all settle without a
+  loop. Solo was never affected.
+
 ## 2026-11-27 — Tester reports (Morse dash length, Word Search I in Chrome), bomb timer, Balance glyphs
 
 - **Morse** (`morseDecoder.js morseTiming`, `working.jsx`): report "F[.-.-]GE | EWCL | QCUT", "pretty

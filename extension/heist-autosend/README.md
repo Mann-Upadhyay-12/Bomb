@@ -13,11 +13,17 @@ It never reads or changes Discord's page and never sends anything to Discord.
   guess; if that fails it falls back to auto-detect. The app goes back to "All" afterwards.
 
 ## Install
-1. Open the Heist app in Firefox (the built `dist/*.html` → Heist, or `npm run dev` → `#play=heist`).
+1. Open the Heist app in Firefox: [https://bomb-tan-one.vercel.app/#play=heist](https://bomb-tan-one.vercel.app/#play=heist) (or the built `dist/*.html` → Heist).
 2. `about:debugging#/runtime/this-firefox` → **Load Temporary Add-on…** → pick `manifest.json`.
    (Temporary = until Firefox restarts. To keep it: sign it for free as "unlisted" on addons.mozilla.org
    with `npx web-ext sign`, or use Firefox Developer Edition with `xpinstall.signatures.required = false`.)
 3. Keep the Discord tab in front while playing (the screenshot is of the tab on screen).
+
+### Brave / Dia / Chromium
+This folder is the Firefox (Manifest V2) version — Brave can't load it. Build the Chromium (MV3) version:
+`node scripts/build-extensions.mjs`, then `brave://extensions` → Developer mode → **Load unpacked** →
+pick `extension/dist/heist-autosend-chromium/`. Its console: the "service worker" link on that card
+(OCR runs in `offscreen.html`, also listed there).
 
 **On / off:** the toolbar button's popup has an ON/OFF switch (the icon shows "OFF" while it's off). Off means
 nothing is watched, screenshotted or read. It stays as you left it across Firefox restarts.

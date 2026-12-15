@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useId } from 'react';
-import { PN_DEFAULT_CODES, pnNote, pnDrawnName, PN_NATURAL, pnParseCodes, PN_KEYS, pnKeyAccidentals, pnParseKeyField, pnEffectiveAcc, pnInterval } from './pianoSolver.js';
+import { PN_DEFAULT_CODES, pnNote, pnDrawnName, PN_NATURAL, pnParseCodes, PN_KEYS, pnKeyAccidentals, pnParseKey, pnParseKeyField, pnEffectiveAcc, pnInterval } from './pianoSolver.js';
+import { useAirText } from '../../core/airPaste.js';
 import { pnAnalyze } from './pianoVision.js';
 import { useAppState } from '../../core/AppStateContext.jsx';
 import { useToast } from '../../core/ToastContext.jsx';
@@ -47,10 +48,20 @@ export function PianoModule({ isActive = true }) {
     // unreadable text clears the key too: a stale key from the last stage would give a wrong answer
     setKeySig(pnParseKeyField(v) || '');
   };
+  // the bot's message ("Stage 1/3 … Key Signature: B♭ Major."), pasted or dropped together with the
+  // staff picture (Dropzone onText) or on its own in air (Ctrl+V anywhere): its key goes in the key field
+  const takeKeyMessage = (text) => {
+    const k = pnParseKey(text);
+    if (!k) return false;
+    setKeyText(k);
+    setKeySig(k);
+    return true;
+  };
   // The interval → code table is the same for every Piano module, so all windows share it
   const [codesText, setCodesText] = useSharedSetting(PN_KEY, PN_DEFAULT_CODES);
   const inst = useInstance();
   const grouped = Boolean(inst && inst.grouped);
+  useAirText(isActive && (!inst || !inst.multi || inst.selected), takeKeyMessage, { passPictures: true });
 
   const [previewUri, setPreviewUri] = useState('');
   const [previewMeta, setPreviewMeta] = useState('');
@@ -199,6 +210,7 @@ export function PianoModule({ isActive = true }) {
             <Dropzone
               shareReading
               onImage={handleImage}
+              onText={takeKeyMessage}
               icon="🎹 🎼 ♯ ♭"
               title="Click here, then paste a screenshot of the piano music staff"
             />
@@ -216,14 +228,6 @@ export function PianoModule({ isActive = true }) {
             <>
               <button className="reset-btn" type="button" onClick={handleClear} data-card-clear>
                 clear
-              </button>
-              <button
-                className="reset-btn"
-                type="button"
-                style={{ borderColor: 'var(--brass)', color: 'var(--brass)' }}
-                onClick={handleSample}
-              >
-                ⚡ SAMPLE
               </button>
             </>
           }

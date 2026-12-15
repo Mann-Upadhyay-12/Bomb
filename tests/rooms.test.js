@@ -215,15 +215,14 @@ test('put: shared keys only, a size limit, and a write from before New game is r
   assert.deepEqual(items.map((i) => [i.key, i.value, i.from_id]).sort(), [['count:password', 3, P.b], ['set:bombvision_serial', 'AB3CD7', P.b]]);
 });
 
-test('New game: host only; the old game\'s items are gone from state, kept word lists stay', async () => {
+test('New game: anyone in the room; the old game\'s items are gone from state, kept word lists stay', async () => {
   const { room } = (await call(P.host, 'create', {})).body;
   await call(P.b, 'join', { code: room.code });
   await call(P.b, 'put', { key: 'set:bombvision_serial', value: 'AB3CD7', game: 1 });
   await call(P.b, 'put', { key: 'set:bombvision_password_words', value: 'ABOUT AFTER', game: 1 });
 
-  const no = await call(P.b, 'new-game');
-  assert.deepEqual([no.status, no.body.error], [403, 'host-only']);
-  const yes = await call(P.host, 'new-game');
+  // a member's New game counts (2026-12-14: it was the host's only)
+  const yes = await call(P.b, 'new-game');
   assert.deepEqual(yes.body, { ok: true, game: 2 });
   assert.equal(lastBroadcast().payload.t, 'new-game');
   assert.equal(lastBroadcast().payload.game, 2);
@@ -249,6 +248,10 @@ test('cards: links and files are added to the card\'s list, CLEAR empties it, pi
   assert.equal(lastBroadcast().payload.tab, 'tab-a');
   assert.equal(lastBroadcast().payload.t, 'card');
   assert.equal(lastBroadcast().payload.key, 'card:password:1');
+  // the app sends it again (it didn't hear back): the card still has it once
+  const again = await call(P.host, 'card', { module: 'password', card: 1, url: 'https://cdn.discordapp.com/attachments/1/2/p.png?ex=1', id: 'entry-0001', game: 1, tab: 'tab-a' });
+  assert.equal(again.status, 200);
+  assert.deepEqual((await state(P.b)).body.items.find((i) => i.key === 'card:password:1').value.pics.map((p) => p.id), ['entry-0001']);
   assert.equal((await call(P.host, 'card', { module: 'password', card: 1, url: 'javascript:alert(1)', game: 1 })).status, 400);
   assert.equal((await call(P.host, 'card', { module: 'password', card: 9, url: 'https://x.example/a.png', game: 1 })).status, 400);
 
@@ -436,7 +439,7 @@ test('warm: answers at once, without a login', async () => {
   assert.equal(res.status, 204);
 });
 
-test('level: the host\'s level is the room\'s — host only, checked, kept across New games', async () => {
+test('level: anyone\'s pick is the room\'s — checked, saved with when it was made, kept across New games', async () => {
   const L = { host: '200000000000000021', b: '200000000000000022' };
   for (const id of Object.values(L)) sb.tables.bomb_users.push({ discord_id: id, username: 'P', avatar: null, status: 'allowed', expires_at: null });
   const { room } = (await call(L.host, 'create', {})).body;
@@ -453,8 +456,14 @@ test('level: the host\'s level is the room\'s — host only, checked, kept acros
   assert.equal(levelSig(preset), '1.2|Wires,Memory,The Button');
   assert.deepEqual([levelName(preset), levelName(custom), levelName({ all: true })], ['MISSION 1.2', 'LEVEL Friday bomb', 'ALL MODULES']);
 
-  const member = await call(L.b, 'put', { key: 'level', value: preset, game: 1 });
-  assert.deepEqual([member.status, member.body.error], [403, 'host-only']);
+  // a member's pick counts too (the level they made from the bomb's picture), with when they made it
+  const sent = Date.now() - 1500;
+  const member = await call(L.b, 'put', { key: 'level', value: preset, game: 1, sent });
+  assert.equal(member.status, 200);
+  const saved = (await state(L.host)).body.items.find((i) => i.key === 'level');
+  assert.deepEqual(saved.value, preset);
+  assert.equal(Date.parse(saved.updated_at), sent);
+  assert.equal(lastBroadcast().payload.sent, sent);
   assert.equal((await call(L.host, 'put', { key: 'level', value: { id: 'x' }, game: 1 })).status, 400);
   assert.equal((await call(L.host, 'put', { key: 'level', value: custom, game: 1 })).status, 200);
   assert.deepEqual(lastBroadcast().payload.value, custom);

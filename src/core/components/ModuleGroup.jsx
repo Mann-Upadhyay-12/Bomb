@@ -17,11 +17,11 @@ import { ASTRO_STARS_KEY } from '../../modules/astrology/index.jsx';
 import { looksLikeStarList } from '../../modules/astrology/astrologySolver.js';
 import { HANGMAN_WORDS_KEY } from '../../modules/hangman/index.jsx';
 import { HANGMAN_DEFAULT_WORDS, looksLikeHangmanList } from '../../modules/hangman/hangmanSolver.js';
-import { extractImageSource, warmImageHosts, dragHasLink } from '../../utils/image.js';
+import { extractImageSource, warmImageHosts, dragHasLink, textBesidePicture, dropEffectFor } from '../../utils/image.js';
 import { discordPlain } from '../../utils/discordText.js';
-import { isTouchScreen, useTouchScreen } from '../../utils/touch.js';
+import { useTouchScreen } from '../../utils/touch.js';
 import { ManualPasteBox } from '../Dropzone.jsx';
-import { manualBoxPaste } from '../airPaste.js';
+import { manualBoxPaste, pasteInAir } from '../airPaste.js';
 import { WIRES_MANUAL_KEY } from '../../modules/wires/index.jsx';
 import { MEMORY_MANUAL_KEY } from '../../modules/memory/index.jsx';
 import { ECHO_PAIRS_KEY } from '../../modules/echo/index.jsx';
@@ -91,16 +91,22 @@ const MANUALS = {
 
 const isTextField = el => el && (el.tagName === 'TEXTAREA' || (el.tagName === 'INPUT' && el.type !== 'file' && el.type !== 'checkbox'));
 
+const LONE_LINK = /^https?:\/\/\S+$/i;
+const MESSAGE_LINK = /discord(app)?\.com\/channels\//i;
+
 // The manual is pasted, not typed: paste its text anywhere on the page and it's used straight away.
 // So it's just a one-line status here, with the text box folded away. A phone can't paste "anywhere"
-// (there's no Ctrl+V, and long-press only offers Paste in a text box), so there the box is the way in:
-// it opens by itself while no manual is loaded, and its button says so.
+// (there's no Ctrl+V, and long-press only offers Paste in a text box), so there the bar's 📋 paste
+// button pastes: what was copied replaces the manual in use, as a Ctrl+V does on a computer. The ▸
+// arrow on the left opens the text box to look at it or fix it.
 function SharedManual({ cfg, count, visible }) {
   const [text, setText] = useSharedSetting(cfg.key, cfg.fallback);
   const roomFrom = useRoomFrom(`set:${cfg.key}`); // in a room: who pasted the manual in use
   const { showToast } = useToast();
   const phone = useTouchScreen();
-  const [open, setOpen] = useState(() => isTouchScreen() && !cfg.picture && !String(text || '').trim());
+  const [open, setOpen] = useState(false);
+  const [note, setNote] = useState(''); // phones: what the 📋 paste button did, when it didn't just work
+  const replaceNext = useRef(false); // the clipboard was blocked: the next paste into the box replaces it
   const isDefault = text.trim() === String(cfg.fallback || '').trim();
   // a manual read from its picture carries "# read from the … picture <time>" on its first line
   const m = /^# read from the [a-z ]+ picture (\S+)/m.exec(text);
@@ -113,6 +119,55 @@ function SharedManual({ cfg, count, visible }) {
   const bad = status === 'NOT LOADED' || status === 'OLD DEFAULT';
   const textNow = useRef(text); // the manual a part-paste (cfg.merge) is added to
   textNow.current = text;
+  // a pasted manual replaces the one in use (Who's on First: one step pasted alone keeps the other)
+  const load = (t) => setText(cfg.merge ? cfg.merge(textNow.current, t) : t.trim());
+
+  // A pasted link is the manual's picture (picture manuals) — given to the picture box as a
+  // Ctrl+V would be. → false when it isn't one.
+  const loadLink = (t) => {
+    if (!LONE_LINK.test(t)) return false;
+    if (!cfg.picture) { setNote("That's a link — copy the manual's text instead"); return true; }
+    if (MESSAGE_LINK.test(t)) { setNote('That is a message link — long-press the picture itself → Copy Link'); return true; }
+    setNote('Loading the picture…');
+    const taken = pasteInAir({ type: 'url', url: t.replace(/&amp;/g, '&') }, {
+      done: (ok) => setNote(ok ? '' : 'Could not load that link — it may have expired. Copy the link again.')
+    });
+    if (!taken) setNote('Open the module first, then paste.');
+    return true;
+  };
+
+  // Phones: 📋 paste reads the clipboard (the browser may ask first: an iPhone shows a "Paste"
+  // bubble to tap). Blocked → the box opens and the next long-press → Paste into it replaces it.
+  const pasteButton = async () => {
+    setNote('');
+    let raw;
+    try {
+      if (!navigator.clipboard || !navigator.clipboard.readText) throw new Error('no clipboard API');
+      raw = await navigator.clipboard.readText();
+    } catch (err) {
+      replaceNext.current = true;
+      setOpen(true);
+      setNote('The browser blocked the paste — long-press the box below → Paste (it replaces the old manual)');
+      return;
+    }
+    const t = discordPlain(raw || '').trim(); // copied on a phone, Discord's **markup** comes along
+    if (!t) { setNote('Nothing copied — copy the manual first'); return; }
+    if (loadLink(t)) return;
+    load(t);
+    replaceNext.current = false;
+    if (!cfg.looks(t)) setNote("Pasted — but it doesn't look like this manual. Tap ▸ to check it.");
+  };
+
+  const onBoxPaste = (e) => {
+    if (cfg.picture) manualBoxPaste()(e); // a picture or its link goes to the picture box
+    if (e.defaultPrevented || !replaceNext.current) return;
+    const t = discordPlain(e.clipboardData ? e.clipboardData.getData('text') : '').trim();
+    if (!t) return;
+    e.preventDefault();
+    replaceNext.current = false;
+    setNote('');
+    if (!loadLink(t)) load(t);
+  };
 
   // Pasting the manual anywhere on the page (outside a text box) loads it straight away
   useEffect(() => {
@@ -125,7 +180,7 @@ function SharedManual({ cfg, count, visible }) {
       if (t && cfg.looks(t)) {
         e.preventDefault();
         e.stopImmediatePropagation();
-        setText(cfg.merge ? cfg.merge(textNow.current, t) : t.trim());
+        load(t);
         showToast(`MANUAL LOADED FOR ${count > 1 ? `ALL ${count}` : 'THIS MODULE'} ✓`);
       }
     };
@@ -136,16 +191,20 @@ function SharedManual({ cfg, count, visible }) {
   return (
     <div className={`mgroup-manual-bar ${open ? 'open' : ''}`}>
       <div className="mgroup-manual-line">
+        {phone && (
+          <button type="button" className="mgroup-manual-arrow" aria-expanded={open}
+            aria-label={open ? 'Hide the manual text' : 'Show the manual text'}
+            onClick={() => setOpen(o => !o)}>▸</button>
+        )}
         <span className="mgroup-manual-name">📖 MANUAL</span>
         <span className={`mgroup-manual-status ${bad ? 'off' : 'on'}`}>{status}</span>
         {roomFrom && !bad && <span className="mgroup-manual-from">👥 FROM {roomFrom.from === myId() ? 'YOU' : nameOf(roomFrom.from).toUpperCase()}</span>}
-        <span className="mgroup-manual-tip">{cfg.picture
-          ? phone
-            ? <>paste this game's <b>{cfg.picture}</b> or its link in the 📖 box below{count > 1 ? ' — one paste loads it for every card' : ''}</>
-            : <>paste or drop this game's <b>{cfg.picture}</b> anywhere (Ctrl+V){count > 1 ? ' — one paste loads it for every card' : ''}</>
-          : phone ? <>tap <b>✏️ paste</b> and paste the manual text into the box</> : 'paste the manual text anywhere (Ctrl+V) to load it'}</span>
-        <button type="button" className="mgroup-manual-debug" onClick={() => setOpen(o => !o)}>{open ? 'hide' : phone ? '✏️ paste' : 'edit'}</button>
+        <span style={{ flex: 1 }} />
+        {phone
+          ? <button type="button" className="mgroup-manual-debug" onClick={pasteButton}>📋 paste</button>
+          : <button type="button" className="mgroup-manual-debug" onClick={() => setOpen(o => !o)}>{open ? 'hide' : 'edit'}</button>}
       </div>
+      {phone && note && <div className="mgroup-manual-note">{note}</div>}
       {/* phones: the picture is pasted here (on a computer: anywhere on the page) */}
       {cfg.picture && <ManualPasteBox what={cfg.pasteAs} />}
       {open && (
@@ -156,14 +215,16 @@ function SharedManual({ cfg, count, visible }) {
             rows={cfg.rows}
             spellCheck={false}
             value={text}
-            placeholder={cfg.picture ? `Paste the ${cfg.picture} anywhere on the page — or type / paste its text here.` : "Paste the manual here — it's used straight away, no button needed."}
+            placeholder={phone ? 'Tap 📋 paste above — or long-press here → Paste.'
+              : cfg.picture ? `Paste the ${cfg.picture} anywhere on the page — or type / paste its text here.` : "Paste the manual here — it's used straight away, no button needed."}
             onChange={e => setText(e.target.value)}
-            onPaste={cfg.picture ? manualBoxPaste() : undefined}
+            onPaste={onBoxPaste}
           />
-          <div className="mgroup-manual-foot">
-            <span>Applied as you paste or type.</span>
-            {cfg.fallback && <button type="button" className="bg-btn" onClick={() => setText(cfg.fallback)}>🔄 Restore default</button>}
-          </div>
+          {cfg.fallback && (
+            <div className="mgroup-manual-foot">
+              <button type="button" className="bg-btn" onClick={() => setText(cfg.fallback)}>🔄 Restore default</button>
+            </div>
+          )}
         </div>
       )}
     </div>
@@ -204,7 +265,9 @@ export function ModuleGroup({ id, label, count, isActive, renderInstance, onCoun
   // a dropped file or image link (a Discord image dragged in) goes to card i
   const injectInto = (i, dt) => {
     const src = extractImageSource(dt);
-    if (src) setInjects(prev => ({ ...prev, [i]: { src, nonce: Date.now() } }));
+    // the words dropped with it (a Discord message + its picture) go to the card too (Dropzone onText)
+    const text = src ? discordPlain(textBesidePicture(dt)).trim() : '';
+    if (src) setInjects(prev => ({ ...prev, [i]: { src, text, nonce: Date.now() } }));
   };
   const dropOn = (i, e) => {
     e.preventDefault();
@@ -227,7 +290,7 @@ export function ModuleGroup({ id, label, count, isActive, renderInstance, onCoun
     const onOver = (e) => {
       if (!visible()) return;
       e.preventDefault();
-      if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy';
+      if (e.dataTransfer) e.dataTransfer.dropEffect = dropEffectFor(e.dataTransfer);
     };
     // cancelling dragenter too (as the single-copy Dropzone does) keeps the card under the pointer the drop target
     const onEnter = (e) => {
@@ -275,9 +338,6 @@ export function ModuleGroup({ id, label, count, isActive, renderInstance, onCoun
       {count > 1 && (
         <div className="mgroup-head">
           <span className="search-config-label">{label} — {count} MODULES · {solved} ANSWERED</span>
-          <span className="mgroup-hint">{phone
-            ? (cfg || IMAGE_MANUALS[id] ? '① paste the manual  ② in each card, long-press its box → Paste the defuser\'s screenshot' : 'in each card, long-press its box → Paste the screenshot (or tap the card to pick a saved picture)')
-            : (cfg || IMAGE_MANUALS[id] ? '① paste the manual  ② click a card, paste the defuser\'s screenshot' : 'click a card, then Ctrl+V (or drop a screenshot on it)')}</span>
           <button type="button" className={`copy-btn ${copyOnDecode ? 'on' : ''}`} aria-pressed={copyOnDecode}
             onClick={() => setCopyOnDecode(!copyOnDecode)}>
             <span className="swatch"></span> COPY ON DECODE

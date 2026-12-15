@@ -19,8 +19,8 @@
 // - A card's CLEAR (any button marked data-card-clear) clears that card for the room: every app
 //   starts that card over (useCardResets).
 // - "Modules to solve" counts in all-modules mode are shared (useRoomCounts).
-import { useEffect, useSyncExternalStore } from 'react';
-import { roomPart, roomWrite, inRoom, TAB, myId } from './roomClient.js';
+import { useEffect, useRef, useSyncExternalStore } from 'react';
+import { roomPart, roomWrite, inRoom, roomExpected, TAB, myId } from './roomClient.js';
 import { cardOf, stateOf, MAX_CARDS, MAX_CARD_PICS, READ_NAME } from './roomKeys.js';
 import { picArrived, picFetched, picLoaded, picOwn, picRead } from './roomTiming.js';
 
@@ -271,11 +271,18 @@ function setCount(module, n) {
   countListeners.forEach((l) => l());
 }
 
-/** In App: the "modules to solve" counts follow the room's, and a change here goes to the room. */
+/** In App: the "modules to solve" counts follow the room's, and a change here goes to the room.
+ *  Only what the room CHANGED is applied here (seen = the room's counts this app has caught up with,
+ *  its own writes included). Comparing the room's counts to ours instead took our own last count, which
+ *  the snapshot shows a render late, for a teammate's: a Diagram strip made 2 cards, a tap on 1 then
+ *  flipped 2 ↔ 1 forever (React #185, 2026-11-28). */
 export function useRoomCounts(groupCounts, setGroupCounts) {
   const room = useSyncExternalStore((l) => { countListeners.add(l); return () => countListeners.delete(l); }, () => counts);
+  const seen = useRef(null); // null: nothing applied yet (just joined) → take every count that differs
   useEffect(() => {
-    const changed = Object.entries(room).filter(([m, n]) => (groupCounts[m] || 1) !== n);
+    const before = seen.current || {};
+    seen.current = room;
+    const changed = Object.entries(room).filter(([m, n]) => before[m] !== n && (groupCounts[m] || 1) !== n);
     if (changed.length) setGroupCounts((prev) => ({ ...prev, ...Object.fromEntries(changed) }));
   }, [room]);
   useEffect(() => {
@@ -283,8 +290,9 @@ export function useRoomCounts(groupCounts, setGroupCounts) {
     for (const [module, n] of Object.entries(groupCounts)) {
       if ((counts[module] || 1) === n) continue;
       counts = { ...counts, [module]: n }; // ours now; the room hears it
+      seen.current = counts; // our own change: not one for the effect above to apply back
       const key = `count:${module}`;
-      roomWrite('put', { key, value: n }, null, { t: 'put', key, value: n }).catch(() => {});
+      roomWrite('put', { key, value: n }, null, { t: 'put', key, value: n }, { lane: key, replace: true }).catch(() => {});
     }
   }, [groupCounts]);
 }
@@ -292,6 +300,7 @@ export function useRoomCounts(groupCounts, setGroupCounts) {
 // ── the room's messages ─────────────────────────────────────────────────────────────────────────
 roomPart({
   onItems(items) {
+    flushWaiting();
     for (const it of items) {
       if (it.key.startsWith('card:')) setLog(it.key, it.value);
       else if (it.key.startsWith('count:')) setCount(it.key.slice(6), it.value);
@@ -324,10 +333,54 @@ roomPart({
     else if (msg.t === 'put' && msg.key.startsWith('count:') && !mine) setCount(msg.key.slice(6), msg.value);
   },
   onNewGame() { logs = new Map(); counts = {}; resets = {}; inline.clear(); read.clear(); localIds.clear(); clearIncoming(); countListeners.forEach((l) => l()); logsChanged(); },
-  onLeave() { logs = new Map(); counts = {}; inline.clear(); read.clear(); localIds.clear(); clearIncoming(); countListeners.forEach((l) => l()); logsChanged(); },
+  onLeave() { waiting.length = 0; logs = new Map(); counts = {}; inline.clear(); read.clear(); localIds.clear(); clearIncoming(); countListeners.forEach((l) => l()); logsChanged(); },
 });
 
 // ── a drop box on screen ────────────────────────────────────────────────────────────────────────
+// Pictures taken while the room was on its way (the second after a reload, a join): shared once it's in
+const waiting = [];
+const WAIT_MAX_MS = 60000;
+function flushWaiting() {
+  if (!inRoom()) return;
+  const list = waiting.splice(0);
+  for (const w of list) if (w.z.alive && Date.now() - w.at < WAIT_MAX_MS) share(w.z, w.source, w.blob, false);
+}
+
+/** Sends a picture this card took to the room. reading: its reading is shared (the card's values follow
+ *  in one write); false for one taken before the room was in (it was read alone: the teammates read it). */
+function share(z, source, blob, reading = z.shared) {
+  const id = newId();
+  z.taken.add(id);
+  localIds.add(id);
+  picOwn(z.key, id);
+  z.onFrom(null);
+  endIncoming(z.key); // this app's own picture is the newest now
+  // shared: what this app reads from it goes to the room in one write (useCardState.js)
+  if (reading) { z.reading = id; cardState.startReading(z.module, z.card, id); }
+  const fields = { module: z.module, card: z.card, zone: z.zone, id };
+  const added = { id, zone: z.zone, from: myId(), at: Date.now() };
+  // one card's pictures go to the server one after another: two sent side by side (a table and its
+  // module, pasted together) were both added to the same old list, and one of them was lost
+  const lane = { lane: z.key };
+  if (source.type === 'url' && /^https:\/\//i.test(source.url || '')) {
+    const fast = { t: 'card', key: z.key, added: { ...added, kind: 'link', url: source.url } };
+    roomWrite('card', { ...fields, url: source.url }, null, fast, lane).catch(() => {});
+    return;
+  }
+  const file = blob instanceof Blob ? blob : source.file;
+  if (!(file instanceof Blob)) return;
+  if (!PICTURE_TYPES.includes(file.type) || file.size > MAX_PICTURE_BYTES) return; // the room keeps going without it
+  const form = new FormData();
+  form.set('image', file, file.name || 'picture');
+  // shared: the live channel only says a picture is coming (the reading follows); the server keeps it
+  if (reading) { roomWrite('picture', fields, form, { t: 'card', key: z.key, added: { ...added, kind: 'pic', type: file.type } }, lane).catch(() => {}); return; }
+  if (file.size > FAST_PIC_BYTES) { roomWrite('picture', fields, form, null, lane).catch(() => {}); return; }
+  base64Of(file)
+    .then((data) => ({ t: 'card', key: z.key, added: { ...added, kind: 'pic', type: file.type, data } }), () => null)
+    .then((fast) => roomWrite('picture', fields, form, fast, lane))
+    .catch(() => {});
+}
+
 /**
  * Dropzone.jsx calls this when it mounts. load(src, done) loads a picture as if it was pasted, but
  * without sending it back to the room. onFrom(discordId) says whose picture the card shows.
@@ -344,34 +397,13 @@ export function attachCardZone(el, load, onFrom = () => {}, { shared = false } =
     where: { key: z.key, zone: z.zone },
     /** This card took a picture here: share it with the room. */
     took(source, blob) {
-      if (!inRoom() || !source) return;
-      const id = newId();
-      z.taken.add(id);
-      localIds.add(id);
-      picOwn(z.key, id);
-      onFrom(null);
-      endIncoming(z.key); // this app's own picture is the newest now
-      // shared: what this app reads from it goes to the room in one write (useCardState.js)
-      if (z.shared) { z.reading = id; cardState.startReading(z.module, z.card, id); }
-      const fields = { module: z.module, card: z.card, zone: z.zone, id };
-      const added = { id, zone: z.zone, from: myId(), at: Date.now() };
-      if (source.type === 'url' && /^https:\/\//i.test(source.url || '')) {
-        const fast = { t: 'card', key: z.key, added: { ...added, kind: 'link', url: source.url } };
-        roomWrite('card', { ...fields, url: source.url }, null, fast).catch(() => {});
+      if (!source) return;
+      if (!inRoom()) {
+        // a room on its way (a reload, a join): this picture goes to it once it's in
+        if (roomExpected()) waiting.push({ z, source, blob, at: Date.now() });
         return;
       }
-      const file = blob instanceof Blob ? blob : source.file;
-      if (!(file instanceof Blob)) return;
-      if (!PICTURE_TYPES.includes(file.type) || file.size > MAX_PICTURE_BYTES) return; // the room keeps going without it
-      const form = new FormData();
-      form.set('image', file, file.name || 'picture');
-      // shared: the live channel only says a picture is coming (the reading follows); the server keeps it
-      if (z.shared) { roomWrite('picture', fields, form, { t: 'card', key: z.key, added: { ...added, kind: 'pic', type: file.type } }).catch(() => {}); return; }
-      if (file.size > FAST_PIC_BYTES) { roomWrite('picture', fields, form).catch(() => {}); return; }
-      base64Of(file)
-        .then((data) => ({ t: 'card', key: z.key, added: { ...added, kind: 'pic', type: file.type, data } }), () => null)
-        .then((fast) => roomWrite('picture', fields, form, fast))
-        .catch(() => {});
+      share(z, source, blob);
     },
     /** The module has read the picture it took (its onImage is done): the reading goes to the room. */
     readDone() {
@@ -414,7 +446,7 @@ if (typeof document !== 'undefined') {
     const value = { pics: [], cleared: ((old && old.cleared) || 0) + 1 };
     logs.set(where.key, value);
     logsChanged();
-    roomWrite('clear', { module: where.module, card: where.card }, null, { t: 'clear', key: where.key, value }).catch(() => {});
+    roomWrite('clear', { module: where.module, card: where.card }, null, { t: 'clear', key: where.key, value }, { lane: where.key }).catch(() => {});
   }, true);
 }
 

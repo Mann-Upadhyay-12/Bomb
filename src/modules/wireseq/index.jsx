@@ -376,7 +376,6 @@ export function WireseqModule({ isActive = true }) {
               onWireColorChange={handleWireColorChange}
               onWireDestChange={handleWireDestChange}
             />
-            <button type="button" className="bg-btn" style={{ marginTop: 8 }} onClick={handleSample}>⚡ SAMPLE</button>
           </details>
         </div>
       </div>

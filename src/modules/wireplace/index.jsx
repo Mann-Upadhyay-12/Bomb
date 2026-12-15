@@ -4,7 +4,6 @@ import { solveWirePlacement, wireLabel, cap, CELLS, PICK_COLORS, SAMPLE_TABLE, S
 import { useAppState } from '../../core/AppStateContext.jsx';
 import { useClipboard } from '../../core/useClipboard.js';
 import { useAnswerGate } from '../../core/useAnswerGate.js';
-import { useSharedState } from '../../core/sharedSetting.js';
 import { useInstance } from '../../core/InstanceContext.jsx';
 import { Dropzone, ManualPasteBox } from '../../core/Dropzone.jsx';
 import { ModuleLayout } from '../../core/components/ModuleLayout.jsx';
@@ -67,8 +66,9 @@ export function WirePlacementModule({ isActive = true }) {
   const { copy } = useClipboard();
   const answerChanged = useAnswerGate();
 
-  // this game's table (new every game: in memory only), shared by every Wire Placement card
-  const [table, setTable] = useSharedState('wireplace_table', null);
+  // every Wire Placement module on a bomb has its own table: each card keeps the one pasted into it
+  // (shared by all cards until 2026-12-14, so a second module's table changed the first one's answer)
+  const [table, setTable] = useState(null);
   const [wires, setWires] = useState([]);
   const [status, setStatus] = useState({ text: '', ok: null });
   const [thumbs, setThumbs] = useState({ table: '', board: '' });
@@ -123,16 +123,18 @@ export function WirePlacementModule({ isActive = true }) {
   const handleSample = () => {
     setTable(SAMPLE_TABLE);
     setWires(SAMPLE_WIRES);
+    setThumbs({ table: '', board: '' });
     setStatus({ text: 'Sample: the 23 Nov table and board (C3 is blue → cut A1-A2 yellow).', ok: true });
   };
+  // the table belongs to this module like its board: CLEAR starts the card over
   const handleClear = () => {
+    setTable(null);
     setWires([]);
-    setThumbs(p => ({ ...p, board: '' }));
-    setStatus({ text: table ? 'Board cleared — the table stays for this game.' : '', ok: null });
+    setThumbs({ table: '', board: '' });
+    setStatus({ text: '', ok: null });
     setLastImage(null, null);
     setLastCopyString('');
   };
-  const clearTable = () => { setTable(null); setThumbs(p => ({ ...p, table: '' })); setStatus({ text: 'Table cleared.', ok: null }); };
 
   const editWire = (i, patch) => setWires(ws => ws.map((w, j) => (j === i ? { ...w, ...patch } : w)));
   const removeWire = (i) => setWires(ws => ws.filter((_, j) => j !== i));
@@ -150,7 +152,8 @@ export function WirePlacementModule({ isActive = true }) {
   const matched = new Set();
   if (res.ready) res.verdicts.forEach(v => v.rows.forEach(r => matched.add(r)));
 
-  const placeholder = !table ? "PASTE THIS GAME'S WIRE PLACEMENT TABLE" : !wires.length ? 'PASTE THE MODULE PICTURE' : res.reason ? res.reason.toUpperCase() : '— — —';
+  const placeholder = !table && !wires.length ? "PASTE THIS MODULE'S TABLE AND ITS PICTURE"
+    : !table ? "PASTE THIS MODULE'S TABLE" : !wires.length ? 'PASTE THE MODULE PICTURE' : res.reason ? res.reason.toUpperCase() : '— — —';
   const answers = res.ready ? (res.cut.length ? res.cut.map(wireLabel) : ['CUT NOTHING']) : [];
   const stats = res.ready ? `C3 IS ${res.c3.color.toUpperCase()} → ${res.c3.color.toUpperCase()} COLUMN · ${res.cut.length} OF ${wires.length} CUT` : 'COLOUR OF THE C3 WIRE PICKS THE COLUMN';
 
@@ -168,17 +171,11 @@ export function WirePlacementModule({ isActive = true }) {
               onFiles={handleFiles}
               multiple
               icon="〰️ A1 → C3"
-              title={multi ? 'Drop / paste this module’s picture (or the table)' : 'Click here, then paste the table (once per game) and the module picture'}
-              sub={<>the <b>table</b> stays for the whole game · the <b>module</b> picture is per bomb · both at once works too</>}
+              title={multi ? 'Drop / paste this module’s table and its picture' : 'Click here, then paste the table and the module picture'}
+              sub={<>each Wire Placement has <b>its own table</b> · paste both for every module, in any order · both at once works too</>}
             />
           }
-          controls={
-            <>
-              <button className="reset-btn" type="button" onClick={handleClear} data-card-clear>clear board</button>
-              <button className="reset-btn" type="button" onClick={clearTable} disabled={!table}>clear table</button>
-              <button className="reset-btn" type="button" style={{ borderColor: 'var(--brass)', color: 'var(--brass)' }} onClick={handleSample}>⚡ SAMPLE</button>
-            </>
-          }
+          controls={<button className="reset-btn" type="button" onClick={handleClear} data-card-clear>clear</button>}
         >
           {status.text && <div className={`module-hint ${status.ok === false ? 'bad' : status.ok ? 'ok' : ''}`}>{status.text}</div>}
           <div className="bat-config">
@@ -186,7 +183,7 @@ export function WirePlacementModule({ isActive = true }) {
               <span className="search-config-label">TABLE:</span>
               {table
                 ? <span className="bat-ok">read ✓ {table.rows.length} rows × {table.columns.length} colours</span>
-                : <span className="bat-need">paste this game's table picture (it can change every game)</span>}
+                : <span className="bat-need">paste this module's table (each Wire Placement has its own)</span>}
               {thumbs.table && <img className="bat-thumb" src={thumbs.table} alt="table" />}
             </div>
             <ManualPasteBox what="Wire Placement table" card={multi ? inst.index : null} />
@@ -241,9 +238,9 @@ export function WirePlacementModule({ isActive = true }) {
               </div>
             </div>
           </WorkingPanel>
-          <WorkingPanel title="TABLE — the C3 colour's column is used · fix any misread cell" defaultExpanded={!multi}>
+          <WorkingPanel title="TABLE — the C3 colour's column is used · fix any misread cell">
             {!table ? (
-              <div className="simon-status">No table yet — paste this game's Wire Placement table picture (or press SAMPLE).</div>
+              <div className="simon-status">No table yet — paste this module's Wire Placement table picture.</div>
             ) : (
               <div className="bat-table-wrap">
                 <table className="bat-table wp-table">
@@ -286,6 +283,6 @@ export const wirePlacementModule = {
   tabLabel: '〰️ WIRE PLACEMENT',
   eyebrow: 'WIRE CUTTING SOLVER',
   title: 'Wire Placement Vision',
-  sub: "Paste this game's <b>Wire Placement table</b> (once per game) and the <b>module</b> picture. The colour of the wire on <b>C3</b> picks the column; every wire whose colour and one of its two ends match a row in that column is <b>cut</b>.",
+  sub: "Paste each module's own <b>Wire Placement table</b> and its <b>module</b> picture — both are needed for every Wire Placement. The colour of the wire on <b>C3</b> picks the column; every wire whose colour and one of its two ends match a row in that column is <b>cut</b>.",
   Component: WirePlacementModule
 };

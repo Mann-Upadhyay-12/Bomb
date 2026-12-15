@@ -4,21 +4,14 @@ import { useToast } from './ToastContext.jsx';
 import { leftSinceLastAction } from './leftPage.js';
 
 export function useClipboard() {
-  const { prefixHash, setClip } = useAppState();
+  const { setClip } = useAppState();
   const { showToast } = useToast();
 
   const formatClipboardText = (text) => {
     if (!text || text === '— — —') return '';
     let formatted = String(text).trim();
-    if (prefixHash) {
-      if (!formatted.startsWith('#')) {
-        formatted = '# ' + formatted;
-      }
-    } else {
-      if (formatted.startsWith('#')) {
-        formatted = formatted.replace(/^#\s*/, '');
-      }
-    }
+    // never a '# ' prefix: strip one if an answer comes with it
+    formatted = formatted.replace(/^#\s*/, '');
     return formatted;
   };
 

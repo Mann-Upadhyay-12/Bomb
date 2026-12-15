@@ -197,6 +197,27 @@ test('cube: partially observed stickers still give a shortest solution', async (
   assert.ok(out.sols.includes("R'"));
 });
 
+test('cube: impossible states (wrong center or >9 of one colour) are rejected immediately', async () => {
+  // Wrong center on U (B instead of W)
+  const badCenter = await searchCube(face('WWWWBWWWW RRRRRRRRR GGGGGGGGG'), 10);
+  assert.equal(badCenter.invalid, true);
+  // 10 white stickers (like a dark/white non-cube screenshot)
+  const tooManyW = await searchCube(face('WWWWWWWWW WRRRRRRRR GGGGGGGGG'), 10);
+  assert.equal(tooManyW.invalid, true);
+});
+
+test('cube: deep search respects timeoutMs inside dfs instead of hanging', async () => {
+  // Valid centers, valid counts, but unsolvable parity (two corners swapped) at maxD=10
+  const unsolvable = face('WWGWWGWWG RRRRRRRRR GGYGGYGGY');
+  // Swap two stickers to create an unreachable state with valid centers/counts
+  [unsolvable[0], unsolvable[2]] = [unsolvable[2], unsolvable[0]];
+  const t0 = Date.now();
+  const out = await searchCube(unsolvable, 10, null, 150);
+  const elapsed = Date.now() - t0;
+  assert.equal(out.timeout, true);
+  assert.ok(elapsed < 1000, `expected prompt timeout, took ${elapsed}ms`);
+});
+
 test('chess: side to move goes into the FEN; a side in check must be the one to move', () => {
   const start = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR';
   const p = parseFen(start).merged;

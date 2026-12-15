@@ -9,7 +9,8 @@
     "build:bomb": "node scripts/build-variants.mjs bomb",
     "preview": "vite preview",
     "test": "node --test tests/",
-    "build:captcha-wasm": "node scripts/build-captcha-wasm.mjs"
+    "build:captcha-wasm": "node scripts/build-captcha-wasm.mjs",
+    "build:ext": "node scripts/build-extensions.mjs"
   },
   "devDependencies": {
     "@vitejs/plugin-react": "^4.7.0",

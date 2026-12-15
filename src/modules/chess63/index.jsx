@@ -14,10 +14,6 @@ const MARKUP = `
   </div>
 
   <h1 class="c63-h1">Chess Solver (5-Bomb Batch)</h1>
-  <div class="intro">
-    <b>Step 1:</b> Upload the 2 batch photos — <b>White Boards</b> (2×3 photo containing 5 White boards + Knobs) and <b>Black Boards</b> (1×5 vertical strip containing 5 Black boards).<br>
-    <b>Step 2:</b> Stockfish solves all 5 bomb positions automatically. Click any bomb card or board square to tweak FENs if needed. <b>Amber dashed</b> squares = low-confidence reads, <b>red</b> = white/black overlap.
-  </div>
 
   <!-- Step 1: Batch Upload Section -->
   <div class="card">
@@ -30,7 +26,7 @@ const MARKUP = `
       <!-- White Photo Dropzone -->
       <div class="zone" id="zoneWhite" tabindex="0">
         <b>♔ White Boards Photo (2×3 Grid)</b>
-        <span class="subtext">5 White piece boards + Knobs (Knobs automatically ignored)</span>
+        <span class="subtext">5 White piece boards + Knobs</span>
         <div class="zone-preview" id="previewWhite">
           <span class="stat">No White photo loaded</span>
         </div>
@@ -52,9 +48,6 @@ const MARKUP = `
           <input type="file" id="fileBlack" accept="image/*">
         </div>
       </div>
-    </div>
-    <div class="stat" style="margin-top: 12px; text-align: center;">
-      💡 Tip: Ctrl+V anywhere pastes images! Tall images (H/W ≥ 2.5) auto-route to Black Strip; wide images auto-route to White Grid.
     </div>
   </div>
 

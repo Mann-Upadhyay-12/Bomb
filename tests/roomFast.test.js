@@ -1,7 +1,7 @@
 // The fast way of a room (src/core/room/roomClient.js): a change goes on the live channel from the app
 // itself, and the server's copy of it (same mid) isn't applied twice. Runs the real roomClient,
 // roomSync and roomCards in Node with a stand-in live channel and server. No network.
-import { test, before } from 'node:test';
+import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 
 const ME = '300000000000000001', MATE = '300000000000000002';
@@ -23,18 +23,30 @@ globalThis.window = {
   },
 };
 const posts = [];
+// the stand-in server: `fail` makes the next matching request fail ({ action, key?, net | status, error }),
+// `delay` holds an action's answer back (ms), `items` / `game` are what GET state answers
+const server = { fail: [], delay: {}, items: [], game: 1 };
 globalThis.fetch = async (url, init = {}) => {
   const action = /action=([a-z-]+)/.exec(String(url))[1];
   let body = null;
   if (init.body instanceof FormData) body = Object.fromEntries([...init.body.entries()].filter(([k]) => k !== 'image'));
   else if (init.body) body = JSON.parse(init.body);
-  posts.push({ action, body });
-  const room = { id: 'r1', code: 'K7QX2M', topic: 'bomb-room-test', game: 1, size: 4, locked: false, host: ME, me: ME, members: [{ id: ME, name: 'Me' }, { id: MATE, name: 'Mate' }], realtime: { url: 'https://db.example', key: 'k' } };
-  const out = action === 'create' ? { room, items: [] } : { ok: true };
+  const entry = { action, body, start: Date.now() };
+  posts.push(entry);
+  const f = server.fail.findIndex((x) => x.action === action && (!x.key || (body && body.key === x.key)));
+  if (f >= 0) {
+    const x = server.fail.splice(f, 1)[0];
+    if (x.net) throw new TypeError('fetch failed');
+    return new Response(JSON.stringify({ error: x.error || 'db' }), { status: x.status || 503, headers: { 'Content-Type': 'application/json' } });
+  }
+  if (server.delay[action]) await wait(server.delay[action]);
+  entry.end = Date.now();
+  const room = { id: 'r1', code: 'K7QX2M', topic: 'bomb-room-test', game: server.game, size: 4, locked: false, host: ME, me: ME, members: [{ id: ME, name: 'Me' }, { id: MATE, name: 'Mate' }], realtime: { url: 'https://db.example', key: 'k' } };
+  const out = action === 'create' || action === 'join' ? { room, items: [] } : action === 'state' ? { room, items: server.items } : { ok: true };
   return new Response(JSON.stringify(out), { status: 200, headers: { 'Content-Type': 'application/json' } });
 };
 
-let client, shared, cards, board, timing, cardState;
+let client, shared, cards, board, timing, cardState, level;
 before(async () => {
   client = await import('../src/core/room/roomClient.js');
   shared = await import('../src/core/sharedSetting.js');
@@ -43,13 +55,14 @@ before(async () => {
   board = await import('../src/core/room/roomBoard.js');
   timing = await import('../src/core/room/roomTiming.js');
   cardState = await import('../src/core/room/useCardState.js');
+  level = await import('../src/core/room/roomLevel.js');
   await client.createRoom(4);
   for (let i = 0; i < 20 && !live.status; i++) await wait(5); // the live channel loads
   live.status('SUBSCRIBED');
   assert.equal(client.roomNow().status, 'live');
 });
 
-const msg = (fields) => ({ game: 1, tab: 'mate-tab', from: MATE, at: Date.now(), ...fields });
+const msg = (fields) => ({ game: client.roomNow().room ? client.roomNow().room.game : 1, tab: 'mate-tab', from: MATE, at: Date.now(), ...fields });
 
 test('a change goes on the live channel at once, with the same id the server gets', async () => {
   live.sent.length = 0; posts.length = 0;
@@ -64,18 +77,40 @@ test('a change goes on the live channel at once, with the same id the server get
   assert.ok(/^[A-Za-z0-9-]{8,40}$/.test(f.mid));
 });
 
-test('typing: the first change at once, then the latest one every 300 ms', async () => {
+test('typing: the first change at once; then the fast ways every 50 ms and the server every 300 ms', async () => {
   await wait(350);
-  live.sent.length = 0;
+  live.sent.length = 0; posts.length = 0;
   shared.setSharedSetting('bombvision_logic_vars', 'P');
   shared.setSharedSetting('bombvision_logic_vars', 'PQ');
   shared.setSharedSetting('bombvision_logic_vars', 'PQR');
   await wait(10);
-  assert.deepEqual(live.sent.map((m) => m.value), ['P']);
+  const putsOf = () => posts.filter((p) => p.action === 'put' && p.body.key === 'set:bombvision_logic_vars').map((p) => p.body.value);
+  // the first change goes both ways at once; the next one only the fast way (no server write)
+  assert.deepEqual(live.sent.map((m) => m.value), ['P', 'PQ']);
+  assert.deepEqual(putsOf(), ['P']);
+  await wait(80);
+  assert.deepEqual(live.sent.map((m) => m.value), ['P', 'PQ', 'PQR']); // the latest, 50 ms later
+  await wait(280);
+  assert.deepEqual(putsOf(), ['P', 'PQR']); // the server gets the latest after 300 ms
+  assert.ok(live.sent.every((m) => Number.isFinite(m.sent)), 'each carries when it was made');
+  const n = live.sent.length;
   await wait(330);
-  assert.deepEqual(live.sent.map((m) => m.value), ['P', 'PQR']);
-  await wait(330);
-  assert.equal(live.sent.length, 2); // nothing new: the window closed
+  assert.equal(live.sent.length, n); // nothing new: the window closed
+});
+
+test('two changes to one value: the newer one wins in both apps, whatever order they arrive in', async () => {
+  // ours, made now
+  shared.setSharedSetting('bombvision_echo_pairs', 'OURS');
+  // a teammate's change made a second earlier arrives after it: ours is newer, it stays
+  live.deliver(msg({ t: 'put', key: 'set:bombvision_echo_pairs', value: 'OLDER', mid: 'mid-bbbbbbbb-1', fast: 1, sent: Date.now() - 1000 }));
+  assert.equal(shared.peekSharedSetting('bombvision_echo_pairs'), 'OURS');
+  // one made after ours wins at once, even while ours is still on its way to the server
+  live.deliver(msg({ t: 'put', key: 'set:bombvision_echo_pairs', value: 'NEWER', mid: 'mid-bbbbbbbb-2', fast: 1, sent: Date.now() + 5 }));
+  assert.equal(shared.peekSharedSetting('bombvision_echo_pairs'), 'NEWER');
+  // and ours isn't sent again after it
+  live.sent.length = 0;
+  await wait(350);
+  assert.ok(!live.sent.some((m) => m.key === 'set:bombvision_echo_pairs'), 'no stale send after the newer change');
 });
 
 test('a teammate\'s change is applied once: the server\'s copy (same mid) is skipped, a newer one isn\'t', async () => {
@@ -281,11 +316,12 @@ test('a card read the usual way: UPDATING until this app has read the teammate\'
 });
 
 test('which module a teammate has open comes as a live message at once, and an older presence doesn\'t undo it', () => {
-  live.presence({ 'mate-tab': [{ id: MATE, module: 'wires', role: '', at: Date.now() - 5000 }] });
+  live.presence({ 'mate-tab': [{ id: MATE, module: 'wires', at: Date.now() - 5000 }] });
   assert.equal(client.roomNow().online[MATE].module, 'wires');
+  // an older app still sends its 💣 / 📖 tag: ignored (the tags are gone, 2026-12-14)
   live.deliver({ t: 'where', from: MATE, tab: 'mate-tab', module: 'mines', role: 'helper', at: Date.now() });
-  assert.deepEqual(client.roomNow().online[MATE], { module: 'mines', role: 'helper' });
-  live.presence({ 'mate-tab': [{ id: MATE, module: 'wires', role: '', at: Date.now() - 4000 }] });
+  assert.deepEqual(client.roomNow().online[MATE], { module: 'mines' });
+  live.presence({ 'mate-tab': [{ id: MATE, module: 'wires', at: Date.now() - 4000 }] });
   assert.equal(client.roomNow().online[MATE].module, 'mines');
   live.deliver({ t: 'where', from: '399999999999999999', module: 'maze', at: Date.now() }); // not a member
   assert.equal(client.roomNow().online['399999999999999999'], undefined);
@@ -317,3 +353,134 @@ test('shared reading: no reading from the teammate (an app from before the updat
   assert.equal(cards.cardUpdatingNow('wof', 4), null);
   zone.detach();
 });
+
+// ── 2026-12-14: things that didn't get sent, or got lost on the way ─────────────────────────────
+
+test('a write the server didn\'t take (no connection, busy, too many at once) is sent again until it lands, with the same id', async () => {
+  await wait(350);
+  posts.length = 0;
+  const key = 'set:bombvision_knob_rules';
+  server.fail.push({ action: 'put', key, net: true }, { action: 'put', key, status: 503, error: 'db' }, { action: 'put', key, status: 429, error: 'slow' });
+  shared.setSharedSetting('bombvision_knob_rules', 'XXOXOX');
+  await wait(20);
+  assert.equal(client.roomNow().retrying, 1); // the room bar says it's sending it again
+  await wait(500 + 1000 + 2000 + 300);
+  const tries = posts.filter((p) => p.action === 'put' && p.body.key === key);
+  assert.equal(tries.length, 4);
+  assert.ok(tries.every((p) => p.body.mid === tries[0].body.mid && p.body.value === 'XXOXOX'));
+  assert.equal(client.roomNow().retrying, 0);
+});
+
+test('one value\'s writes go in order, and a newer one replaces a write still being sent again', async () => {
+  await wait(350);
+  posts.length = 0;
+  const key = 'set:bombvision_circuit_manual';
+  server.fail.push({ action: 'put', key, status: 503 });
+  shared.setSharedSetting('bombvision_circuit_manual', 'red=1'); // at once: fails
+  await wait(20);
+  shared.setSharedSetting('bombvision_circuit_manual', 'red=1 blue=6'); // goes 300 ms later
+  await wait(1100);
+  const tries = posts.filter((p) => p.action === 'put' && p.body.key === key).map((p) => p.body.value);
+  assert.deepEqual(tries, ['red=1', 'red=1 blue=6']); // the old text isn't sent again after the new one
+});
+
+test('pictures pasted into one card go to the server one after another, so both are kept', async () => {
+  posts.length = 0;
+  server.delay.picture = 120;
+  const zone = cards.attachCardZone(zoneEl('wireplace', 1), (src, done) => done());
+  const big = (name) => new File([new Uint8Array(300000)], name, { type: 'image/png' }); // too big for the live channel
+  const table = big('table.png'), board = big('board.png');
+  zone.took({ type: 'file', file: table }, table);
+  zone.took({ type: 'file', file: board }, board);
+  await wait(400);
+  const pics = posts.filter((p) => p.action === 'picture');
+  assert.equal(pics.length, 2);
+  assert.ok(pics[1].start >= pics[0].end, 'the second picture waited for the first');
+  server.delay.picture = 0;
+  zone.detach();
+});
+
+test('a re-read of the room doesn\'t put back an older value (a manual, a tap); a newer one it has is applied', async () => {
+  const K = 'set:bombvision_hangman_words', SK = 'state:switches:0:forbidden';
+  const t = Date.now(), old = new Date(t - 60000).toISOString();
+  live.deliver(msg({ t: 'put', key: K, value: 'NEW LIST', mid: 'mid-rrrrrrrr-1', fast: 1, sent: t }));
+  live.deliver(msg({ t: 'put', key: SK, value: ['UUD'], mid: 'mid-rrrrrrrr-2', fast: 1, sent: t }));
+  assert.equal(shared.peekSharedSetting('bombvision_hangman_words'), 'NEW LIST');
+  // the room is read again before the server has saved them (switching back to the tab, the 30 s check)
+  server.items = [
+    { key: K, value: 'OLD LIST', from_id: MATE, updated_at: old },
+    { key: SK, value: [], from_id: MATE, updated_at: old },
+  ];
+  await client.refresh();
+  assert.equal(shared.peekSharedSetting('bombvision_hangman_words'), 'NEW LIST');
+  assert.deepEqual(cardState.cardValue('switches', 0, 'forbidden'), ['UUD']);
+  // a change the live channel lost comes with the next read
+  server.items = [{ key: K, value: 'NEWER LIST', from_id: MATE, updated_at: new Date(t + 1000).toISOString() }];
+  await client.refresh();
+  assert.equal(shared.peekSharedSetting('bombvision_hangman_words'), 'NEWER LIST');
+  server.items = [];
+});
+
+test('level: anyone\'s pick moves this app (not only the host\'s); an older pick doesn\'t', async () => {
+  const A = { id: 'board-1', label: 'Board 12:00', custom: true, modules: ['Pipes', 'Wires'] };
+  const B = { id: '1.2', label: '1.2', custom: false, modules: ['Wires', 'Memory', 'The Button'] };
+  const t = Date.now();
+  // the teammate isn't the host (the host is this app's player)
+  live.deliver(msg({ t: 'put', key: 'level', value: A, mid: 'mid-llllllll-1', fast: 1, sent: t }));
+  assert.deepEqual(level.roomLevelNow(), A);
+  live.deliver(msg({ t: 'put', key: 'level', value: B, mid: 'mid-llllllll-2', fast: 1, sent: t - 5000 }));
+  assert.deepEqual(level.roomLevelNow(), A);
+  live.deliver(msg({ t: 'put', key: 'level', value: B, mid: 'mid-llllllll-3', fast: 1, sent: t + 5000 }));
+  assert.deepEqual(level.roomLevelNow(), B);
+});
+
+test('a change made just after a New game this app missed: its server copy is applied once it has caught up', async () => {
+  const K = 'set:bombvision_memory_manual';
+  server.game = 2;
+  server.items = [];
+  const fast = msg({ t: 'put', key: K, value: 'STAGE 1 POSITION 2', mid: 'mid-gggggggg-1', fast: 1, game: 2, sent: Date.now() });
+  live.deliver(fast); // another game: not applied, and this app reads the room
+  await wait(30);
+  assert.equal(client.roomNow().room.game, 2);
+  live.deliver({ ...fast, fast: undefined }); // the server's copy (same id): no longer taken for a repeat
+  assert.equal(shared.peekSharedSetting('bombvision_memory_manual'), 'STAGE 1 POSITION 2');
+});
+
+test('pasted while this app wasn\'t in the room (before joining, the second after a reload): sent once it\'s in, if newer', async () => {
+  await client.leaveRoom();
+  assert.equal(client.inRoom(), false);
+  const before = Date.now();
+  shared.setSharedSetting('bombvision_piano_codes', 'MINE');
+  shared.setSharedSetting('bombvision_button_checklist', 'MINE TOO');
+  posts.length = 0;
+  // the room has an older piano table and a newer button checklist
+  server.items = [
+    { key: 'set:bombvision_piano_codes', value: 'ROOM OLD', from_id: MATE, updated_at: new Date(before - 60000).toISOString() },
+    { key: 'set:bombvision_button_checklist', value: 'ROOM NEW', from_id: MATE, updated_at: new Date(Date.now() + 2000).toISOString() },
+  ];
+  await client.refresh(); // a reload: the room it's in is read
+  assert.ok(client.inRoom());
+  await wait(20);
+  assert.equal(shared.peekSharedSetting('bombvision_piano_codes'), 'MINE');
+  assert.equal(shared.peekSharedSetting('bombvision_button_checklist'), 'ROOM NEW');
+  assert.deepEqual(posts.filter((p) => p.action === 'put').map((p) => [p.body.key, p.body.value]), [['set:bombvision_piano_codes', 'MINE']]);
+  server.items = [];
+});
+
+test('a picture pasted while joining goes to the room once in', async () => {
+  await client.leaveRoom();
+  const zone = cards.attachCardZone(zoneEl('balance', 0), (src, done) => done());
+  posts.length = 0;
+  const joining = client.joinRoom('K7QX2M');
+  assert.ok(client.roomExpected());
+  const file = new File([new Uint8Array(300000)], 'b.png', { type: 'image/png' });
+  zone.took({ type: 'file', file }, file);
+  assert.equal(posts.filter((p) => p.action === 'picture').length, 0);
+  await joining;
+  await wait(30);
+  assert.equal(posts.filter((p) => p.action === 'picture').length, 1);
+  zone.detach();
+});
+
+// the room's timers (polling, pings, the 30 s check) stop with it
+after(async () => { await client.leaveRoom(); });

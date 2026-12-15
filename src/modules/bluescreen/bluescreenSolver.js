@@ -11,8 +11,22 @@
 // Needy modules and the Timer are neither armed nor disarmed. Use the bomb as it was at the crash.
 import { cleanSerial, serialHasVowel, serialLastDigit } from '../../core/bombSerial.js';
 
-/** Modules that never count (needy: their light is green from the start). */
-export const NEEDY_MODULES = new Set(['Bluescreen', 'Breaker']);
+/**
+ * Modules ignored ONLY in Bluescreen when counting green (disarmed) and red (armed) modules.
+ * These needy modules appear green during a crash and do not count toward the module search,
+ * while board reading elsewhere (e.g. LevelGenerator) still keeps all detected modules.
+ * Edit this list (case-insensitive) to add more modules to ignore in Bluescreen.
+ */
+export const BLUESCREEN_IGNORED_MODULES = [
+  'Timer',
+  'Breaker'
+];
+
+/** Returns true if a module name should be ignored in Bluescreen counts. */
+export function isBluescreenIgnored(name) {
+  const key = String(name || '').trim().toLowerCase();
+  return Boolean(key) && BLUESCREEN_IGNORED_MODULES.some((entry) => String(entry).trim().toLowerCase() === key);
+}
 
 export const SAMPLE_MESSAGE = 'The screen crashed with error 8136.\nAt the crash: 1 disarmed and 7 armed modules (needy modules and the Timer do not count).\nOpen the module the Helpers name and press Power Cycle a minute ago, or the bomb detonates.';
 
@@ -110,7 +124,7 @@ export function solveBluescreen({ error, armed, disarmed, serial }) {
  * (1-based, counting every card), copy = which copy of that name (Piano #2).
  */
 export function countableModules(names) {
-  const list = (names || []).map((name, i) => ({ name, slot: i + 1 })).filter(m => m.name && !NEEDY_MODULES.has(m.name) && m.name !== 'Timer');
+  const list = (names || []).map((name, i) => ({ name, slot: i + 1 })).filter(m => m.name && !isBluescreenIgnored(m.name));
   const seen = {};
   const copies = {};
   list.forEach(m => { copies[m.name] = (copies[m.name] || 0) + 1; });
@@ -119,3 +133,23 @@ export function countableModules(names) {
 
 /** "Piano", or "Piano #2" when the bomb has more than one Piano. */
 export const moduleLabel = (m) => (m.copies > 1 ? `${m.name} #${m.copy}` : m.name);
+
+/**
+ * Board titles from readBoard() → { names, cards, greenSlots, disarmedCount, armedCount }.
+ * Needy modules and Timer are excluded via countableModules().
+ */
+export function boardLightsFromTitles(titles) {
+  const names = (titles || []).map((t, i) => t?.name || (t?.unknown ? `Module ${i + 1}` : ''));
+  const cards = countableModules(names);
+  const greenSlots = [];
+  for (const c of cards) {
+    if (titles[c.slot - 1]?.led === 'green') greenSlots.push(c.slot);
+  }
+  return {
+    names,
+    cards,
+    greenSlots,
+    disarmedCount: greenSlots.length,
+    armedCount: cards.length - greenSlots.length
+  };
+}

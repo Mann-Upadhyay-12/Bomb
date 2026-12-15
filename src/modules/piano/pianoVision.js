@@ -79,7 +79,7 @@ export function pnAnalyze(d, w, h) {
     if (me >= 0.6 * s && me <= 2 * s && ix.length >= 0.4 * s && fill >= 0.8) {
       const hy = ix.map(i => ys[i]);
       heads.push({ pos: Math.round((bot - hy.reduce((a, b) => a + b) / hy.length) / (s / 2)), x: c.x0, y: hy.reduce((a, b) => a + b) / hy.length, acc: 0 });
-    } else if (h2 >= 0.85 * s && w2 <= 1.4 * s) {
+    } else if (h2 >= 0.78 * s && w2 <= 1.4 * s) { // 0.78: a board picture's card, scaled up, has softer ♭ tops
       let rt = 0, rb = 0, lo = 1e9, ro = 1e9, lBot = 0;
       for (const j of c.px) {
         const x = j % w, y = (j - x) / w, fx = (x - c.x0) / w2, fy = (y - c.y0) / h2;

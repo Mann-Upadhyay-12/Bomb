@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readPng } from './pngDecode.js';
-import { parseCrashMessage, solveBluescreen, countableModules, moduleLabel, ordinal, SAMPLE_MESSAGE } from '../src/modules/bluescreen/bluescreenSolver.js';
+import { BLUESCREEN_IGNORED_MODULES, parseCrashMessage, solveBluescreen, countableModules, boardLightsFromTitles, moduleLabel, ordinal, SAMPLE_MESSAGE } from '../src/modules/bluescreen/bluescreenSolver.js';
 import { locateErrorNumber } from '../src/modules/bluescreen/bluescreenVision.js';
 
 test('bluescreen: the crash message gives the error number and both counts', () => {
@@ -51,11 +51,59 @@ test('bluescreen: with one disarmed module the answer needs nothing else (the 81
   assert.equal(solveBluescreen({ error: '81', armed: 2, disarmed: 3, serial: 'AB12' }).ok, false);
 });
 
-test('bluescreen: board cards — needy ones left out, repeated names numbered', () => {
-  const cards = countableModules(['Piano', 'Bluescreen', 'Breaker', 'Maze', 'Piano', '']);
-  assert.deepEqual(cards.map(moduleLabel), ['Piano #1', 'Maze', 'Piano #2']);
-  assert.deepEqual(cards.map(c => c.slot), [1, 4, 5]);
+test('bluescreen: board cards — ignored modules left out, Bluescreen kept, repeated names numbered', () => {
+  const cards = countableModules(['Piano', 'Bluescreen', 'Breaker', 'Timer', 'Maze', 'Piano', '']);
+  assert.deepEqual(cards.map(moduleLabel), ['Piano #1', 'Bluescreen', 'Maze', 'Piano #2']);
+  assert.deepEqual(cards.map(c => c.slot), [1, 2, 5, 6]);
   assert.deepEqual([1, 2, 3, 4, 11, 12, 13, 21, 22, 101, 111].map(ordinal), ['1st', '2nd', '3rd', '4th', '11th', '12th', '13th', '21st', '22nd', '101st', '111th']);
+});
+
+test('bluescreen: boardLightsFromTitles maps 0/1 lights to disarmed modules in reading order', () => {
+  // Breaker ignored even if green; crashed Bluescreen (red) counts as armed
+  const titles = [
+    { name: 'The Eye', led: 'red' },
+    { name: 'Password', led: 'red' },
+    { name: 'Hangman', led: 'green' },
+    { name: 'Search', led: 'red' },
+    { name: 'Password', led: 'green' },
+    { name: 'Chess', led: 'green' },
+    { name: 'Astrology', led: 'red' },
+    { name: 'Bluescreen', led: 'red' },
+    { name: 'Breaker', led: 'green' }
+  ];
+  const parsed = boardLightsFromTitles(titles);
+  assert.equal(parsed.disarmedCount, 3);
+  assert.equal(parsed.armedCount, 5);
+  assert.deepEqual(parsed.greenSlots, [3, 5, 6]);
+  const tickedCards = parsed.cards.filter(c => parsed.greenSlots.includes(c.slot));
+  assert.equal(moduleLabel(tickedCards[1]), 'Password #2');
+});
+
+test('bluescreen: BLUESCREEN_IGNORED_MODULES ignores Timer and Breaker even when green, counts Bluescreen as armed, and is editable', () => {
+  assert.deepEqual([...BLUESCREEN_IGNORED_MODULES].sort(), ['Breaker', 'Timer']);
+  const titles = [
+    { name: 'Timer', led: 'green' },
+    { name: 'Breaker', led: 'green' },
+    { name: 'Bluescreen', led: 'red' },
+    { name: 'Maze', led: 'green' },
+    { name: 'Wires', led: 'red' }
+  ];
+  const parsed = boardLightsFromTitles(titles);
+  assert.deepEqual(parsed.cards.map(c => c.name), ['Bluescreen', 'Maze', 'Wires']);
+  assert.equal(parsed.disarmedCount, 1);
+  assert.equal(parsed.armedCount, 2);
+  assert.deepEqual(parsed.greenSlots, [4]);
+
+  // Adding another module name to BLUESCREEN_IGNORED_MODULES ignores it (case-insensitively) too
+  BLUESCREEN_IGNORED_MODULES.push('pressure');
+  try {
+    const updated = boardLightsFromTitles([...titles, { name: 'Pressure', led: 'green' }]);
+    assert.deepEqual(updated.cards.map(c => c.name), ['Bluescreen', 'Maze', 'Wires']);
+    assert.equal(updated.disarmedCount, 1);
+    assert.equal(updated.armedCount, 2);
+  } finally {
+    BLUESCREEN_IGNORED_MODULES.pop();
+  }
 });
 
 test('bluescreen: the crash picture — four digits found right of the square code', () => {
@@ -66,4 +114,31 @@ test('bluescreen: the crash picture — four digits found right of the square co
   // a picture with no blue screen says so
   const grey = { data: new Uint8ClampedArray(100 * 100 * 4).fill(60), width: 100, height: 100 };
   assert.ok(locateErrorNumber(grey).reason);
+});
+
+test('bluescreen: locateErrorNumber ignores another blue module (e.g. a blue Button) on the board', () => {
+  const bs = readPng(new URL('./fixtures/bluescreen_8136.png', import.meta.url).pathname);
+  const W = 900, H = 900;
+  const data = new Uint8ClampedArray(W * H * 4);
+  // Dark board background
+  for (let i = 0; i < data.length; i += 4) { data[i] = 30; data[i + 1] = 33; data[i + 2] = 38; data[i + 3] = 255; }
+  // Place Bluescreen at top-right (x=460..899, y=0..439)
+  for (let y = 0; y < bs.height; y++) {
+    for (let x = 0; x < bs.width; x++) {
+      const si = (y * bs.width + x) * 4;
+      const di = (y * W + (460 + x)) * 4;
+      data[di] = bs.data[si]; data[di + 1] = bs.data[si + 1]; data[di + 2] = bs.data[si + 2]; data[di + 3] = 255;
+    }
+  }
+  // Place a blue Button in bottom-left (x=80..260, y=680..770) and white shapes in between
+  for (let y = 680; y <= 770; y++) {
+    for (let x = 80; x <= 260; x++) {
+      const di = (y * W + x) * 4;
+      data[di] = 26; data[di + 1] = 92; data[di + 2] = 200;
+    }
+  }
+  const r = locateErrorNumber({ data, width: W, height: H });
+  assert.deepEqual(r.panel, [490, 74, 869, 409]);
+  assert.equal(r.glyphs.length, 4);
+  assert.ok(r.box[0] > 610, 'digits isolated inside the Bluescreen panel');
 });

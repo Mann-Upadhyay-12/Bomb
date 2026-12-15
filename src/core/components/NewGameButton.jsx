@@ -8,8 +8,8 @@ import { useRoom, roomNewGame, nameOf, sayError } from '../room/roomClient.js';
  * within 4 s, because it throws away manuals that took a while to paste. No toast (the bomb app has
  * none): the button itself says it worked.
  *
- * In a room the game data is everyone's, so only the host can start a new game, for the whole room
- * (docs/rooms-plan.md §8). Everyone else's button is greyed out.
+ * In a room the game data is everyone's: anyone's New game starts the next game for the whole room
+ * (until 2026-12-14 only the host's could).
  */
 export function NewGameButton({ className = '' }) {
   const touch = useTouchScreen();
@@ -18,8 +18,6 @@ export function NewGameButton({ className = '' }) {
   const [done, setDone] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const host = room && room.host === room.me;
-  const notHost = room && !host;
 
   useEffect(() => {
     if (!armed) return undefined;
@@ -31,7 +29,7 @@ export function NewGameButton({ className = '' }) {
     const t = setTimeout(() => { setDone(false); setError(''); }, 2500);
     return () => clearTimeout(t);
   }, [done, error]);
-  // the host started a new game (also when that's someone else's app): say so for a moment
+  // someone started a new game (also when that's someone else's app): say so for a moment
   const [byNote, setByNote] = useState('');
   useEffect(() => {
     if (!newGame || Date.now() - newGame.at > 3000) return undefined;
@@ -41,7 +39,7 @@ export function NewGameButton({ className = '' }) {
   }, [newGame]);
 
   const press = async () => {
-    if (notHost || busy) return;
+    if (busy) return;
     if (!armed) { setArmed(true); setDone(false); setError(''); return; }
     setArmed(false);
     if (room) {
@@ -60,18 +58,15 @@ export function NewGameButton({ className = '' }) {
     : error ? 'COULDN’T START — TRY AGAIN'
     : armed ? `${tapWord(touch, true)} AGAIN TO CLEAR${room ? ' FOR THE ROOM' : ''}`
     : done ? `✓ NEW GAME STARTED${byNote ? ` (by ${byNote})` : ''}`
-    : notHost ? '🆕 HOST STARTS NEW GAMES'
     : '🆕 NEW GAME';
 
   return (
     <button
       type="button"
-      className={`newgame-btn ${armed ? 'armed' : ''} ${done ? 'done' : ''} ${notHost ? 'locked' : ''} ${className}`}
+      className={`newgame-btn ${armed ? 'armed' : ''} ${done ? 'done' : ''} ${className}`}
       onClick={press}
-      aria-disabled={notHost || busy ? 'true' : undefined}
-      title={notHost
-        ? `In a room only the host (${nameOf(room.host)}) starts a new game: it clears the game for everyone`
-        : error || `New game${room ? ' for the whole room' : ''}: forget ${GAME_ITEMS.join(', ')}`}
+      aria-disabled={busy ? 'true' : undefined}
+      title={error || `New game${room ? ' for the whole room' : ''}: forget ${GAME_ITEMS.join(', ')}`}
     >
       {label}
     </button>

@@ -1,7 +1,8 @@
 // Wires: 3–6 coloured wires. The Helper's manual has an ordered rule list for each wire count; the
 // first rule that matches says which ONE wire to cut ("the second wire", "the last wire", "the last
 // red wire"). Some rules test the serial's last digit (its rightmost digit, letters after it or not).
-// The lists change between games, so they are parsed from the pasted manual.
+// Some test the number of modules on the bomb (the open level knows it; 2026-12-15). The lists change
+// between games, so they are parsed from the pasted manual.
 import { compileClause } from '../button/buttonSolver.js';
 
 export const WIRE_COLORS = ['red', 'white', 'blue', 'yellow', 'black'];
@@ -75,9 +76,13 @@ export function compileWireClause(raw) {
     const pos = ordOf(m[1]), neg = !!m[2], cols = [m[3], ...(m[4].match(/red|white|blue|yellow|black/g) || [])];
     return { desc: `${ordWord(pos)} wire ${neg ? '≠' : '='} ${cols.join(' / ')}`, eval: c => { const w = c.wires[pos === 'last' ? c.wires.length - 1 : pos - 1]; return w ? cols.includes(w) !== neg : false; } };
   }
-  // anything about the serial (the Button checklist's parser knows them all)
+  // anything about the serial ("all characters are unique" too) or the number of modules: the Button
+  // checklist's parser knows them all
   const sc = compileClause(t);
   if (sc && sc.kind === 'serial') return { desc: sc.desc, serial: true, eval: c => sc.eval({ serial: c.serial }) };
+  if (sc && sc.kind === 'count' && sc.fact !== 'buttonMods' && sc.fact !== 'batteries') {
+    return { desc: sc.desc, fact: sc.fact, eval: c => sc.eval((c.counts) || {}) };
+  }
   return { desc: raw.trim(), unknown: true, eval: () => null };
 }
 
@@ -134,14 +139,15 @@ export function parseWiresManual(text) {
 }
 
 /**
- * wires: colours left → right. → { rows, match, blocked, cut (0-based) }
+ * wires: colours left → right; counts: { total, needy, nonNeedy } modules on the bomb (a missing one
+ * leaves its rules undecided). → { rows, match, blocked, cut (0-based) }
  * rows: per rule { rule, vals (per clause true/false/null), result true/false/null }.
  * match: the first rule that is true while every rule above it is false; blocked: the first rule
  * that can't be decided (a fact missing, a clause not understood).
  */
-export function solveWires(parsed, wires, serial) {
+export function solveWires(parsed, wires, serial, counts = {}) {
   const list = (parsed && parsed.sections && parsed.sections[wires.length]) || [];
-  const ctx = { wires, serial };
+  const ctx = { wires, serial, counts };
   const rows = [];
   let match = null, blocked = null;
   for (const rule of list) {
@@ -154,4 +160,30 @@ export function solveWires(parsed, wires, serial) {
   }
   const cut = match && match.cut ? match.cut.pick(wires) : -1;
   return { rows, match, blocked, cut, section: list.length ? wires.length : null };
+}
+
+/** The module counts the manual's rules ask about ('total', 'needy', 'nonNeedy'), in that order. */
+export function wiresCountFacts(parsed) {
+  const used = new Set();
+  for (const list of Object.values((parsed && parsed.sections) || {})) {
+    for (const rule of list) for (const c of rule.clauses) if (c.fact) used.add(c.fact);
+  }
+  return ['total', 'needy', 'nonNeedy'].filter(f => used.has(f));
+}
+
+const countNum = (v) => (v === '' || v == null ? NaN : Number(v));
+
+/**
+ * The module counts the rules use: a typed number wins, then the other two typed ones (total =
+ * needy + non-needy), then the open level's bomb (every card on it, 2026-12-15).
+ */
+export function wiresCounts(typed, fromLevel) {
+  const t = countNum(typed.total), n = countNum(typed.needy), nn = countNum(typed.nonNeedy);
+  const lv = fromLevel || {};
+  const ok = Number.isFinite;
+  return {
+    total: ok(t) ? t : ok(n) && ok(nn) ? n + nn : lv.total,
+    needy: ok(n) ? n : ok(t) && ok(nn) ? t - nn : lv.needy,
+    nonNeedy: ok(nn) ? nn : ok(t) && ok(n) ? t - n : lv.nonNeedy,
+  };
 }

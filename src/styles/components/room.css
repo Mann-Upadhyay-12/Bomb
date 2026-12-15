@@ -14,7 +14,8 @@
 @media not all and (hover: hover) and (pointer: fine) { .room-bar-btn { min-height: 36px; } }
 
 .room-panel {
-  position: absolute; top: calc(100% + 8px); left: 0; z-index: 60;
+  /* the 👥 button is at the right end of the top bar: the panel opens leftwards (left: 0 ran off the screen) */
+  position: absolute; top: calc(100% + 8px); right: 0; z-index: 60;
   width: min(460px, calc(100vw - 32px));
   padding: 14px 16px; border-radius: 16px;
   border: 1px solid var(--line); background: var(--paper-raised); color: var(--ink);
@@ -85,6 +86,7 @@ a.room-btn { display: inline-block; text-decoration: none; }
   padding: 2px 7px; border-radius: 999px; border: 1px solid var(--line); color: var(--ink-soft);
 }
 .room-tag.host { border-color: var(--brass); color: var(--brass); }
+.room-tag.direct { border-color: #5fd38a; color: #5fd38a; }
 .room-where { color: var(--ink-soft); font-size: 12px; }
 .room-where::before { content: '· '; }
 

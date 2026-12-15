@@ -2,7 +2,8 @@
 //   Ask the Defuser the colour of the wire on C3 and use that column. Cut every wire whose colour
 //   and one of its two ends match a row in that column. Leave the rest.
 // The table (header colour = C3 wire, left badge = cut-wire colour, cell = a cell code) changes
-// from game to game, so it is read from the helper's picture, never built in.
+// from game to game and each Wire Placement module has its own, so it is read from the helper's
+// picture for every module, never built in.
 
 export const CELLS = ['A1', 'B1', 'C1', 'D1', 'A2', 'B2', 'C2', 'D2', 'A3', 'B3', 'C3', 'D3', 'A4', 'B4', 'C4', 'D4'];
 export const PICK_COLORS = ['black', 'blue', 'red', 'white', 'yellow', 'green', 'orange', 'purple'];
@@ -16,11 +17,12 @@ export const wireLabel = w => `${w.a}-${w.b} ${cap(w.color)}`;
  */
 export function solveWirePlacement(table, wires) {
   const out = { ready: false, reason: '', c3: null, column: -1, verdicts: [], cut: [], copy: '' };
-  if (!table) { out.reason = "Paste this game's Wire Placement table."; return out; }
-  if (!wires || !wires.length) { out.reason = 'Paste the module picture (or add its wires).'; return out; }
-  const c3 = wires.find(w => w.a === 'C3' || w.b === 'C3');
-  if (!c3) { out.reason = 'No wire on C3 — check the board.'; return out; }
+  // the C3 wire first: the board line shows it even before the table is in (it said "no wire on C3")
+  const c3 = (wires || []).find(w => w.a === 'C3' || w.b === 'C3') || null;
   out.c3 = c3;
+  if (!table) { out.reason = "Paste this module's Wire Placement table."; return out; }
+  if (!wires || !wires.length) { out.reason = 'Paste the module picture (or add its wires).'; return out; }
+  if (!c3) { out.reason = 'No wire on C3 — check the board.'; return out; }
   const column = table.columns.indexOf(c3.color);
   if (column < 0) { out.reason = `The table has no ${cap(c3.color)} column — check the header colours.`; return out; }
   out.column = column;

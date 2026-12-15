@@ -37,6 +37,16 @@ tagInternalDrags();
 /** The drag started on this page (not a new image from outside). */
 export const isInternalDrag = dt => Array.from((dt && dt.types) || []).includes(INTERNAL_DRAG_TYPE);
 
+/** The drop effect to answer a drag with (dragover): copy when the drag's source allows it, else what
+ *  it does allow. Answering "copy" to a source that only allows a link makes the browser refuse the
+ *  drop (the picture box never got it). */
+export function dropEffectFor(dt) {
+  const a = String((dt && dt.effectAllowed) || '').toLowerCase();
+  // only a source that allows a link or a move and not a copy gets anything but "copy" (as before)
+  if (a.includes('copy') || !/link|move/.test(a)) return 'copy';
+  return a.includes('link') ? 'link' : 'move';
+}
+
 // A drag that carries a link (not a file from disk) is about to need the network.
 export const dragHasLink = dt => {
   const types = Array.from((dt && dt.types) || []);
@@ -85,12 +95,33 @@ export function extractImageSource(dt) {
   // 3. HTML img tag or link
   const html = dt.getData('text/html');
   if (html) {
-    const imgMatch = html.match(/<img[^>]+src=["']([^"']+)["']/i);
-    if (imgMatch && imgMatch[1]) return { type: 'url', url: imgMatch[1] };
+    const pic = pictureInHtml(html);
+    if (pic) return { type: 'url', url: pic };
     const aMatch = html.match(/<a[^>]+href=["']([^"']+)["']/i);
     if (aMatch && aMatch[1] && /^https?:\/\//i.test(aMatch[1])) return { type: 'url', url: aMatch[1] };
   }
   return null;
+}
+
+/**
+ * The words that came WITH a picture in one paste or drop (a Discord message selected with its image:
+ * "Stage 1/3 … Key Signature: B♭ Major." + the staff). '' when there are none, or the text is only the
+ * picture's link. Discord's markdown is not taken off here (discordText.js does that).
+ */
+export function textBesidePicture(dt) {
+  if (!dt || typeof dt.getData !== 'function') return '';
+  let text = '';
+  try { text = dt.getData('text/plain') || dt.getData('text') || ''; } catch (e) { return ''; }
+  text = String(text).trim();
+  if (!text && dt.getData) {
+    // only HTML (some browsers): its words, without the tags
+    let html = '';
+    try { html = dt.getData('text/html') || ''; } catch (e) { html = ''; }
+    text = html.replace(/<(script|style)[\s\S]*?<\/\1>/gi, ' ').replace(/<br\s*\/?>/gi, '\n').replace(/<\/(p|div|li|h\d)>/gi, '\n')
+      .replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/[ \t]+/g, ' ').trim();
+  }
+  if (!text || /^https?:\/\/\S+$/i.test(text)) return '';
+  return text.slice(0, 4000);
 }
 
 export function extractImageFromPaste(cd) {
@@ -109,7 +140,17 @@ export function extractImageFromPaste(cd) {
     const trimmed = text.trim();
     if (/^https?:\/\//i.test(trimmed)) return { type: 'url', url: trimmed };
   }
-  return null;
+  // a Discord message copied with its picture (words + image): the picture is an <img> in the HTML
+  const url = pictureInHtml(cd.getData('text/html'));
+  return url ? { type: 'url', url } : null;
+}
+
+/** The picture in copied / dragged HTML: an attachment first, never an emoji or an avatar. */
+export function pictureInHtml(html) {
+  if (!html) return '';
+  const srcs = [...String(html).matchAll(/<img[^>]+src=["']([^"']+)["']/gi)].map(m => m[1].replace(/&amp;/g, '&'))
+    .filter(u => /^(https?:|data:image\/)/i.test(u) && !/\/emojis?\/|twemoji|\/avatars\/|\/icons\//i.test(u));
+  return srcs.find(u => /\/attachments\//i.test(u)) || srcs[0] || '';
 }
 
 export function loadImageSource(srcObj, onLoaded, onError) {

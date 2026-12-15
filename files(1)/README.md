@@ -1,36 +1,118 @@
-# Captcha training v2 (CTC + Transformer)
+# Captcha model: training code (CTC + Transformer)
 
-pip install tensorflow-cpu opencv-python-headless pillow numpy      (use `tensorflow` + a GPU if you have one: ~10-30x faster)
-Run everything from this folder. Real images: set CAPTCHA_DIR=/path/to/folder (files named answer.png / answer-DIFF.png).
-Fonts: gen.py -> FONTS (Linux paths). Image size must be the game's native 360/434/542 x 210 (= 4/6/8 characters).
+The Heist captcha reader in the app is the CTC Transformer from this folder. The old slot model is gone
+from the app. Updated 2026-11-28.
 
-## Character set (gen.py CHARSET, 27 chars)
-234579  ADEGHMNQRT  abdefhimnrt      -- everything else can only appear as a *decoy* in the background.
-load_real() now SKIPS (and prints) any file whose answer has another character, or whose size does not
-match its length. NOTE: 5 of the first 82 files had Y or C in the name (4EmYfm3R-HARD, CANQDf, GYeh-EASY,
-QYfmM5-MID, eY4AQY-MID). If those are typos, rename them. If Y/C really occur, add them back to CHARSET.
+## What the app runs
 
-## New model: CTC + Transformer  (model_ctc.py / train_ctc.py)
-CNN stem -> 4 Transformer encoder blocks -> CTC head (blank = class 27). Decoding uses fixed_len(): the best path
-that emits exactly N characters (N comes from the image width). `--arch crnn` gives a BiGRU variant instead.
+- Model: CNN stem -> 4 Transformer encoder blocks (d 192, 4 heads, ff 768) -> CTC head. 27 answer
+  characters + blank (class 27). Decoding = best path with exactly N characters (N from the image width).
+- Weights: `ctc_final.weights.h5` (trained 2026-11-19 by `../train_captcha.py`), exported with **int8
+  per-channel** weights (spec 2.87 MB; fp16 was 5.66 MB, same accuracy within noise).
+- Adaptive TTA: read once; if that read's confidence is < 0.9, do 4 more reads shifted by (0,±2) and
+  (±4,0) half-res px, line them up and average. About 2.2 reads per captcha. Score = `prod_agree`.
+- Trust threshold 0.95: at or above it, the answer is treated as sure (auto-copy).
+- Held-out accuracy (5-fold CV, 519 images): **86.1 %** with 5 reads, 83.8 % with 1 read (`study/report.md`).
 
-  python producer.py &                                     # fake captchas into chunks/  (keep running)
-  python train_ctc.py pretrain --minutes 90 --steps 12000 --stem bb_synth.weights.h5
-        # bb_synth.weights.h5 (included) warm-starts the conv stem; stem stays frozen for the first 300 steps.
-        # Plain CTC from scratch sat on the "all blanks" plateau for me, so keep --stem. Watch the REAL line:
-        # exact / of / perchar should start rising within the first ~1-2k steps.
-  python train_ctc.py cv --steps 800 --folds 5             # honest held-out accuracy -> cvstats_ctc_fold*.json
-  python calibrate.py cvstats_ctc_fold                     # auto-copy cutoff
-  python train_ctc.py final --steps 800                    # all real images -> ctc_final.weights.h5
+In the app:
 
-Compare the CV line (`CV exact x/y`) with the old slot model's CV on the SAME images before switching:
-  python train2.py 40 5000            # slot model from scratch (CHARSET changed, so old hd_synth no longer loads)
-  python finetune.py cv 300           # old slot-model CV  (cvstats_fold*.json)
+| file | what it is |
+|---|---|
+| `src/heist/captcha/captchaSpec.js` | the model (weights + thresh + `tta`). Written by `train_captcha.py`, never by hand |
+| `src/heist/captcha/captchaVision.js` | the engine: `createCaptchaVision(SPEC)`, JS forward pass + fixed-length decode + TTA |
+| `src/heist/captcha/captchaKernel.c` | WebAssembly SIMD kernels (`npm run build:captcha-wasm` -> `captchaKernelWasm.js`); JS is the fallback |
+| `src/heist/heistCore.js` | uses it in the Captcha / All modes |
+| `tests/captchaVision.test.js`, `tests/captchaKernel.test.js` | engine checks (same answers as Python, wasm = JS, weight formats decode right) |
 
-## Not done yet
-The HTML page still runs the old slot model. A JS inference port of the Transformer (attention, LayerNorm, GELU,
-fixed-length decode) plus an exporter for ctc_final.weights.h5 is still to be written -- do that only if the
-CTC CV number beats the slot model.
+`spec_ctc.json` in the project root = the same spec as JSON. Backups: `*.bak_<time>` next to both files.
 
-## Old pipeline (still here)
-train2.py / finetune.py / export2.py / swap_model.py / patch_html.py = the slot model that is inside the shipped HTML.
+## Retrain and ship (the normal way)
+
+From the project root, with the venv that has TensorFlow (GPU strongly recommended):
+
+    .venv/bin/python train_captcha.py --smoke       # tiny run, checks everything works, does NOT touch the app
+    .venv/bin/python train_captcha.py               # the real run
+    npm test && npm run build
+
+`train_captcha.py` does, in order: data check -> hard characters (oversampled while fine-tuning) -> 5-fold CV
+with 1 read and 5 reads -> data curve (50 % / 75 % of the images) -> picks the score, threshold and TTA stop
+-> final model on all images -> exports and writes `captchaSpec.js` + `spec_ctc.json` (backs up the old ones).
+It runs the fake-captcha producers itself and starts from `ctc_synth.weights.h5` (this folder).
+Report: `files(1)/runs/<time>/report.md`.
+
+Useful flags: `--no-patch` (train + report only), `--weights fp16|int8_channel|int8_tensor|int4_g32`,
+`--steps 800`, `--pretrain-minutes 90` (redo the fake-captcha pretraining first), `--target-precision 0.98`.
+
+Note: the shipped threshold 0.95 was chosen by hand on 2026-11-22 (the calibrated one let too many wrong
+answers through). A new run picks its own threshold, so check it in the report before shipping.
+
+## Adding real captchas
+
+    .venv/bin/python label_captcha.py               # then open http://127.0.0.1:8765
+
+Drop or paste captcha images (also straight from Discord). The model pre-fills the label when it is sure.
+Saved as `captcja/<label>.png`.
+
+## Data
+
+- `captcja/` in the project root (not in git). Names: `answer.png` or `answer-EASY|MID|HARD.png`.
+  Size must be the game's native 360 / 434 / 542 x 210 (= 4 / 6 / 8 characters).
+- CHARSET (`common.py` / `gen.py`, 27 chars): `234579  ADEGHMNQRT  abdefhimnrt`. Any other character can only
+  appear as a decoy in the background.
+- `load_real()` (in `train2.py`) skips and prints any file whose name has another character or whose size
+  doesn't match its length. Today it skips only `boring.jpg`. The Y/C names from the first batch are fixed;
+  `LABEL_FIXES` in `train_captcha.py` renames two known mislabelled files if they come back.
+- `$CAPTCHA_DIR` overrides the folder for the old scripts; `train_captcha.py` uses `--captcha-dir`.
+
+## Compression study
+
+    .venv/bin/python files(1)/compress_study.py all     # stages: teachers quant sens students final report
+
+Results in `study/report.md` (2026-11-22). What came out of it:
+- int8 per-channel: no significant loss -> shipped. int4 loses ~7 points (`stem0` is the fragile layer).
+- Adaptive TTA stop 0.9: same accuracy as always reading 5 times, ~2.2 reads -> shipped.
+- Smaller students (d128 x2, d192 x2) lose 4-7 points, even distilled -> not shipped.
+
+Test another spec in the app engine before shipping it:
+
+    CAPTCHA_SPEC=files\(1\)/study/spec_final.json node --test tests/captchaVision.test.js
+
+## Files in this folder
+
+Used by the current pipeline:
+
+| file | role |
+|---|---|
+| `model_ctc.py` | the model (`build`, `ctc_loss`, `fixed_len`), `CFG` |
+| `ctc_cfg.json` | the architecture the weights were trained with |
+| `train_ctc.py` | lower-level steps: `pretrain` / `cv` / `final` (see below); `train_captcha.py` imports its training step |
+| `spec_io.py` | model <-> spec JSON, weight quantisation (fp16 / int8 / int4) |
+| `export_ctc.py` | weights -> spec JSON by hand. Writes no `tta` block and thresh 0.85 by default, so the app would do 1 read with it; ship through `train_captcha.py` instead |
+| `common.py`, `gen.py`, `gen2.py`, `producer.py` | CHARSET, fonts, fake captchas -> `chunks/` |
+| `train2.py`, `finetune.py` | old slot model, still imported for `load_real()`, the stem warm-start and `aug()` |
+| `calibrate.py` | confidence cutoff from `cvstats_ctc_fold*.json` |
+| `compress_study.py`, `study/` | the compression study |
+| `ctc_synth.weights.h5` | after fake-captcha pretraining; every fine-tune starts here |
+| `ctc_final.weights.h5` | the shipped model's weights |
+| `bb_synth.weights.h5` | old slot backbone; warm-starts the conv stem when pretraining from scratch |
+| `cvstats_ctc_fold*.json` | CV results from 2026-11-05; `train_captcha.py` reads them to pick the hard characters |
+
+The lower-level steps (what `train_captcha.py` wraps), run inside this folder:
+
+    python producer.py &                                          # fake captchas into chunks/ (keep running)
+    python train_ctc.py pretrain --minutes 90 --steps 12000 --stem bb_synth.weights.h5
+          # plain CTC from scratch sits on the "all blanks" plateau, so keep --stem
+    python train_ctc.py cv --steps 800 --folds 5                  # -> cvstats_ctc_fold*.json
+    python calibrate.py cvstats_ctc_fold
+    python train_ctc.py final --steps 800                         # -> ctc_final.weights.h5 (does not touch the app)
+
+Old, not used any more (from the single-HTML version, before the React app; the HTML files they patch are gone):
+`patch_ctc_html.py`, `patch_html.py`, `swap_model.py`, `export2.py`, `gen_full.py`, `bb_final.weights.h5`,
+`hd_final.weights.h5`, and `../train_and_patch.py`.
+
+## Open ideas
+
+- Full int8 maths (needs an int8 wasm kernel; keep `stem0` in float).
+- Quantisation-aware training, to make int4 work.
+- Better confidence calibration: at 0.95, about 4.5 % of trusted answers are still wrong.
+- Speed plan: `../docs/ml-roadmap.md`.

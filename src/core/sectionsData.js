@@ -5,6 +5,8 @@
 // "modules to solve" bar in all-modules mode). Copies with a manual share it (Password, Piano, Wires,
 // Memory …, or the manual-side image strip of Maze, Symbols, Diagram, Chess); the others are
 // independent cards (Balance, Limbo, Pipes, Blackjack …). Others get a window per copy.
+// levelTabs: true = in a level, each copy is its own tab (PIPES #1, PIPES #2) as a non-shared module;
+// All modules keeps the cards and the "modules to solve" bar (user 2026-12-14, for Pipes).
 
 export const KNOWN_MODULE_NAMES = {
   // Implemented modules in bomb_boomed:
@@ -31,7 +33,7 @@ export const KNOWN_MODULE_NAMES = {
   'Circuit': { id: 'circuit', isImplemented: true, shared: true },
   'Limbo': { id: 'limbo', isImplemented: true, shared: true },
   'Astrology': { id: 'astrology', isImplemented: true, shared: true },
-  'Pipes': { id: 'pipes', isImplemented: true, shared: true },
+  'Pipes': { id: 'pipes', isImplemented: true, shared: true, levelTabs: true },
   'Hangman': { id: 'hangman', isImplemented: true, shared: true },
   'Blackjack': { id: 'blackjack', isImplemented: true, shared: true },
   'Batteries': { id: 'batteries', isImplemented: true, shared: true },

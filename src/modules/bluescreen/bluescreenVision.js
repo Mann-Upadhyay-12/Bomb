@@ -4,21 +4,7 @@
 
 const isBlue = (r, g, b) => b > 140 && b - r > 90 && b - g > 50;
 
-/**
- * { data, width, height } (ImageData-like) → { panel, glyphs, box } or { reason }.
- * panel: the blue screen [x0, y0, x1, y1]; glyphs: each digit's box, left to right; box: all of them.
- */
-export function locateErrorNumber({ data, width: W, height: H }) {
-  const px = (x, y) => { const i = (y * W + x) * 4; return [data[i], data[i + 1], data[i + 2]]; };
-  // the blue screen: the rows and columns that are mostly blue
-  const rows = new Int32Array(H), cols = new Int32Array(W);
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const [r, g, b] = px(x, y); if (isBlue(r, g, b)) { rows[y]++; cols[x]++; } }
-  const maxR = Math.max(...rows), maxC = Math.max(...cols);
-  if (maxR < W * 0.2 || maxC < H * 0.2) return { reason: 'No blue screen in this picture — is the Bluescreen crashed?' };
-  const span = (arr, max) => { let a = 0, b = arr.length - 1; while (arr[a] < max * 0.3) a++; while (arr[b] < max * 0.3) b--; return [a, b]; };
-  const [x0, x1] = span(cols, maxC), [y0, y1] = span(rows, maxR);
-  const pw = x1 - x0 + 1, ph = y1 - y0 + 1;
-
+function findDigitsInPanel(px, { x0, y0, x1, y1, pw, ph }) {
   // white ink inside the screen (text #f3f6fc, soft edges up to the blue)
   const mask = new Uint8Array(pw * ph);
   for (let y = 0; y < ph; y++) for (let x = 0; x < pw; x++) { const [r, g, b] = px(x0 + x, y0 + y); if (Math.min(r, g, b) > 175) mask[y * pw + x] = 1; }
@@ -44,7 +30,7 @@ export function locateErrorNumber({ data, width: W, height: H }) {
   // digits: tall (the number is the biggest text), in the lower half, not the solid squares of the code
   const digits = parts.filter(p => p.h >= ph * 0.08 && p.h <= ph * 0.3 && (p.y0 + p.y1) / 2 > ph * 0.5
     && p.w <= p.h * 1.1 && p.n / (p.w * p.h) < 0.8);
-  if (!digits.length) return { reason: 'Found the blue screen but no error number on it.' };
+  if (!digits.length) return null;
   // the row with the most digits of one height
   let best = null;
   for (const d of digits) {
@@ -52,9 +38,62 @@ export function locateErrorNumber({ data, width: W, height: H }) {
     if (!best || row.length > best.length) best = row;
   }
   best.sort((a, b) => a.x0 - b.x0);
+  if (best.length > 4) {
+    // A piece of the square code on the left can pass the fill check; split on wide gaps and keep the rightmost 4-digit run
+    const runs = [[best[0]]];
+    for (let i = 1; i < best.length; i++) {
+      const prev = best[i - 1], cur = best[i];
+      if (cur.x0 - prev.x1 <= Math.max(prev.h, cur.h) * 0.45) runs[runs.length - 1].push(cur);
+      else runs.push([cur]);
+    }
+    const fourRuns = runs.filter(r => r.length >= 4);
+    best = fourRuns.length ? fourRuns[fourRuns.length - 1] : runs.reduce((a, b) => (b.length >= a.length ? b : a));
+  }
   const glyphs = best.map(p => [x0 + p.x0, y0 + p.y0, x0 + p.x1, y0 + p.y1]);
   const box = [Math.min(...glyphs.map(g => g[0])), Math.min(...glyphs.map(g => g[1])), Math.max(...glyphs.map(g => g[2])), Math.max(...glyphs.map(g => g[3]))];
   return { panel: [x0, y0, x1, y1], glyphs, box };
+}
+
+/**
+ * { data, width, height } (ImageData-like) → { panel, glyphs, box } or { reason }.
+ * panel: the blue screen [x0, y0, x1, y1]; glyphs: each digit's box, left to right; box: all of them.
+ */
+export function locateErrorNumber({ data, width: W, height: H }) {
+  const px = (x, y) => { const i = (y * W + x) * 4; return [data[i], data[i + 1], data[i + 2]]; };
+  // Find connected blue regions rather than projecting over the whole image, so other blue
+  // modules on a board screenshot (e.g. a blue Button) don't stretch the Bluescreen panel.
+  const blueMask = new Uint8Array(W * H);
+  for (let p = 0, i = 0; p < W * H; p++, i += 4) {
+    if (isBlue(data[i], data[i + 1], data[i + 2])) blueMask[p] = 1;
+  }
+  const seen = new Uint8Array(W * H), stack = new Int32Array(W * H), panels = [];
+  for (let s = 0; s < W * H; s++) {
+    if (!blueMask[s] || seen[s]) continue;
+    let n = 0, top = 0, bx0 = W, by0 = H, bx1 = -1, by1 = -1;
+    stack[top++] = s; seen[s] = 1;
+    while (top) {
+      const p = stack[--top], x = p % W, y = (p - x) / W; n++;
+      if (x < bx0) bx0 = x; if (x > bx1) bx1 = x; if (y < by0) by0 = y; if (y > by1) by1 = y;
+      if (x > 0 && blueMask[p - 1] && !seen[p - 1]) { seen[p - 1] = 1; stack[top++] = p - 1; }
+      if (x + 1 < W && blueMask[p + 1] && !seen[p + 1]) { seen[p + 1] = 1; stack[top++] = p + 1; }
+      if (y > 0 && blueMask[p - W] && !seen[p - W]) { seen[p - W] = 1; stack[top++] = p - W; }
+      if (y + 1 < H && blueMask[p + W] && !seen[p + W]) { seen[p + W] = 1; stack[top++] = p + W; }
+    }
+    const pw = bx1 - bx0 + 1, ph = by1 - by0 + 1;
+    if (pw >= W * 0.1 && ph >= H * 0.1 && n >= pw * ph * 0.35) {
+      panels.push({ x0: bx0, y0: by0, x1: bx1, y1: by1, pw, ph, n });
+    }
+  }
+  if (!panels.length) return { reason: 'No blue screen in this picture — is the Bluescreen crashed?' };
+  panels.sort((a, b) => b.n - a.n);
+
+  let fallback = null;
+  for (const cand of panels.slice(0, 4)) {
+    const res = findDigitsInPanel(px, cand);
+    if (res && res.glyphs.length === 4) return res;
+    if (!fallback && res) fallback = res;
+  }
+  return fallback || { reason: 'Found the blue screen but no error number on it.' };
 }
 
 // dark ink on white, `h` px tall, for Tesseract

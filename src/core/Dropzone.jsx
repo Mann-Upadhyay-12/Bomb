@@ -1,11 +1,17 @@
 import React, { useRef, useState, useEffect } from 'react';
-import { extractImageSource, extractImageFromPaste, loadImageSource, warmImageHosts, dragHasLink, isInternalDrag } from '../utils/image.js';
+import { extractImageSource, extractImageFromPaste, loadImageSource, warmImageHosts, dragHasLink, isInternalDrag, textBesidePicture, dropEffectFor } from '../utils/image.js';
+import { discordPlain } from '../utils/discordText.js';
 import { useInstance } from './InstanceContext.jsx';
 import { useTouchScreen, phoneTitle } from '../utils/touch.js';
 import { AIR_PASTE_EVENT, pasteInAir } from './airPaste.js';
 import { noteInput } from './report.js';
 import { attachCardZone, useCardPictures, useCardUpdatingKey, pictureUrl } from './room/roomCards.js';
 import { nameOf } from './room/roomClient.js';
+import { inspectPicture, otherModules, ownStrip } from './pictureCheck.js';
+import { takeBoardPicture, useBoardCard, BOARD_WHOLE } from './level/boardDrop.js';
+import { MODULE_REGISTRY } from './moduleRegistry.js';
+
+const moduleTitle = (id) => { const m = MODULE_REGISTRY.find((x) => x.id === id); return m ? m.name : id; };
 
 
 // Phones can't Ctrl+V or drag & drop. This is a real text box: long-press it → Paste works with no
@@ -164,6 +170,10 @@ function RoomPicture({ entry, wait }) {
 export function Dropzone({
   onImage,
   onFiles,
+  // onText(text): the words that came with the picture in the same paste / drop (a Discord message
+  // selected with its image: Piano's "Key Signature: B♭ Major." + the staff). Called before the
+  // picture is read, in the paste / drop itself (so a room counts it as this person's change)
+  onText = null,
   multiple = false,
   // in a room: only the app that takes a picture reads it; the module keeps what it reads in
   // useCardState, and the teammates get that (room/roomCards.js) and see the picture last
@@ -193,15 +203,61 @@ export function Dropzone({
   };
   // the module's reading of a picture this app took is done: a shared reading goes to the room
   const readDone = (result) => whenRead(result, () => { if (roomZone.current) roomZone.current.readDone(); });
-  const takeImage = (img, dataUri, fileBlob, origin, remote) => {
+  // which module this box belongs to (its window's data-module) and which copy of it (data-card, or
+  // the card in a group): '' outside a module window (the level generator)
+  const whereAmI = () => {
+    const el = containerRef.current;
+    const win = el && el.closest ? el.closest('[data-module]') : null;
+    const cardEl = el && el.closest ? el.closest('[data-card]') : null;
+    const index = inst && inst.grouped ? inst.index : cardEl ? Number(cardEl.dataset.card) || 0 : 0;
+    return { module: win ? win.dataset.module : '', index };
+  };
+  // a picture the check refused (another module's): READ IT ANYWAY reads it
+  const [refused, setRefused] = useState(null);
+  const [boardNote, setBoardNote] = useState('');
+
+  // the module's reader failed on a picture: said in the box, and the rest of the site carries on
+  const readFailed = (e) => {
+    console.error('Reading the picture failed', e);
+    setLoadError('Couldn’t read that picture — is it this module’s? (paste it again, or another one)');
+  };
+  const runReader = (fn) => {
+    let result;
+    try { result = fn(); } catch (e) { readFailed(e); return undefined; }
+    if (result && typeof result.then === 'function') result = result.catch((e) => { readFailed(e); });
+    return result;
+  };
+
+  const takeImage = (img, dataUri, fileBlob, origin, remote, force = false) => {
+    setRefused(null);
+    setBoardNote('');
+    // a picture pasted here (not a teammate's, already looked at in their app): is it this module's?
+    if (!remote && !force && onImage) {
+      const { module } = whereAmI();
+      let info = null;
+      try { info = module ? inspectPicture(img) : null; } catch (e) { info = null; }
+      if (info && info.kind === 'board' && !ownStrip(info, module)) {
+        // a module that reads the whole bomb itself (Bluescreen: the lights) reads it here too, and is
+        // offered it as well (making the level can reopen this window: the new one reads it then)
+        const whole = BOARD_WHOLE.has(module);
+        setBoardNote('Whole-bomb picture: reading it…');
+        takeBoardPicture(info).then((line) => setBoardNote(line), (e) => { console.error(e); setBoardNote(''); });
+        if (!whole) return undefined;
+      }
+      const others = otherModules(info, module);
+      if (others) {
+        setRefused({ names: others, args: [img, dataUri, fileBlob, origin] });
+        return undefined;
+      }
+    }
     took(fileBlob || dataUri, origin || (fileBlob ? { type: 'file', file: fileBlob } : null), remote);
-    const result = onImage ? onImage(img, dataUri, fileBlob) : undefined;
+    const result = onImage ? runReader(() => onImage(img, dataUri, fileBlob)) : undefined;
     if (!remote) readDone(result);
     return result;
   };
   const takeFiles = (files, remote) => {
     for (const f of Array.from(files || []).slice(-3)) took(f, { type: 'file', file: f }, remote);
-    const result = onFiles(files);
+    const result = runReader(() => onFiles(files));
     if (!remote) readDone(result);
     return result;
   };
@@ -233,7 +289,7 @@ export function Dropzone({
   const [loadError, setLoadError] = useState('');
   // done(ok): told when the picture has loaded or failed (a manual link box waiting on it)
   // remote: it came from the room (a teammate pasted it), so it isn't sent back
-  const loadFromSource = (srcObj, done = null, remote = false) => {
+  const loadFromSource = (srcObj, done = null, remote = false, force = false) => {
     // a pasted file goes through onFiles when the module takes several at once
     if (srcObj.type === 'file' && multiple && onFiles) {
       setLoadError('');
@@ -247,7 +303,7 @@ export function Dropzone({
       srcObj,
       (img, dataUri, fileBlob) => {
         setLoading(false);
-        const result = takeImage(img, dataUri, fileBlob, srcObj, remote);
+        const result = takeImage(img, dataUri, fileBlob, srcObj, remote, force);
         // a teammate's picture: done once the module has read it (the card stops saying UPDATING)
         if (done) { if (remote) whenRead(result, () => done(true)); else done(true); }
       },
@@ -259,8 +315,15 @@ export function Dropzone({
     );
   };
 
+  const giveText = (dt) => {
+    if (!onText || !dt) return;
+    const t = discordPlain(textBesidePicture(dt)).trim();
+    if (t) { try { onText(t); } catch (e) { console.error('Reading the words beside the picture failed', e); } }
+  };
+
   const handleDataTransfer = (dt) => {
     if (!dt) return;
+    giveText(dt);
     if (multiple && onFiles && dt.files && dt.files.length) {
       takeFiles(dt.files);
       return;
@@ -300,6 +363,7 @@ export function Dropzone({
     const src = extractImageFromPaste(cd);
     if (src) {
       e.preventDefault();
+      giveText(cd);
       loadFromSource(src);
     }
   };
@@ -310,17 +374,24 @@ export function Dropzone({
   useEffect(() => {
     if (!injectNonce) return;
     const src = inst.inject.src || (inst.inject.file ? { type: 'file', file: inst.inject.file } : null);
+    if (inst.inject.text && onText) { try { onText(inst.inject.text); } catch (e) { console.error(e); } }
     if (!src) return;
     if (src.type === 'file' && multiple && onFiles) takeFiles([src.file]);
     else loadFromSource(src);
   }, [injectNonce]);
+
+  // a whole-bomb picture dropped anywhere: this card's part of it, cut out (level/boardDrop.js)
+  const [where, setWhere] = useState({ module: '', index: 0 });
+  useEffect(() => { setWhere(whereAmI()); }, [inst && inst.index]);
+  // (the whole board, for a module that reads it whole, skips the picture check: it is a board)
+  useBoardCard(onImage ? where.module : '', where.index, (c) => loadFromSource({ type: 'file', file: c.file }, null, false, Boolean(c.whole)));
 
   // The window listeners are registered once; they call the latest handlers through this ref
   // (re-registering on every render reset the drag counter mid-drag and made the highlight flicker).
   const latest = useRef({});
   // In a module group every card is visible: only the selected card takes Ctrl+V, and drops are
   // handled per card (the card you drop on), not window-wide.
-  latest.current = { handleDataTransfer, loadFromSource, inst };
+  latest.current = { handleDataTransfer, loadFromSource, inst, giveText };
 
   // In a room: this box is one card's drop box (its module window + card number); the room's
   // pictures for it are loaded here, in order (room/roomCards.js)
@@ -372,7 +443,7 @@ export function Dropzone({
       if (!isDroppable(e.dataTransfer)) return;
       e.preventDefault();
       if (e.dataTransfer) {
-        e.dataTransfer.dropEffect = 'copy';
+        e.dataTransfer.dropEffect = dropEffectFor(e.dataTransfer);
       }
       setIsDrag(true);
     };
@@ -426,6 +497,7 @@ export function Dropzone({
         }
         e.preventDefault();
         e.stopImmediatePropagation();
+        latest.current.giveText(cd);
         latest.current.loadFromSource(src);
       }
     };
@@ -499,6 +571,13 @@ export function Dropzone({
         <div className="dz-title">{loading === 'url' ? 'Downloading image…' : loading ? 'Processing image…' : touch ? phoneTitle(title) : title}</div>
         {touch && !loading && <div className="dz-touch">long-press the box → <b>Paste</b> · or tap here to pick a saved picture</div>}
         {loadError && <div className="dz-error">{loadError}</div>}
+        {refused && (
+          <div className="dz-error" onClick={(e) => e.stopPropagation()}>
+            That’s a <b>{refused.names.join(' / ').toUpperCase()}</b> picture, not {moduleTitle(where.module).toUpperCase()} — nothing was read.{' '}
+            <button type="button" className="dz-anyway" onClick={(e) => { e.stopPropagation(); const a = refused.args; setRefused(null); takeImage(a[0], a[1], a[2], a[3], false, true); }}>READ IT ANYWAY</button>
+          </div>
+        )}
+        {boardNote && <div className="dz-board-note">{boardNote}</div>}
         {roomFrom && <div className="dz-room-from">👥 FROM {nameOf(roomFrom).toUpperCase()}</div>}
         {roomPics.length > 0 && (
           <div className="dz-room-pics" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>

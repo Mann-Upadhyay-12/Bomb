@@ -56,3 +56,58 @@ test('wires: the picture — caps find the wires, colours vote (board crops, PNG
   assert.deepEqual(five.wires, ['yellow', 'yellow', 'yellow', 'yellow', 'red']);
   assert.ok(readWiresPixels(readPng(new URL('./fixtures/memory_boardcrop.png', import.meta.url).pathname)).reason);
 });
+
+test('wires: "all characters are unique" and the other ways to say it (2026-12-15)', () => {
+  const c = (t, serial) => compileWireClause(t).eval({ wires: ['red'], serial });
+  for (const t of ['all characters are unique', 'all characters in the serial number are unique', 'every character in the serial is different',
+    'the serial number has only unique characters', 'no character appears more than once', 'no two characters are the same',
+    'the serial contains no duplicate characters', 'each character appears only once']) {
+    assert.equal(c(t, 'AB12CD'), true, t);
+    assert.equal(c(t, 'AB12CA'), false, t);
+    assert.equal(c(t, ''), null, t); // no serial yet: undecided
+  }
+  for (const t of ['not all characters are unique', 'a character in the serial repeats', 'the serial number contains duplicate characters']) {
+    assert.equal(c(t, 'AB12CA'), true, t);
+    assert.equal(c(t, 'AB12CD'), false, t);
+  }
+  const p = parseWiresManual('3 wires:\nIf all characters are unique, cut the third wire.\nOtherwise, cut the first wire.');
+  assert.deepEqual(p.unclear, []);
+  assert.equal(solveWires(p, ['red', 'blue', 'red'], 'E1ZQGHV2').cut, 2);
+  assert.equal(solveWires(p, ['red', 'blue', 'red'], 'E1ZQGHV1').cut, 0); // 1 twice
+  assert.equal(solveWires(p, ['red', 'blue', 'red'], 'E1ZQGHVE').cut, 0); // E twice
+});
+
+test('wires: rules on the number of modules use the open level\'s count (2026-12-15)', async () => {
+  const { levelModuleCounts, boardOrder } = await import('../src/core/LevelContext.js');
+  const { wiresCountFacts, wiresCounts } = await import('../src/modules/wires/wiresSolver.js');
+  const c = (t, counts) => compileWireClause(t).eval({ wires: ['red'], serial: '', counts });
+  for (const t of ['there are more than 5 modules', 'there are more than 5 modules on the bomb', 'the bomb has more than 5 modules',
+    'the number of modules is greater than 5', 'there are 6 or more modules']) {
+    assert.equal(c(t, { total: 6 }), true, t);
+    assert.equal(c(t, { total: 5 }), false, t);
+    assert.equal(c(t, {}), null, t); // not known: undecided
+  }
+  assert.equal(c('there is an odd number of modules', { total: 7 }), true);
+  assert.equal(c('the bomb has an even number of modules', { total: 7 }), false);
+  assert.equal(c('there are no needy modules', { needy: 0 }), true);
+  assert.equal(c('the number of non-needy modules is even', { nonNeedy: 4 }), true);
+
+  // the level: every card counts (unsolvable and unrecognised ones too), not Batteries (a red board's,
+  // not a card); needy modules are counted apart
+  const level = { modules: ['Batteries', 'Wires', 'Memory'], detected: ['Batteries', 'Wires', 'Breaker', null, 'Memory', 'Knobs', 'The Eye'] };
+  assert.deepEqual(boardOrder(level), ['Wires', 'Breaker', null, 'Memory', 'Knobs', 'The Eye']);
+  assert.deepEqual(levelModuleCounts(level), { total: 6, needy: 3, nonNeedy: 3 });
+  assert.deepEqual(levelModuleCounts({ modules: ['Wires', 'Memory', 'Maze'] }), { total: 3, needy: 0, nonNeedy: 3 }); // a built-in level
+  assert.equal(levelModuleCounts(null), null);
+
+  const p = parseWiresManual('3 wires:\nIf there are more than 5 modules on the bomb, cut the last wire.\nIf the bomb has no needy modules, cut the second wire.\nOtherwise, cut the first wire.');
+  assert.deepEqual(p.unclear, []);
+  assert.deepEqual(wiresCountFacts(p), ['total', 'needy']);
+  const w = ['red', 'blue', 'white'];
+  assert.equal(solveWires(p, w, '', levelModuleCounts(level)).cut, 2);
+  assert.equal(solveWires(p, w, '', levelModuleCounts({ modules: ['Wires', 'Maze'] })).cut, 1);
+  assert.equal(solveWires(p, w, '', {}).blocked.n, 1); // ALL MODULES, nothing typed: asks for the count
+  assert.equal(wiresCounts({ total: '4', needy: '', nonNeedy: '' }, { total: 6, needy: 1, nonNeedy: 5 }).total, 4); // typed wins
+  assert.deepEqual(wiresCounts({ total: '', needy: '1', nonNeedy: '3' }, null), { total: 4, needy: 1, nonNeedy: 3 });
+  assert.deepEqual(wiresCounts({ total: '', needy: '', nonNeedy: '' }, { total: 6, needy: 1, nonNeedy: 5 }), { total: 6, needy: 1, nonNeedy: 5 });
+});

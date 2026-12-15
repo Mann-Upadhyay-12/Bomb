@@ -3,6 +3,8 @@
 //
 // Stored as { at: Date.now() when set, sec: what the bomb's timer showed then } — "▶" at the bomb's
 // start is { at: now, sec: 480 }; typing what the timer shows ("6:42") re-syncs it mid-game.
+// `at` can be a little ahead: Generate Level's ▶ START LEVEL starts it 3 s later, at the board's own
+// timer ({ at: now + 3000, sec: 360 }); until then the timer shows 6:00 and waits.
 // The key is Batteries' old one (it had the first timer): rooms share it and New game clears it
 // (roomKeys.js ROOM_MEMORY, newGame.js GAME_MEMORY), so a teammate's ▶ starts everyone's clock.
 import { useEffect, useState } from 'react';
@@ -15,7 +17,10 @@ export const BOMB_CLOCK_KEY = 'batteries_timer_sync';
 
 /** Seconds left on the bomb's timer at `now` (ms), or null when the clock isn't running. */
 export const bombSecondsLeft = (clock, now) =>
-  clock ? Math.max(0, clock.sec - Math.floor((now - clock.at) / 1000)) : null;
+  clock ? Math.max(0, Math.min(clock.sec, clock.sec - Math.floor((now - clock.at) / 1000))) : null;
+
+/** Whole seconds until a clock set to start later starts counting (0 once it runs, or with no clock). */
+export const bombStartsIn = (clock, now) => (clock && clock.at > now ? Math.ceil((clock.at - now) / 1000) : 0);
 
 /** When the bomb's timer showed 8:00 (ms) — the needy modules' 30-second cycles count from here. */
 export const bombStartedAt = (clock) => (clock ? clock.at - (BOMB_START - clock.sec) * 1000 : null);
@@ -32,13 +37,25 @@ let armHook = () => {};
 export const setNeedyArm = (fn) => { armHook = fn; };
 
 export function useBombClock() {
-  const [clock, setClock] = useSharedState(BOMB_CLOCK_KEY, null);
-  const start = (sec = BOMB_START) => {
+  const [raw, setClock] = useSharedState(BOMB_CLOCK_KEY, null);
+  // the stored value is either a running clock { at, sec } or a typed time that waits for ▶ { set: sec }
+  const running = Boolean(raw && Number.isFinite(raw.at) && Number.isFinite(raw.sec));
+  const clock = running ? raw : null;
+  const preset = !running && raw && Number.isFinite(raw.set) ? raw.set : null;
+  // delayMs: the countdown starts that long after the press (START LEVEL: 3 s). With no time given, ▶
+  // starts from a typed time if there is one, else from 8:00
+  const start = (sec, delayMs = 0) => {
     try { armHook(readSetting('needyBeep') === 'on'); } catch (e) { /* no notifications / audio */ }
-    setClock({ at: Date.now(), sec });
+    setClock({ at: Date.now() + delayMs, sec: sec != null ? sec : preset != null ? preset : BOMB_START });
   };
   const stop = () => setClock(null);
-  return { clock, running: clock != null, start, stop };
+  // a typed time: corrects a running clock; a stopped one only shows it and waits for ▶ (2026-12-13)
+  const setTime = (sec) => {
+    if (sec == null) return;
+    if (running) setClock({ at: Date.now(), sec });
+    else setClock({ set: sec });
+  };
+  return { clock, running, preset, start, stop, setTime };
 }
 
 /** Date.now(), refreshed every `ms` while `on`. */

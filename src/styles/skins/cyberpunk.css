@@ -61,7 +61,7 @@
 [data-skin="cyberpunk"] .mgroup-manual-name { color: var(--cp-hud-red); }
 [data-skin="cyberpunk"] .dropzone .dz-title,
 [data-skin="cyberpunk"] .sidebar-title { font-family: var(--cp-font); font-weight: 700; letter-spacing: .03em; }
-[data-skin="cyberpunk"] .dropzone .dz-title { font-size: 21px; }
+[data-skin="cyberpunk"] .dropzone .dz-title { font-size: 16px; }
 
 /* ── panels: square, dark red border, a red notch in the top-right corner ── */
 [data-skin="cyberpunk"] .stamp,

@@ -179,6 +179,130 @@ export function boardIsRed(imgData) {
   return { red: frameSides >= 2 || gapShare > 0.02, frameSides, gapShare };
 }
 
+/**
+ * Status LED in the top-right corner of a module card (`'green'` disarmed, `'red'` armed, or `null`).
+ * Checks bright LEDs first, then dimmed LEDs (e.g. power-cycled cards with a dark overlay) in a
+ * tighter horizontal band that avoids the outer card bevel.
+ */
+export function detectCardLed(imgData, box, titleH) {
+  const { data, width: W, height: H } = imgData;
+  const cx = (box.x0 + box.x1) / 2;
+  const xMin = Math.max(0, Math.round(cx + 5.5 * titleH));
+  const xMax = Math.min(W - 1, Math.round(cx + 9.5 * titleH));
+  const yMin = Math.max(0, Math.round(box.y0 - 1.0 * titleH));
+  const yMax = Math.min(H - 1, Math.round(box.y1 + 0.3 * titleH));
+  let rCnt = 0, gCnt = 0;
+  for (let y = yMin; y <= yMax; y++) {
+    for (let x = xMin; x <= xMax; x++) {
+      const i = (y * W + x) * 4;
+      const r = data[i], g = data[i + 1], b = data[i + 2];
+      if (r > 165 && r - Math.max(g, b) > 70) rCnt++;
+      else if (g > 165 && g - Math.max(r, b) > 50) gCnt++;
+    }
+  }
+  if (gCnt > rCnt && gCnt >= 6) return 'green';
+  if (rCnt > gCnt && rCnt >= 6) return 'red';
+
+  // Dimmed LED fallback (card covered by dark power-cycle overlay)
+  const dxMin = Math.max(0, Math.round(cx + 6.4 * titleH));
+  const dxMax = Math.min(W - 1, Math.round(cx + 8.5 * titleH));
+  let dr = 0, dg = 0;
+  for (let y = yMin; y <= yMax; y++) {
+    for (let x = dxMin; x <= dxMax; x++) {
+      const i = (y * W + x) * 4;
+      const r = data[i], g = data[i + 1], b = data[i + 2];
+      if (g > 45 && g - r >= 18 && g - b >= 12) dg++;
+      else if (r > 55 && r - g >= 30 && r - b >= 30) dr++;
+    }
+  }
+  if (dg > dr && dg >= 6) return 'green';
+  if (dr > dg && dr >= 6) return 'red';
+  return null;
+}
+
+const isDimTitleInk = (r, g, b) => r > 42 && r - b >= 14 && r > g && g - b >= 8;
+
+function recoverDimmedTitles(imgData, kept, titleH, refs) {
+  if (!kept.length || !refs.length) return kept;
+  const { data, width: W, height: H } = imgData;
+
+  // Cluster column X centers from detected bright titles
+  const colXs = [];
+  const sortedCx = kept.map(t => (t.box.x0 + t.box.x1) / 2).sort((a, b) => a - b);
+  for (const cx of sortedCx) {
+    const col = colXs.find(c => Math.abs(c.sum / c.n - cx) < titleH * 4);
+    if (col) { col.sum += cx; col.n++; } else colXs.push({ sum: cx, n: 1 });
+  }
+  const cols = colXs.map(c => c.sum / c.n);
+
+  // Collect row bands from detected bright titles
+  const rowMap = new Map();
+  for (const t of kept) {
+    if (!rowMap.has(t.row)) rowMap.set(t.row, []);
+    rowMap.get(t.row).push(t);
+  }
+  if (cols.length < 2 && rowMap.size < 2) return kept;
+
+  const extra = [];
+  for (const [ri, items] of rowMap) {
+    const ry0 = items.reduce((s, t) => s + t.box.y0, 0) / items.length;
+    const ry1 = items.reduce((s, t) => s + t.box.y1, 0) / items.length;
+    for (const cx of cols) {
+      if (items.some(t => Math.abs((t.box.x0 + t.box.x1) / 2 - cx) < titleH * 4)) continue;
+      const px0 = Math.max(0, Math.round(cx - 6.5 * titleH));
+      const px1 = Math.min(W - 1, Math.round(cx + 6.5 * titleH));
+      const py0 = Math.max(0, Math.round(ry0 - 0.45 * titleH));
+      const py1 = Math.min(H - 1, Math.round(ry1 + 0.45 * titleH));
+      const pw = px1 - px0 + 1, ph = py1 - py0 + 1;
+      if (pw <= 0 || ph <= 0) continue;
+
+      const pmask = new Uint8Array(pw * ph);
+      for (let y = 0; y < ph; y++) {
+        for (let x = 0; x < pw; x++) {
+          const i = ((py0 + y) * W + (px0 + x)) * 4;
+          if (isDimTitleInk(data[i], data[i + 1], data[i + 2])) pmask[y * pw + x] = 1;
+        }
+      }
+      const cands = mergeLines(letterBoxes(pmask, pw, ph)).filter(l => {
+        const bw = l.x1 - l.x0 + 1, bh = l.y1 - l.y0 + 1;
+        return bw > bh * 2.0 && bh > titleH * 0.72 && bh < titleH * 1.5;
+      });
+      if (!cands.length) continue;
+
+      let best = null;
+      for (const cand of cands) {
+        const fp = fingerprint(pmask, pw, cand);
+        const c = classify(fp, refs);
+        if (!best || c.score > best.c.score) best = { cand, fp, c };
+      }
+      if (!best || best.c.score < 0.45) continue;
+
+      const box = {
+        x0: px0 + best.cand.x0,
+        x1: px0 + best.cand.x1,
+        y0: py0 + best.cand.y0,
+        y1: py0 + best.cand.y1,
+        n: best.cand.n
+      };
+      const led = detectCardLed(imgData, box, titleH);
+      extra.push({
+        name: best.c.name,
+        score: best.c.score,
+        unsure: best.c.score < 0.5 || best.c.margin < 0.05,
+        box,
+        row: ri,
+        led,
+        dimmed: true,
+        fp: encodeFp(best.fp),
+        aspect: best.fp.aspect
+      });
+    }
+  }
+
+  if (!extra.length) return kept;
+  return [...kept, ...extra].sort((a, b) => a.row - b.row || (a.box.x0 + a.box.x1) - (b.box.x0 + b.box.x1));
+}
+
 export function readBoard(imgData, { refs = REFS, pass = 0 } = {}) {
   const { data, width: W, height: H } = imgData;
   const mask = new Uint8Array(W * H);
@@ -215,7 +339,8 @@ export function readBoard(imgData, { refs = REFS, pass = 0 } = {}) {
   const titles = ordered.map(({ box, row }) => {
     const fp = fingerprint(mask, W, box);
     const c = refs.length ? classify(fp, refs) : { name: null, score: 0, margin: 0 };
-    return { name: c.name, score: c.score, unsure: c.score < 0.5 || c.margin < 0.05, box, row, fp: encodeFp(fp), aspect: fp.aspect };
+    const led = detectCardLed(imgData, box, titleH);
+    return { name: c.name, score: c.score, unsure: c.score < 0.5 || c.margin < 0.05, box, row, led, fp: encodeFp(fp), aspect: fp.aspect };
   });
   if (!refs.length) return { titles };
   // Something that looks like no known title is dropped (stray orange art inside a card) — unless it
@@ -224,9 +349,10 @@ export function readBoard(imgData, { refs = REFS, pass = 0 } = {}) {
   const titleRows = new Set(titles.filter(t => t.score >= 0.5).map(t => t.row));
   // Outside such a row only a clear match counts (the small orange READY on Morse Code can pass the
   // size check on a resized screenshot and sit in a row of its own).
+  const kept = titles
+    .filter(t => t.score >= 0.5 || titleRows.has(t.row))
+    .map(t => (t.score > 0.25 ? t : { ...t, name: null, unsure: true, unknown: true }));
   return {
-    titles: titles
-      .filter(t => t.score >= 0.5 || titleRows.has(t.row))
-      .map(t => (t.score > 0.25 ? t : { ...t, name: null, unsure: true, unknown: true }))
+    titles: recoverDimmedTitles(imgData, kept, titleH, refs)
   };
 }

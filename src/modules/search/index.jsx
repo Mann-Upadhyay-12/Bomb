@@ -14,6 +14,7 @@ import { useAnswerGate } from '../../core/useAnswerGate.js';
 import { Dropzone } from '../../core/Dropzone.jsx';
 import { useCardState } from '../../core/room/useCardState.js';
 import { useAirText } from '../../core/airPaste.js';
+import { useSharedSetting } from '../../core/sharedSetting.js';
 import { ModuleLayout } from '../../core/components/ModuleLayout.jsx';
 import { ModuleInput } from '../../core/components/ModuleInput.jsx';
 import { AnswerPanel } from '../../core/components/AnswerPanel.jsx';
@@ -49,13 +50,9 @@ export function SearchModule({ isActive = true }) {
   // picture reads it, the teammates get the grid (core/room/useCardState.js)
   const [gridData, setGridData] = useCardState('grid', () => Array.from({ length: 5 }, () => Array(5).fill('')));
   const [confidence, setConfidence] = useCardState('confidence', () => Array.from({ length: 5 }, () => Array(5).fill(100)));
-  const [wordsText, setWordsText] = useState(() => {
-    try {
-      return localStorage.getItem(SEARCH_WORDS_KEY) || MASTER_SEARCH_WORDS;
-    } catch (e) {
-      return MASTER_SEARCH_WORDS;
-    }
-  });
+  // the word list: saved on this device and, in a room, the room's (roomKeys.js ROOM_KEPT). It used to
+  // be this card's own state + localStorage, so a list pasted by a teammate never reached this app
+  const [wordsText, setWordsText] = useSharedSetting(SEARCH_WORDS_KEY, MASTER_SEARCH_WORDS);
 
   const [sampleIndex, setSampleIndex] = useState(0);
   const [previewUri, setPreviewUri] = useState('');
@@ -162,15 +159,11 @@ export function SearchModule({ isActive = true }) {
     const words = toks.filter(w => /^[A-Za-z]{2,12}$/.test(w));
     if (words.length < 8 || words.length < toks.length * 0.85) return false;
     setWordsText(t);
-    try { localStorage.setItem(SEARCH_WORDS_KEY, t); } catch (e) {}
     return true;
   });
 
   const handleRestoreWords = () => {
     setWordsText(MASTER_SEARCH_WORDS);
-    try {
-      localStorage.setItem(SEARCH_WORDS_KEY, MASTER_SEARCH_WORDS);
-    } catch (e) {}
     showToast(`RESTORED ALL ${MASTER_WORD_COUNT} WORDS ✓`);
   };
 
@@ -392,14 +385,6 @@ export function SearchModule({ isActive = true }) {
               <button
                 className="reset-btn"
                 type="button"
-                style={{ borderColor: 'var(--brass)', color: 'var(--brass)' }}
-                onClick={handleSample}
-              >
-                ⚡ LOAD SAMPLE GRID
-              </button>
-              <button
-                className="reset-btn"
-                type="button"
                 onClick={handleRestoreWords}
               >
                 🔄 RESTORE {MASTER_WORD_COUNT} WORDS
@@ -417,10 +402,7 @@ export function SearchModule({ isActive = true }) {
                 className="search-words-field"
                 style={{ height: '70px', resize: 'vertical', fontSize: '12px', lineHeight: 1.45, fontFamily: 'monospace' }}
                 value={wordsText}
-                onChange={(e) => {
-                  setWordsText(e.target.value);
-                  try { localStorage.setItem(SEARCH_WORDS_KEY, e.target.value); } catch(err) {}
-                }}
+                onChange={(e) => setWordsText(e.target.value)}
                 spellCheck="false"
                 autoComplete="off"
                 placeholder="Paste search target words from manual..."
@@ -428,9 +410,6 @@ export function SearchModule({ isActive = true }) {
             </div>
 
             <div className="search-btn-row">
-              <button type="button" className="bg-btn" onClick={handleSample}>
-                ⚡ LOAD SAMPLE GRID
-              </button>
               <button type="button" className="bg-btn" onClick={handleRestoreWords}>
                 🔄 RESTORE ALL {MASTER_WORD_COUNT} WORDS
               </button>

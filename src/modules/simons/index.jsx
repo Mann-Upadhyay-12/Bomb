@@ -97,7 +97,7 @@ export function SimonsModule({ isActive = true }) {
   const copyFormatted = autoCopy === 'even' ? evenStr : oddStr;
 
   // Tell the group box what this copy's answer is
-  const summary = counted.length ? `ODD ${oddStr} · EVEN ${evenStr}` : '';
+  const summary = counted.length ? `EVEN ${evenStr} · ODD ${oddStr}` : '';
   React.useEffect(() => { if (inst && inst.report) inst.report(summary); }, [summary]);
 
   React.useEffect(() => {
@@ -195,31 +195,34 @@ export function SimonsModule({ isActive = true }) {
     </div>
   );
 
-  const answers = (
-    <>
-    {manualPrompt}
-    {serialPrompt}
-    <div className="simon-answer">
-      {[['odd', 'ODD', 'odd # of modules disarmed', oddSeq, oddStr], ['even', 'EVEN', 'even # of modules disarmed', evenSeq, evenStr]].map(([k, label, sub, seq, str]) => (
-        <div
-          key={k}
-          className={`simon-ans-col ${autoCopy === k ? 'auto' : ''}`}
-          role="button"
-          tabIndex={0}
-          title={`Click to copy the ${label} sequence`}
-          onClick={() => copySeq(label, str)}
-          onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); copySeq(label, str); } }}
-        >
-          <div className="simon-ans-head">
-            <span className="simon-ans-label">{label}</span>
-            <span className="simon-ans-sub">{sub}</span>
-          </div>
-          <div className="simon-ans-row">
-            {seq.length ? seq.map((c, i) => <SimonChip key={i} c={c} />) : <span className="simon-status">{ready || !counted.length ? '—' : !table ? 'needs manual' : 'needs serial'}</span>}
-          </div>
-        </div>
-      ))}
+  // EVEN on the left, ODD on the right (with several copies on a computer the paste area sits between them)
+  const answerCol = ([k, label, sub, seq, str]) => (
+    <div
+      key={k}
+      className={`simon-ans-col ${autoCopy === k ? 'auto' : ''}`}
+      role="button"
+      tabIndex={0}
+      title={`Click to copy the ${label} sequence`}
+      onClick={() => copySeq(label, str)}
+      onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); copySeq(label, str); } }}
+    >
+      <div className="simon-ans-head">
+        <span className="simon-ans-label">{label}</span>
+        <span className="simon-ans-sub">{sub}</span>
+      </div>
+      <div className="simon-ans-row">
+        {seq.length ? seq.map((c, i) => <SimonChip key={i} c={c} />) : <span className="simon-status">{ready || !counted.length ? '—' : !table ? 'needs manual' : 'needs serial'}</span>}
+      </div>
     </div>
+  );
+  const evenCol = answerCol(['even', 'EVEN', 'even # of modules disarmed', evenSeq, evenStr]);
+  const oddCol = answerCol(['odd', 'ODD', 'odd # of modules disarmed', oddSeq, oddStr]);
+  const notes = (manualPrompt || serialPrompt) ? <>{manualPrompt}{serialPrompt}</> : null;
+
+  const answers = multi ? notes : (
+    <>
+    {notes}
+    <div className="simon-answer">{evenCol}{oddCol}</div>
     </>
   );
 
@@ -243,8 +246,8 @@ export function SimonsModule({ isActive = true }) {
               <button className="reset-btn" type="button" onClick={removeLast} disabled={!entries.length}>↶ remove last</button>
               <span className="simon-autocopy">
                 <span className="simon-status">copies:</span>
-                <button type="button" className={`bg-btn ${autoCopy === 'odd' ? 'active' : ''}`} onClick={() => setAutoCopy('odd')}>ODD</button>
                 <button type="button" className={`bg-btn ${autoCopy === 'even' ? 'active' : ''}`} onClick={() => setAutoCopy('even')}>EVEN</button>
+                <button type="button" className={`bg-btn ${autoCopy === 'odd' ? 'active' : ''}`} onClick={() => setAutoCopy('odd')}>ODD</button>
               </span>
             </>
           }
@@ -259,8 +262,9 @@ export function SimonsModule({ isActive = true }) {
         </ModuleInput>
       }
       answers={answers}
+      flank={multi ? { left: evenCol, right: oddCol } : null}
       working={
-        <WorkingPanel title={`STAGES (${counted.length}) — uploads, fixes & rule table`} defaultExpanded>
+        <WorkingPanel title={`STAGES (${counted.length}) — uploads, fixes & rule table`}>
           <SimonsWorking
             entries={entries}
             table={table}
@@ -282,6 +286,6 @@ export const simonsModule = {
   tabLabel: '🔴 SIMON SAYS',
   eyebrow: 'SIMON SAYS SOLVER',
   title: 'Simon Says Vision',
-  sub: 'Paste this game\'s <b>manual table</b> picture (it changes every game), then one GIF per stage — the <b>last flash</b> in it is mapped through that table, using the <b>serial</b> from the top bar (vowel / no vowel). <b>ODD</b> modules disarmed is on the left, <b>EVEN</b> on the right; tap a colour on any stage to fix a misread.',
+  sub: 'Paste this game\'s <b>manual table</b> picture (it changes every game), then one GIF per stage — the <b>last flash</b> in it is mapped through that table, using the <b>serial</b> from the top bar (vowel / no vowel). <b>EVEN</b> modules disarmed is on the left, <b>ODD</b> on the right; tap a colour on any stage to fix a misread.',
   Component: SimonsModule
 };

@@ -32,7 +32,6 @@ export const GAME_MEMORY = [
   ['simon_manual_table', 'Simon table'],
   ['batteries_table', 'Batteries table'],
   ['batteries_timer_sync', ''],
-  ['wireplace_table', 'Wire Placement table'],
   ['laundry_manual', 'Laundry manual'],
   ['button-facts', ''],
 ];

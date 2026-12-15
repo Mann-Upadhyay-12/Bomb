@@ -11,6 +11,7 @@ export const SETTINGS = {
   openLast: { key: 'bb_open_last', fallback: 'on' }, // 'on': open on the module used last
   lastModule: { key: 'bb_last_module', fallback: '' },
   workingPanels: { key: 'bb_working_panels', fallback: 'module' }, // 'module' | 'open' | 'closed'
+  autoCollapsePicker: { key: 'bb_auto_collapse_picker', fallback: 'off' }, // 'off': manual hide · 'on': collapse after picking a module
 };
 
 export const NEEDY_LEADS = [3, 5, 8, 10];

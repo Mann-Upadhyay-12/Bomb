@@ -118,66 +118,96 @@ export function detectMazeWalls(img) {
   return mzWallsFromData(data, W, H).grid;
 }
 
-export function detectMazeDots(img) {
-  const canvas = document.createElement('canvas');
-  canvas.width = img.naturalWidth;
-  canvas.height = img.naturalHeight;
-  const ctx = canvas.getContext('2d');
-  ctx.drawImage(img, 0, 0);
-  const data = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
-  const w = canvas.width, h = canvas.height;
+// ── The defuser's picture (the dark 8×8 grid with the red and yellow dots) ─────────────────────
+// Found where it is (2026-12-13): before, the grid was taken at the fixed spot of a 440×440 picture,
+// so a screenshot of another size or crop put the dots in the wrong cells.
 
-  const gx = 100 * (w / 440), gy = 122 * (h / 440), gw = 240 * (w / 440), gh = 240 * (h / 440);
-  const N = MAZE_SIZE, cw = gw / N, ch = gh / N;
+const lumOf = (r, g, b) => 0.299 * r + 0.587 * g + 0.114 * b;
+const isRedDot = (r, g, b) => r > 180 && g < 100 && b < 100;
+const isYellowDot = (r, g, b) => r > 180 && g > 180 && b < 100;
 
-  let rSX = 0, rSY = 0, rCnt = 0;
-  let ySX = 0, ySY = 0, yCnt = 0;
-
-  for (let py = 0; py < h; py++) {
-    for (let px = 0; px < w; px++) {
-      const idx = (py * w + px) * 4;
-      const r = data[idx], g = data[idx + 1], b = data[idx + 2];
-      if (r > 180 && g < 100 && b < 100) {
-        rSX += px; rSY += py; rCnt++;
-      } else if (r > 180 && g > 180 && b < 100) {
-        ySX += px; ySY += py; yCnt++;
-      }
+/**
+ * The dark grid's box (image px), or null when there's none (a manual's light board, or no maze).
+ * The grid's cells are the same grey as the card's frame, but the grid sits in the card's darker inner
+ * panel: across the middle rows (and columns), the grid starts where that dark panel ends.
+ */
+export function findDotsGrid(data, W, H) {
+  const L = (x, y) => { const i = (y * W + x) * 4; return lumOf(data[i], data[i + 1], data[i + 2]); };
+  // a manual: its light board with the walls
+  let light = 0, tot = 0;
+  for (let y = Math.floor(H * 0.25); y < H * 0.9; y += 2) for (let x = Math.floor(W * 0.2); x < W * 0.8; x += 2) {
+    tot++;
+    const i = (y * W + x) * 4;
+    if (lumOf(data[i], data[i + 1], data[i + 2]) > 165 && data[i] > 150 && data[i + 1] > 150 && data[i + 2] > 150) light++;
+  }
+  if (light > tot * 0.12) return null;
+  const panel = (v) => v >= 24 && v < 40.5;
+  const cellish = (v) => v >= 41;
+  // from the middle outward: the grid's last pixel before a run of the dark panel. (Scanning in from
+  // the picture's side broke on a card cut from a whole-bomb picture: the board's dark background above
+  // the card looks like the panel, so the grid's top was put on the card's frame.)
+  const edge = (len, at, step) => {
+    let run = 0;
+    for (let k = len >> 1; k >= 0 && k < len; k += step) {
+      if (panel(at(k))) { if (++run >= 4) return k - 4 * step; }
+      else run = 0;
     }
+    return -1;
+  };
+  const med = (a) => { const b = a.filter((v) => v >= 0).sort((x, y) => x - y); return b.length >= 5 ? b[b.length >> 1] : -1; };
+  const lefts = [], rights = [], tops = [], bottoms = [];
+  for (let y = Math.floor(H * 0.35); y < H * 0.75; y += 3) {
+    lefts.push(edge(W, (x) => L(x, y), -1));
+    rights.push(edge(W, (x) => L(x, y), 1));
   }
-
-  let startPos = null;
-  let goalPos = null;
-
-  if (rCnt > 0) {
-    const rx = rSX / rCnt, ry = rSY / rCnt;
-    startPos = {
-      r: Math.min(N - 1, Math.max(0, Math.floor((ry - gy) / ch))),
-      c: Math.min(N - 1, Math.max(0, Math.floor((rx - gx) / cw)))
-    };
+  for (let x = Math.floor(W * 0.3); x < W * 0.7; x += 3) {
+    tops.push(edge(H, (y) => L(x, y), -1));
+    bottoms.push(edge(H, (y) => L(x, y), 1));
   }
-  if (yCnt > 0) {
-    const yx = ySX / yCnt, yy = ySY / yCnt;
-    goalPos = {
-      r: Math.min(N - 1, Math.max(0, Math.floor((yy - gy) / ch))),
-      c: Math.min(N - 1, Math.max(0, Math.floor((yx - gx) / cw)))
-    };
-  }
+  const gx = med(lefts), rx = med(rights), gy = med(tops), by = med(bottoms);
+  if (gx < 0 || rx < 0 || gy < 0 || by < 0) return null;
+  const gw = rx - gx + 1, gh = by - gy + 1;
+  if (gw < W * 0.25 || Math.abs(gw - gh) > 0.12 * Math.max(gw, gh)) return null;
+  return { gx, gy, gw, gh };
+}
 
-  return { startPos, goalPos };
+/** Plain image data → { startPos, goalPos, grid } (red = start, yellow = goal; null when not seen). */
+export function mazeDotsFromData(data, W, H) {
+  const found = findDotsGrid(data, W, H);
+  // no grid found: the fixed spot of a 440×440 picture, as before
+  const grid = found || { gx: 100 * (W / 440), gy: 122 * (H / 440), gw: 240 * (W / 440), gh: 240 * (H / 440) };
+  const { gx, gy, gw, gh } = grid;
+  const N = MAZE_SIZE, cw = gw / N, ch = gh / N;
+  // only inside the grid (a red icon elsewhere on a screenshot isn't a dot)
+  const xa = Math.max(0, Math.floor(gx - 2)), xb = Math.min(W, Math.ceil(gx + gw + 2));
+  const ya = Math.max(0, Math.floor(gy - 2)), yb = Math.min(H, Math.ceil(gy + gh + 2));
+  let rSX = 0, rSY = 0, rCnt = 0, ySX = 0, ySY = 0, yCnt = 0;
+  for (let py = ya; py < yb; py++) for (let px = xa; px < xb; px++) {
+    const i = (py * W + px) * 4, r = data[i], g = data[i + 1], b = data[i + 2];
+    if (isRedDot(r, g, b)) { rSX += px; rSY += py; rCnt++; }
+    else if (isYellowDot(r, g, b)) { ySX += px; ySY += py; yCnt++; }
+  }
+  const cell = (sx, sy, n) => (n < 6 ? null : {
+    r: Math.min(N - 1, Math.max(0, Math.floor((sy / n - gy) / ch))),
+    c: Math.min(N - 1, Math.max(0, Math.floor((sx / n - gx) / cw))),
+  });
+  return { startPos: cell(rSX, rSY, rCnt), goalPos: cell(ySX, ySY, yCnt), grid: found };
+}
+
+/** Is it the defuser's picture: a dark grid with a red or yellow dot in it? */
+export function isDotsData(data, W, H) {
+  const grid = findDotsGrid(data, W, H);
+  if (!grid) return false;
+  const d = mazeDotsFromData(data, W, H);
+  return Boolean(d.startPos || d.goalPos);
+}
+
+export function detectMazeDots(img) {
+  const { data, W, H } = imageData(img);
+  return mazeDotsFromData(data, W, H);
 }
 
 export function isDotsImage(img) {
-  const canvas = document.createElement('canvas');
-  canvas.width = img.naturalWidth;
-  canvas.height = img.naturalHeight;
-  const ctx = canvas.getContext('2d');
-  ctx.drawImage(img, 0, 0);
-  const data = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
-  let redCount = 0, yelCount = 0;
-  for (let i = 0; i < data.length; i += 16) {
-    const r = data[i], g = data[i + 1], b = data[i + 2];
-    if (r > 180 && g < 100 && b < 100) redCount++;
-    if (r > 180 && g > 180 && b < 100) yelCount++;
-  }
-  return redCount > 10 || yelCount > 10;
+  const { data, W, H } = imageData(img);
+  return isDotsData(data, W, H);
 }

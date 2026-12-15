@@ -130,7 +130,6 @@ export function BattleshipModule({ isActive = true }) {
               <button className="reset-btn" type="button" onClick={undo} disabled={!shots.length}>↶ undo shot</button>
               <button className="reset-btn" type="button" onClick={newBoard} disabled={!shots.length}>new board</button>
               <button className="reset-btn" type="button" onClick={clearAll} data-card-clear>clear</button>
-              <button className="reset-btn" type="button" style={{ borderColor: 'var(--brass)', color: 'var(--brass)' }} onClick={sample}>⚡ SAMPLE</button>
             </>
           }
         >

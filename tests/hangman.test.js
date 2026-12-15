@@ -174,3 +174,14 @@ test('hangman screenshots: the first picture after a missed first guess (head on
   assert.equal(next.newBomb, true);
   assert.deepEqual(next.guesses, [{ letter: 'R', positions: [] }]);
 });
+
+test('a bare list of 5-letter words is a Hangman list, the Password list is not', () => {
+  const t = `PRANK THANK STEAK SNORE FLANK
+TWEAK SHORE STINK DRANK CLICK
+HATCH CLANK BLINK CRANK FLICK
+STORE CLINK SWORE BRICK CHORE
+CREAK FREAK STICK BRINK SCORE`;
+  assert.equal(looksLikeHangmanList(t), true);
+  assert.equal(parseHangmanWords(t).length, 25);
+  assert.equal(looksLikeHangmanList('BELOW AGAIN STUDY LEARN HEART MUSIC WRITE WOULD START FIRST THERE SMALL'), false);
+});

@@ -119,14 +119,6 @@ export function BalanceModule({ isActive = true }) {
           controls={
             <>
               <button className="reset-btn" type="button" onClick={handleClear} data-card-clear>clear</button>
-              <button
-                className="reset-btn"
-                type="button"
-                style={{ borderColor: 'var(--brass)', color: 'var(--brass)' }}
-                onClick={handleSample}
-              >
-                ⚡ SAMPLE
-              </button>
             </>
           }
         >

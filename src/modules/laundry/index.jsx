@@ -124,12 +124,23 @@ export function LaundryModule({ isActive = true }) {
     return got ? `${from}: ${COUNT_FIELDS.filter(([k]) => next[k] != null).map(([k]) => `${next[k]} ${k}`).join(', ')}${f.serial ? ` · serial ${f.serial}` : ''}` : '';
   };
 
-  const handleText = (text) => {
-    setBotText(text);
-    const f = parseLaundryText(text);
-    const msg = takeFacts(f, '✓ Message');
-    setStatus(msg ? { text: msg, ok: true } : { text: text.trim() ? 'No counts found in that text yet.' : '', ok: text.trim() ? false : null });
-  };
+
+
+const handleText = (text) => {
+  const cleaned = text.replace(/[`*]/g, '');
+
+  setBotText(text);
+  const f = parseLaundryText(cleaned);
+  const msg = takeFacts(f, '✓ Message');
+
+  setStatus(msg
+    ? { text: msg, ok: true }
+    : { text: text.trim() ? 'No counts found in that text yet.' : '', ok: text.trim() ? false : null }
+  );
+};
+
+
+
 
   // A manual picture with the formulas starts the manual over (page 1 / a new game); one without
   // them (page 2) is added to what is there.
@@ -250,7 +261,6 @@ export function LaundryModule({ isActive = true }) {
               <button className="reset-btn" type="button" onClick={handleClear} data-card-clear>clear</button>
               <button className="reset-btn" type="button" style={{ borderColor: 'var(--brass)', color: 'var(--brass)', fontWeight: 600 }} onClick={nextLoad} title="Keep the serial, clear the counts for the next load">↻ next load</button>
               <button className="reset-btn" type="button" onClick={clearManual} disabled={!manualText} title="New game: forget this game's manual">clear manual</button>
-              <button className="reset-btn" type="button" style={{ borderColor: 'var(--brass)', color: 'var(--brass)' }} onClick={handleSample}>⚡ SAMPLE</button>
             </>
           }
         >

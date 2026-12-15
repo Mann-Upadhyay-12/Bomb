@@ -23,7 +23,7 @@
 // gave until someone taps again.
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useRoomCardId } from './roomCardContext.js';
-import { roomPart, roomWrite, inRoom, TAB, sendSoon } from './roomClient.js';
+import { roomPart, roomWrite, inRoom, TAB, sendSoon, liveSoon, cancelSoon, changeTime, ownChange, newerChange, itemChange } from './roomClient.js';
 import { stateKey, stateNameOk, stateOf, READ_NAME, MAX_PUTS } from './roomKeys.js';
 import { setCardStateHooks } from './roomCards.js';
 
@@ -32,10 +32,12 @@ const DEBOUNCE_MS = 300;
 // ── is a person doing this? ─────────────────────────────────────────────────────────────────────
 // True while a user input event is being handled (set in the capture phase, before any handler, and
 // cleared once the event's task is done). A picture read after an await, or an effect reacting to the
-// room, runs later and isn't a person's change.
+// room, runs later and isn't a person's change. On window, not document: a module's own window
+// listener (a text manual pasted in air, core/airPaste.js) stops the event before it reaches the
+// document, and this one is added first (at import), so it still runs before it.
 let userTurn = false;
 let userTimer = null;
-if (typeof document !== 'undefined') {
+if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
   const mark = () => {
     userTurn = true;
     clearTimeout(userTimer);
@@ -43,7 +45,7 @@ if (typeof document !== 'undefined') {
   };
   for (const type of ['click', 'input', 'change', 'keydown', 'keyup', 'paste', 'drop', 'submit',
     'pointerdown', 'pointerup', 'mousedown', 'mouseup', 'touchstart', 'touchend', 'contextmenu']) {
-    document.addEventListener(type, mark, true);
+    window.addEventListener(type, mark, true);
   }
 }
 
@@ -51,6 +53,9 @@ let store = new Map();         // state key → { value }: the room's values thi
 const pending = new Map();     // state key → { timer, value }: ours, waiting to be sent
 const inflight = new Map();    // state key → sends on their way
 const listeners = new Map();   // state key → Set(listener)
+const livePending = new Map(); // state key → typing on its way the fast ways only (between server writes)
+const latest = new Map();      // state key → { t, tab }: the newest change applied here (ours or a teammate's)
+const ownAt = new Map();       // state key → when this app last changed it
 
 function notify(key) { (listeners.get(key) || new Set()).forEach((l) => l()); }
 function notifyAll() { listeners.forEach((set) => set.forEach((l) => l())); }
@@ -65,11 +70,16 @@ function plain(v) {
 }
 
 function queue(key, value) {
+  const c = ownChange();
+  latest.set(key, c);
+  ownAt.set(key, c.t);
+  // the first change goes at once (fast + server), the rest: the fast ways at once, the server every 300 ms
+  if (pending.has(key)) liveSoon(livePending, key, { t: 'put', key, value }, c.t);
   sendSoon(pending, key, value, send, DEBOUNCE_MS);
 }
 async function send(key, value) {
   inflight.set(key, (inflight.get(key) || 0) + 1);
-  try { await roomWrite('put', { key, value }, null, { t: 'put', key, value }); } catch (e) { /* said in the room bar */ }
+  try { await roomWrite('put', { key, value, sent: ownAt.get(key) }, null, { t: 'put', key, value }, { lane: key, replace: true }); } catch (e) { /* said in the room bar */ }
   finally { inflight.set(key, inflight.get(key) - 1); }
 }
 
@@ -104,20 +114,31 @@ function endReading(module, card, id) {
 function flushReading(module, card, r) {
   if (!inRoom()) return;
   const items = [...r.items].map(([key, value]) => ({ key, value }));
+  const c = ownChange();
+  for (const it of items) { latest.set(it.key, c); ownAt.set(it.key, c.t); cancelSoon(livePending, it.key); }
   // a value also waiting to go the usual way (a tap meanwhile) goes in this write
   for (const it of items) { const p = pending.get(it.key); if (p) { clearTimeout(p.timer); pending.delete(it.key); } }
   items.push({ key: stateKey(module, card, READ_NAME), value: r.latest });
   const keep = items.slice(-MAX_PUTS);
   for (const it of keep) inflight.set(it.key, (inflight.get(it.key) || 0) + 1);
   store.set(stateKey(module, card, READ_NAME), { value: r.latest });
-  roomWrite('puts', { module, card, items: keep }, null, { t: 'puts', key: `card:${module}:${card}`, items: keep })
+  // a card's readings go in order (no replacing: each may hold values the next doesn't)
+  roomWrite('puts', { module, card, items: keep, sent: c.t }, null, { t: 'puts', key: `card:${module}:${card}`, items: keep }, { lane: `puts:${module}:${card}` })
     .catch(() => {})
     .finally(() => { for (const it of keep) inflight.set(it.key, inflight.get(it.key) - 1); });
 }
 
-function applyRemote(key, value) {
+// change: when it was made ({ t, tab }): a teammate's live message (changeTime) or a saved item of the
+// room (itemChange: a join or a re-read). The newer change wins, the same in every app (roomClient.js
+// newerChange); a re-read no longer puts back a value a teammate has changed since.
+function applyRemote(key, value, change = null) {
   if (!stateOf(key)) return;
-  if (pending.has(key) || inflight.get(key)) return; // ours is newer
+  if (change && Number.isFinite(change.t)) {
+    if (!newerChange(change, latest.get(key))) return;
+    latest.set(key, change);
+    cancelSoon(pending, key); // ours is older: don't send it after theirs
+    cancelSoon(livePending, key);
+  } else if (pending.has(key) || inflight.get(key)) return; // ours is on its way: newer
   store.set(key, { value });
   notify(key);
 }
@@ -149,6 +170,10 @@ setCardStateHooks({
 function dropAll() {
   pending.forEach((p) => clearTimeout(p.timer));
   pending.clear();
+  livePending.forEach((p) => clearTimeout(p.timer));
+  livePending.clear();
+  latest.clear();
+  ownAt.clear();
   reading.forEach((r) => r.ids.forEach(clearTimeout));
   reading.clear();
   store = new Map();
@@ -158,13 +183,14 @@ function dropAll() {
 roomPart({
   onItems(items, { first }) {
     if (first) store = new Map();
-    for (const it of items) if (it.key.startsWith('state:')) applyRemote(it.key, it.value);
+    for (const it of items) if (it.key.startsWith('state:')) applyRemote(it.key, it.value, itemChange(it));
     if (first) notifyAll();
   },
   onMessage(msg) {
     if (msg.t === 'puts' && Array.isArray(msg.items)) {
       if (msg.tab === TAB) return;
-      for (const it of msg.items) if (it && typeof it.key === 'string') applyRemote(it.key, it.value);
+      const c = changeTime(msg);
+      for (const it of msg.items) if (it && typeof it.key === 'string') applyRemote(it.key, it.value, c);
       return;
     }
     if (msg.t === 'clear' && msg.key) {
@@ -174,7 +200,7 @@ roomPart({
     }
     if (msg.t !== 'put' || !msg.key || !msg.key.startsWith('state:')) return;
     if (msg.tab === TAB) return; // our own, back from the server
-    applyRemote(msg.key, msg.value);
+    applyRemote(msg.key, msg.value, changeTime(msg));
   },
   onNewGame: dropAll,
   onLeave: dropAll,

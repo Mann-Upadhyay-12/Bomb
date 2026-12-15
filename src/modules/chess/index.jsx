@@ -38,6 +38,9 @@ const describe = (m) => (m.mate != null
   ? (m.mate < 0 ? `gets mated in ${-m.mate}` : `mates in ${m.mate}`)
   : `${m.cp >= 0 ? '+' : ''}${(m.cp / 100).toFixed(1)}`);
 
+// Answers are given in UCI (d1f7), SAN (Qxf7#) only as a note: the game's bot sometimes chokes on SAN's
+// + and # (user, 2026-11-28). A move is still checked legal on the board (legalSan) before it's shown.
+
 // Never shown: a move that isn't legal on the board that was asked about
 const MISFIT = (uci) => `engine answer ${uci} doesn't fit this board — press ▶ SOLVE BEST MOVE again`;
 
@@ -51,7 +54,7 @@ function blunderOf(fen, list) {
   if (!san) return { bad: MISFIT(worst.uci) };
   return {
     san, uci: worst.uci,
-    also: ties.slice(1).map(m => legalSan(fen, m.uci)).filter(Boolean),
+    also: ties.slice(1).filter(m => legalSan(fen, m.uci)).map(m => m.uci),
     what: describe(worst), bestWhat: describe(best), count: list.length
   };
 }
@@ -71,7 +74,7 @@ export function ChessModule({ isActive = true }) {
 
   const [activeTarget, setActiveTarget] = useState('white');
   // The module asks for White's OR Black's move: both are solved and shown side by side
-  const [moves, setMoves] = useState({}); // { w: { san } | { bad, impossible? }, b: … }
+  const [moves, setMoves] = useState({}); // { w: { san, uci } | { bad, impossible? }, b: … }
   // …or for White's OR Black's blunder (the worst move): every move is scored, the worst kept
   const [blunders, setBlunders] = useState({}); // { w: { san, uci, also, what, bestWhat, count } | { bad, impossible? }, b: … }
   const inst = useInstance();
@@ -125,7 +128,7 @@ export function ChessModule({ isActive = true }) {
         if (uci === SUPERSEDED) return; // a newer search replaced this one
         const san = uci && uci !== '(none)' ? legalSan(fen, uci) : null;
         out[s] = san
-          ? { san }
+          ? { san, uci }
           : { bad: uci === null ? 'engine unavailable / timed out' : uci === '(none)' ? 'no legal move' : MISFIT(uci) };
         setMoves({ ...out });
       }
@@ -137,11 +140,11 @@ export function ChessModule({ isActive = true }) {
     // Copied straight away only when one side can be the one to move; otherwise click the side asked for
     const possible = sides.filter(s => !out[s].impossible);
     const one = possible.length === 1 ? possible[0] : null;
-    const san = one && out[one].san ? out[one].san : '';
-    const ready = san ? `Ready ✓ — only ${SIDE_NAME[one]} can be to move` : one ? `⚠️ ${out[one].bad}` : 'Ready ✓ — click the answer the module asks for to copy it';
+    const move = one && out[one].uci ? out[one].uci : '';
+    const ready = move ? `Ready ✓ — only ${SIDE_NAME[one]} can be to move` : one ? `⚠️ ${out[one].bad}` : 'Ready ✓ — click the answer the module asks for to copy it';
     if (activeRef.current) {
-      setLastCopyString(san);
-      if (san && copyOnDecode) copy(san);
+      setLastCopyString(move);
+      if (move && copyOnDecode) copy(move);
     }
 
     // then the blunders: score every legal move and take the worst
@@ -270,19 +273,23 @@ export function ChessModule({ isActive = true }) {
   const copyItems = [];
   if (moves.w || moves.b) {
     for (const s of ['w', 'b']) {
-      if (moves[s] && moves[s].san) copyItems.push({ label: `COPY ${SIDE_NAME[s].toUpperCase()}'S MOVE (${moves[s].san})`, value: moves[s].san });
+      if (moves[s] && moves[s].uci) copyItems.push({ label: `COPY ${SIDE_NAME[s].toUpperCase()}'S MOVE (${moves[s].uci})`, value: moves[s].uci });
     }
     for (const s of ['w', 'b']) {
       const b = blunders[s];
-      if (b && b.san) copyItems.push({ label: `COPY ${SIDE_NAME[s].toUpperCase()}'S BLUNDER (${b.san}${b.uci !== b.san ? ` / ${b.uci}` : ''})`, value: b.san });
+      if (b && b.uci) copyItems.push({ label: `COPY ${SIDE_NAME[s].toUpperCase()}'S BLUNDER (${b.uci})`, value: b.uci });
+    }
+    // the same moves in SAN, for a bomb that wants it
+    for (const s of ['w', 'b']) {
+      if (moves[s] && moves[s].san) copyItems.push({ label: `COPY ${SIDE_NAME[s].toUpperCase()}'S MOVE AS SAN (${moves[s].san})`, value: moves[s].san });
     }
     for (const s of ['w', 'b']) copyItems.push({ label: `COPY FEN (${SIDE_NAME[s]} to move)`, value: toFen(merged, s) });
   }
 
   const stampStats = `ENGINE: ${engineStatus} | PIECES: ${merged.filter(Boolean).length}`;
   // one line for this card's box when several Chess modules are grouped
-  const summary = ['w', 'b'].filter(s => moves[s] && moves[s].san)
-    .map(s => `${SIDE_ICON[s]} ${moves[s].san}${blunders[s] && blunders[s].san ? ` ✗${blunders[s].san}` : ''}`).join('  ');
+  const summary = ['w', 'b'].filter(s => moves[s] && moves[s].uci)
+    .map(s => `${SIDE_ICON[s]} ${moves[s].uci}${blunders[s] && blunders[s].uci ? ` ✗${blunders[s].uci}` : ''}`).join('  ');
   React.useEffect(() => { if (inst && inst.report) inst.report(summary); }, [summary]);
   const sidePanel = (s) => {
     const m = moves[s];
@@ -290,10 +297,10 @@ export function ChessModule({ isActive = true }) {
       <AnswerPanel
         report={false}
         label={`${SIDE_ICON[s]} ${SIDE_NAME[s].toUpperCase()} TO MOVE`}
-        answers={m && m.san ? [m.san] : []}
-        copyValue={m && m.san ? m.san : null}
+        answers={m && m.uci ? [m.uci] : []}
+        copyValue={m && m.uci ? m.uci : null}
         placeholder={!m ? (merged.some(Boolean) ? '…' : '— — —') : m.impossible ? 'NOT POSSIBLE' : '—'}
-        stats={m && !m.san ? (m.impossible ? `${SIDE_NAME[s === 'w' ? 'b' : 'w']} is in check` : m.bad) : null}
+        stats={m && m.uci ? `SAN ${m.san}` : m ? (m.impossible ? `${SIDE_NAME[s === 'w' ? 'b' : 'w']} is in check` : m.bad) : null}
       />
     );
   };
@@ -303,10 +310,10 @@ export function ChessModule({ isActive = true }) {
       <AnswerPanel
         report={false}
         label={`${SIDE_ICON[s]} ${SIDE_NAME[s].toUpperCase()}'S BLUNDER`}
-        answers={b && b.san ? [b.san] : []}
-        copyValue={b && b.san ? b.san : null}
+        answers={b && b.uci ? [b.uci] : []}
+        copyValue={b && b.uci ? b.uci : null}
         placeholder={!b ? (merged.some(Boolean) ? '…' : '— — —') : b.impossible ? 'NOT POSSIBLE' : '—'}
-        stats={b ? (b.san ? `${b.what} · best move ${b.bestWhat}` : b.impossible ? `${SIDE_NAME[s === 'w' ? 'b' : 'w']} is in check` : b.bad) : null}
+        stats={b ? (b.uci ? `SAN ${b.san} · ${b.what} · best move ${b.bestWhat}` : b.impossible ? `${SIDE_NAME[s === 'w' ? 'b' : 'w']} is in check` : b.bad) : null}
       />
     );
   };
@@ -336,14 +343,6 @@ export function ChessModule({ isActive = true }) {
             <>
               <button className="reset-btn" type="button" onClick={handleClear} data-card-clear>
                 clear
-              </button>
-              <button
-                className="reset-btn"
-                type="button"
-                style={{ borderColor: 'var(--brass)', color: 'var(--brass)' }}
-                onClick={handleSamplePuzzle}
-              >
-                ⚡ SAMPLE PUZZLE (Mate in 1)
               </button>
               <button
                 className="reset-btn"

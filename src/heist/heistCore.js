@@ -4,7 +4,7 @@
 /* eslint-disable */
 import { createCaptchaVision } from './captcha/captchaVision.js';
 import { SPEC as CAPTCHA_SPEC } from './captcha/captchaSpec.js';
-import { warmImageHosts, dragHasLink, isInternalDrag } from '../utils/image.js';
+import { warmImageHosts, dragHasLink, isInternalDrag, dropEffectFor } from '../utils/image.js';
 import { startingAutocopy, saveAutocopy } from '../core/autocopy.js';
 import { SKINS, isSkin, loadSkinFont } from '../core/skins.js';
 let mounted = false;
@@ -3228,13 +3228,13 @@ global.NumericVision={recognize,version:'1.1.0'};
   // time, in arrival order. Before, a second image arriving while the first was still decoding cancelled it,
   // so multi-file uploads, multi-file drops and rapid pastes only kept the last screenshot.
   let loadChain = Promise.resolve();
-  function loadFromSource(srcObj, name = 'Image') {
-    const run = loadChain.then(() => loadOne(srcObj, name));
+  function loadFromSource(srcObj, name = 'Image', opts = {}) {
+    const run = loadChain.then(() => loadOne(srcObj, name, opts));
     loadChain = run.catch(() => {});
     return run;
   }
 
-  async function loadOne(srcObj, name = 'Image') {
+  async function loadOne(srcObj, name = 'Image', opts = {}) {
     if (!srcObj) return;
     if (srcObj.type === 'file' && srcObj.file && srcObj.file.size > MAX_IMAGE_BYTES){ failDecode('That image is larger than 30 MB. Crop or shrink it first.'); return; }
     // Decode first, then decide where the image belongs. Nothing on screen is cleared until we know it is not
@@ -3254,6 +3254,7 @@ global.NumericVision={recognize,version:'1.1.0'};
           // Map shots are additive, so they are never dropped as "stale".
           mainView.hidden = false; aboutView.hidden = true;
           if (mode !== 'map') setMode('map', { decode: false, preserve: true }); // All -> Map (keeps the current answer)
+          if (opts.slot >= 1 && opts.slot <= slots.length && opts.slot - 1 !== curSlot) setSlot(opts.slot - 1);
           addMapDrawable(drawable);
           return;
         }
@@ -3311,33 +3312,44 @@ global.NumericVision={recognize,version:'1.1.0'};
     // d.mode: the puzzle type the file name says (locksmith-morse → morse). Reading in that mode skips All's
     // "is it Morse or Binary?" doubt. If it fails there, the image is read again in All. Afterwards the app
     // goes back to All, so your own pastes keep auto-detecting.
-    const startMode = mode;
-    const hinted = d.mode && d.mode !== mode && descriptions[d.mode] ? d.mode : null;
+    const targetMode = d.mode && descriptions[d.mode] ? d.mode : (mode === 'map' ? null : 'all');
+    const hinted = targetMode && targetMode !== mode ? targetMode : null;
     const read = async (m) => {
       if (m && m !== mode) setMode(m, { decode: false });
       const before = state.result;
-      await loadBlob(blob, d.name || 'Discord image');
+      await loadBlob(blob, d.name || 'Discord image', { slot: d.slot });
       if (mode === 'map') return { ok: true, map: true, text: '' };
       const r = state.result;
-      if (!r || r === before || !r.ok) return { ok: false, error: hint.textContent || 'Could not read the image' };
+      if (!r || r === before || !r.ok) return { ok: false, error: hint.textContent || 'Could not read the image', debug: { mode } };
       const kind = r.type || mode;
+      // why the app was sure or unsure — the extension logs this (its console and popup → Save log)
+      const pct = c => Math.round((Number(c) || 0) * 100);
+      const debug = {
+        mode, confidence: pct(r.confidence), reading: String(r.reading || r.output || '').slice(0, 120),
+        candidates: (r.candidates || []).slice(0, 5).map(c => `${c.type} ${pct(c.confidence)}% ${String(c.output || '').slice(0, 60)}`),
+        conflicting: (r.conflicting || []).map(c => `${c.type} ${pct(c.confidence)}%`),
+        why: !r.needsReview ? '' : (r.conflicting && r.conflicting.length) ? 'another puzzle type scored almost as high'
+          : kind === 'captcha' ? 'captcha net below its threshold, or the picture is an unexpected size'
+          : `confidence ${pct(r.confidence)}% is under 78%`
+      };
       return {
-        ok: true, text: answerToCopy, needsReview: !!r.needsReview, kind,
+        ok: true, text: answerToCopy, needsReview: !!r.needsReview, kind, debug,
         words: kind === 'words' ? { ...wordsAnswers } : null,
+        colors: kind === 'colortext' ? { ...colorAnswers } : null,
         sorted: kind === 'sort' ? { asc: answerToCopy, desc: answerDescToCopy } : null,
         letters: kind === 'caesar' ? (r.reading || r.text || '').replace(/[^A-Za-z]/g, '').toUpperCase() : ''
       };
     };
     (async () => {
       let res = await read(hinted);
-      if (!res.ok && hinted) res = await read('all');
-      if (startMode === 'all' && mode !== 'all' && mode !== 'map') setMode('all', { preserve: true });
+      if (!res.ok && hinted && hinted !== 'all') res = { ...(await read('all')), firstTry: { mode: hinted, error: res.error || '' } };
+      if (mode !== 'all' && mode !== 'map') setMode('all', { preserve: true });
       reply(res);
     })().catch(err => reply({ ok: false, error: String((err && err.message) || err) }));
   });
 
-  function loadBlob(blob, name = 'Pasted image') {
-    return loadFromSource({ type: 'file', file: blob }, name);
+  function loadBlob(blob, name = 'Pasted image', opts = {}) {
+    return loadFromSource({ type: 'file', file: blob }, name, opts);
   }
 
   function unpackSource(raw){
@@ -3623,7 +3635,7 @@ global.NumericVision={recognize,version:'1.1.0'};
   });
   window.addEventListener('dragover', event => {
     if (!isDroppable(event.dataTransfer)) return;
-    event.preventDefault(); if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy';
+    event.preventDefault(); if (event.dataTransfer) event.dataTransfer.dropEffect = dropEffectFor(event.dataTransfer);
   });
   window.addEventListener('dragleave', () => {
     dragDepth = Math.max(0, dragDepth - 1);

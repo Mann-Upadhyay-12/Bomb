@@ -10,7 +10,7 @@ export function WorkingPanel({
   title = 'WORKING / SOLUTION LOGIC',
   legend = null,
   collapsible = true,
-  defaultExpanded = true,
+  defaultExpanded = false,
   children
 }) {
   // Several copies side by side: start collapsed so every card's answer fits on one screen

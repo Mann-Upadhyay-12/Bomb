@@ -36,3 +36,11 @@
 }
 .dz-touch { margin-top: 4px; font-family: ui-monospace, Consolas, monospace; font-size: 11.5px; color: var(--ink-soft); }
 .dz-touch b { color: var(--ink); }
+/* the picture check (core/pictureCheck.js): another module's picture, and a whole-bomb picture */
+.dz-anyway { margin-left: 6px; font: inherit; font-weight: 700; color: var(--brass); background: none; border: 1px solid var(--brass); border-radius: 4px; padding: 1px 6px; cursor: pointer; }
+.dz-board-note { margin-top: 6px; font-family: ui-monospace, Consolas, monospace; font-size: 11.5px; color: var(--brass); }
+/* a module that crashed (ModuleErrorBoundary): only its card says so */
+.module-crash { border: 1px solid #F87171; border-radius: 10px; padding: 18px; margin: 12px 0; background: rgba(248, 113, 113, 0.06); display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+.module-crash-title { font-weight: 800; letter-spacing: .06em; color: #F87171; }
+.module-crash-text { color: var(--ink-soft); font-size: 13px; }
+.module-crash-detail { font-family: ui-monospace, Consolas, monospace; font-size: 11px; color: var(--ink-soft); opacity: .8; }

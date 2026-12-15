@@ -67,6 +67,34 @@ test('level: the full 36-module board (23 Nov) — every title, in board order',
     'Piano', 'Circuit', "Rubik's Cube", 'Pressure', 'Password', 'Maze'
   ]);
   assert.deepEqual(r.titles.filter(t => t.unsure).map(t => t.name), []);
+  // Breaker and Bluescreen have green lights from the start; the 34 other modules have red lights
+  assert.deepEqual(r.titles.filter(t => t.led === 'green').map(t => t.name), ['Breaker', 'Bluescreen']);
+  assert.equal(r.titles.filter(t => t.led === 'red').length, 34);
+});
+
+test('level: dimmed (power-cycled) card title and dimmed green LED are still recovered', () => {
+  const src = readPng(new URL('./fixtures/level_board_mines.png', import.meta.url));
+  const data = new Uint8ClampedArray(src.data);
+  // Darken slot 0 (Search, x=0..305, y=0..305) to ~24% and give its top-right LED a dimmed green glow
+  for (let y = 0; y < 305; y++) {
+    for (let x = 0; x < 305; x++) {
+      const i = (y * src.width + x) * 4;
+      data[i] = Math.round(data[i] * 0.22 + 12);
+      data[i + 1] = Math.round(data[i + 1] * 0.22 + 13);
+      data[i + 2] = Math.round(data[i + 2] * 0.22 + 16);
+    }
+  }
+  for (let y = 38; y <= 54; y++) {
+    for (let x = 282; x <= 296; x++) {
+      const i = (y * src.width + x) * 4;
+      data[i] = 22; data[i + 1] = 55; data[i + 2] = 36;
+    }
+  }
+  const r = readBoard({ data, width: src.width, height: src.height }, { pass: 1 });
+  assert.equal(r.titles.length, 9);
+  assert.equal(r.titles[0].name, 'Search');
+  assert.equal(r.titles[0].led, 'green');
+  assert.equal(r.titles[0].dimmed, true);
 });
 
 test('level: a red board means batteries; grey boards do not', async () => {
@@ -82,4 +110,47 @@ test('level: a red board means batteries; grey boards do not', async () => {
   for (const f of ['level_board_gamma.png', 'level_board_mines.png', 'level_board_queens.png']) {
     assert.equal(boardIsRed(readPng(new URL(`./fixtures/${f}`, import.meta.url))).red, false, f);
   }
+});
+
+test('level: the board\'s timer is read (06:00 under Epsilon, 02:00 under Gamma, 08:00 serif under Retrograde)', async () => {
+  const { readTimer } = await import('../src/core/level/timerVision.js');
+  const { boardIsRed } = await import('../src/core/level/levelVision.js');
+  const eps = readPng(new URL('./fixtures/level_board_timer.png', import.meta.url));
+  const t = readTimer(eps);
+  assert.equal(t && t.sec, 360);
+  assert.equal(t.text, '6:00');
+  assert.equal(t.unsure, false);
+  const gamma = readTimer(readPng(new URL('./fixtures/level_board_gamma.png', import.meta.url)));
+  assert.equal(gamma && gamma.sec, 120);
+  assert.equal(gamma.unsure, false);
+  // the board above it still reads, in order (the red LEDs aren't a timer)
+  const r = readBoard({ data: eps.data, width: eps.width, height: eps.height }, { pass: 1 });
+  assert.deepEqual(r.titles.map(x => x.name), ['Breaker', 'Mines', 'The Eye', 'Blackjack', 'Pipes', 'Astrology', 'Diagram']);
+
+  // Newer boards render the timer in DejaVu Serif Bold (same font as the title/Mora line)
+  const retro = readPng(new URL('./fixtures/level_board_timer_serif.png', import.meta.url));
+  const tr = readTimer(retro);
+  assert.equal(tr && tr.sec, 480);
+  assert.equal(tr.text, '8:00');
+  assert.equal(tr.unsure, false);
+  assert.equal(boardIsRed(retro).red, true);
+  const rr = readBoard({ data: retro.data, width: retro.width, height: retro.height }, { pass: 1 });
+  assert.deepEqual(rr.titles.map(x => x.name), ['Search', 'Piano', 'Echo', 'The Eye', 'Battleship', 'Bluescreen', 'Hangman']);
+});
+
+test('level: boards cropped above the timer (and a red board) have none', async () => {
+  const { readTimer } = await import('../src/core/level/timerVision.js');
+  for (const f of ['level_board_full', 'level_board_mines', 'level_board_queens']) {
+    assert.equal(readTimer(readPng(new URL(`./fixtures/${f}.png`, import.meta.url))), null, f);
+  }
+});
+
+test('level: START LEVEL\'s clock waits 3 s at the board\'s time, then counts down', async () => {
+  const { bombSecondsLeft, bombStartsIn } = await import('../src/core/bombClock.js');
+  const clock = { at: 10000, sec: 360 }; // pressed at 7000 with a 3 s delay
+  assert.equal(bombStartsIn(clock, 7000), 3);
+  assert.equal(bombSecondsLeft(clock, 7000), 360); // holds 6:00, not 6:03
+  assert.equal(bombStartsIn(clock, 9999), 1);
+  assert.equal(bombStartsIn(clock, 10000), 0);
+  assert.equal(bombSecondsLeft(clock, 11000), 359);
 });

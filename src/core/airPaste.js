@@ -6,6 +6,7 @@
 
 import { useEffect, useRef } from 'react';
 import { discordPlain } from '../utils/discordText.js';
+import { pictureInHtml } from '../utils/image.js';
 
 const EVENT = 'bv-air-paste';
 export const AIR_PASTE_EVENT = EVENT;
@@ -75,7 +76,7 @@ export function airText(e) {
  * no further); false lets it go on (to the picture box). Listens only while `active` (the module's
  * tab is open — in a group of cards, the selected card).
  */
-export function useAirText(active, take) {
+export function useAirText(active, take, { passPictures = false } = {}) {
   const latest = useRef(take);
   latest.current = take;
   useEffect(() => {
@@ -84,6 +85,9 @@ export function useAirText(active, take) {
       if (e.defaultPrevented) return; // a group's manual bar took it
       const t = airText(e);
       if (t == null || !latest.current(t)) return;
+      // passPictures: words copied together with a picture (a Discord message + its image, as an
+      // <img> in the HTML) — the words are taken here, the picture still goes on to the picture box
+      if (passPictures && pictureInHtml(e.clipboardData && e.clipboardData.getData('text/html'))) return;
       e.preventDefault();
       e.stopImmediatePropagation();
     };

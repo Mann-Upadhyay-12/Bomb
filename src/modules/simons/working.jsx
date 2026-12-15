@@ -9,7 +9,7 @@ export function SimonChip({ c, sm = false }) {
 
 /**
  * Stage log for one Simon module: every upload with its thumbnail, the colour read from it,
- * what it maps to (ODD | EVEN) and one-tap R/B/Y/G buttons to fix a misread.
+ * what it maps to (EVEN | ODD) and one-tap R/B/Y/G buttons to fix a misread.
  * table = this game's manual table (null = not pasted yet); vowel = does the serial have a vowel
  * (null = no serial yet). Without both, no mapping is shown.
  */
@@ -48,7 +48,7 @@ export function SimonsWorking({
                 <div className="simon-ent-body">
                   <div className="simon-ent-read">
                     {e.color
-                      ? <><SimonChip c={e.color} sm /> <b>{SINAMES[e.color]}</b>{rules && <> → <span className="simon-ent-map">ODD <SimonChip c={rules.odd[e.color]} sm /> EVEN <SimonChip c={rules.even[e.color]} sm /></span></>}</>
+                      ? <><SimonChip c={e.color} sm /> <b>{SINAMES[e.color]}</b>{rules && <> → <span className="simon-ent-map">EVEN <SimonChip c={rules.even[e.color]} sm /> ODD <SimonChip c={rules.odd[e.color]} sm /></span></>}</>
                       : <span className="simon-status warn">no glow found — pick the colour</span>}
                   </div>
                   {!compact && <div className="simon-status">{e.note}</div>}

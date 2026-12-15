@@ -41,6 +41,14 @@ export function LogicModule({ isActive = true }) {
   const vars = useMemo(() => ({ ...DEFAULT_VARS, ...parseManualText(savedVars) }), [savedVars]);
   const setVars = (next) => setSavedVars(varsText(typeof next === 'function' ? next(vars) : next));
   const [manualText, setManualText] = useState(savedVars);
+  // the P–T values changed from outside this box (a teammate's paste in a room, Sample, New game): the
+  // box shows them. Before, it kept its own text, so a teammate's values were used but never shown
+  const typedVars = React.useRef(savedVars);
+  React.useEffect(() => {
+    if (savedVars === typedVars.current) return;
+    typedVars.current = savedVars;
+    setManualText(savedVars);
+  }, [savedVars]);
   // Start empty so opening the tab doesn't silently overwrite the clipboard
   const [stages, setStages] = useState(['', '', '', '', '']);
   const [activeStageIdx, setActiveStageIdx] = useState(0);
@@ -53,7 +61,9 @@ export function LogicModule({ isActive = true }) {
     setManualText(text);
     const updates = parseManualText(text);
     if (Object.keys(updates).length === 0) return;
-    setVars(prev => ({ ...prev, ...updates }));
+    const next = varsText({ ...vars, ...updates });
+    typedVars.current = next; // this box's own change: keep what was typed in it
+    setSavedVars(next);
   };
 
   // the manual's "P = T, Q = F …" pasted anywhere on the page (Ctrl+V, no text box)
@@ -240,14 +250,6 @@ onImage={(img, dataUri, fileBlob) => {
                 onClick={handleClear} data-card-clear
               >
                 clear
-              </button>
-              <button
-                className="reset-btn"
-                type="button"
-                style={{ borderColor: 'var(--brass)', color: 'var(--brass)' }}
-                onClick={handleSample}
-              >
-                ⚡ SAMPLE
               </button>
             </>
           }

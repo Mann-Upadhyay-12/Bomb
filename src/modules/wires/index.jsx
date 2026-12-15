@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useId } from 'react';
-import { WIRE_COLORS, WIRE_SWATCH, SAMPLE_MANUAL, parseWiresManual, solveWires } from './wiresSolver.js';
+import { WIRE_COLORS, WIRE_SWATCH, SAMPLE_MANUAL, parseWiresManual, solveWires, wiresCountFacts, wiresCounts } from './wiresSolver.js';
 import { readWiresImage } from './wiresVision.js';
 import { useAppState } from '../../core/AppStateContext.jsx';
 import { useClipboard } from '../../core/useClipboard.js';
@@ -8,6 +8,7 @@ import { useSharedSetting } from '../../core/sharedSetting.js';
 import { useBombSerial } from '../../core/bombSerial.js';
 import { manualBoxPaste } from '../../core/airPaste.js';
 import { useInstance } from '../../core/InstanceContext.jsx';
+import { useLevel, levelModuleCounts } from '../../core/LevelContext.js';
 import { Dropzone } from '../../core/Dropzone.jsx';
 import { ModuleLayout } from '../../core/components/ModuleLayout.jsx';
 import { ModuleInput } from '../../core/components/ModuleInput.jsx';
@@ -18,6 +19,7 @@ import { WorkingPanel } from '../../core/components/WorkingPanel.jsx';
 export const WIRES_MANUAL_KEY = 'bombvision_wires_manual';
 const KEY = WIRES_MANUAL_KEY;
 const ordinal = (n) => ['', '1st', '2nd', '3rd', '4th', '5th', '6th'][n] || `${n}th`;
+const COUNT_LABELS = { total: 'MODULES ON THE BOMB', needy: 'NEEDY MODULES', nonNeedy: 'NON-NEEDY MODULES' };
 
 export function WiresModule({ isActive = true }) {
   const { copyOnDecode, setLastCopyString, setLastImage } = useAppState();
@@ -32,10 +34,15 @@ export function WiresModule({ isActive = true }) {
   const [wires, setWires] = useState([]);
   const [status, setStatus] = useState({ text: '', ok: null });
   const [previewUri, setPreviewUri] = useState('');
+  // the number of modules: the open level's bomb knows it; typed here it wins (ALL MODULES: no level)
+  const [typedCounts, setTypedCounts] = useState({ total: '', needy: '', nonNeedy: '' });
+  const fromLevel = levelModuleCounts(useLevel());
 
   const parsed = parseWiresManual(manual);
   const counts = [3, 4, 5, 6].filter(n => parsed.sections[n] && parsed.sections[n].length);
-  const r = solveWires(parsed, wires, serial);
+  const countFacts = wiresCountFacts(parsed);
+  const moduleCounts = wiresCounts(typedCounts, fromLevel);
+  const r = solveWires(parsed, wires, serial, moduleCounts);
   const cutIdx = r.cut;
   const answer = cutIdx >= 0 ? `Cut wire ${cutIdx + 1} (${wires[cutIdx]})` : '';
 
@@ -69,7 +76,9 @@ export function WiresModule({ isActive = true }) {
     : !wires.length ? 'PASTE THE WIRES PICTURE'
     : wires.length < 3 ? 'ADD THE WIRES (3–6)'
     : !r.section ? `NO ${wires.length}-WIRE SECTION IN THE MANUAL`
-    : r.blocked ? (blockedBy.some(c => c.serial) ? 'NEED: SERIAL' : `RULE ${r.blocked.n} UNCLEAR — CHECK IT BELOW`)
+    : r.blocked ? (blockedBy.some(c => c.serial) ? 'NEED: SERIAL'
+      : blockedBy.some(c => c.fact) ? 'NEED: NUMBER OF MODULES (OPEN THE LEVEL OR TYPE IT)'
+      : `RULE ${r.blocked.n} UNCLEAR — CHECK IT BELOW`)
     : r.match && !r.match.cut ? `RULE ${r.match.n}: CUT NOT UNDERSTOOD`
     : r.match ? 'THAT WIRE ISN\'T THERE — CHECK THE COLOURS'
     : 'NO RULE MATCHED';
@@ -94,7 +103,6 @@ export function WiresModule({ isActive = true }) {
           controls={
             <>
               <button className="reset-btn" type="button" onClick={handleClear} data-card-clear>clear</button>
-              <button className="reset-btn" type="button" style={{ borderColor: 'var(--brass)', color: 'var(--brass)' }} onClick={handleSample}>⚡ SAMPLE</button>
             </>
           }
         >
@@ -119,6 +127,17 @@ export function WiresModule({ isActive = true }) {
                 <span>SERIAL (all bombs)</span>
                 <input type="text" className="search-words-field" value={serial} placeholder="E1ZQGHV1" spellCheck="false" autoComplete="off" onChange={(e) => setSerial(e.target.value)} />
               </label>
+              {countFacts.map(k => {
+                const auto = typedCounts[k] === '' && Number.isFinite(moduleCounts[k]);
+                return (
+                  <label key={k} className="btn-fact" title={fromLevel && typedCounts[k] === '' ? 'From the open level: every card on the bomb counts, the ones this app can\'t solve too. Type a number to change it.' : 'Open the level, or type the number'}>
+                    <span>{COUNT_LABELS[k]}{auto && fromLevel ? ' · LEVEL' : ''}</span>
+                    <input type="number" min="0" inputMode="numeric" className="search-words-field"
+                      value={typedCounts[k]} placeholder={auto ? String(moduleCounts[k]) : '—'}
+                      onChange={(e) => { const v = e.target.value; setTypedCounts(p => ({ ...p, [k]: v })); }} />
+                  </label>
+                );
+              })}
             </div>
             <div className="search-config-row">
               <span className="search-config-label" style={{ margin: 0 }}>WIRES LEFT → RIGHT ({wires.length}) — tap a colour to change it:</span>

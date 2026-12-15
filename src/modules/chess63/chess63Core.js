@@ -3,7 +3,7 @@
 // listener / timers are removed on destroy(), pasted links / the phone paste box go through the
 // app's image loader, and every answer comes from Stockfish (the CSV answer book is gone, 2026-11-24)
 // through the engine shared with the Chess module (chess/chessEngine.js).
-import { extractImageFromPaste, extractImageSource, dragHasLink, warmImageHosts, loadImageSource, isInternalDrag } from '../../utils/image.js';
+import { extractImageFromPaste, extractImageSource, dragHasLink, warmImageHosts, loadImageSource, isInternalDrag, dropEffectFor } from '../../utils/image.js';
 import { kingInCheck, startEngine as startSharedEngine, stopEngineListener, askEngine as askSharedEngine, cancelSearch, legalSan, SUPERSEDED } from '../chess/chessEngine.js';
 
 /**
@@ -520,9 +520,9 @@ export function mountChess63(root, { onSolved } = {}) {
   }
   function answerLine(i) {
     const sd = chosenSide(i);
-    if (sd) return `Ans ${i + 1} : ${answers[sd][i].ok ? answers[sd][i].san : ''}`;
+    if (sd) return `Ans ${i + 1} : ${answers[sd][i].ok ? answers[sd][i].uci : ''}`;
     const w = answers.w[i], b = answers.b[i];
-    return `Ans ${i + 1} : ${w.ok || b.ok ? `${SIDE_ICON.w} ${w.ok ? w.san : '—'} / ${SIDE_ICON.b} ${b.ok ? b.san : '—'}` : ''}`;
+    return `Ans ${i + 1} : ${w.ok || b.ok ? `${SIDE_ICON.w} ${w.ok ? w.uci : '—'} / ${SIDE_ICON.b} ${b.ok ? b.uci : '—'}` : ''}`;
   }
   const allLines = () => Array.from({ length: NB }, (_, i) => answerLine(i));
   const reportLines = () => { if (onSolved) onSolved(allLines()); };
@@ -534,8 +534,8 @@ export function mountChess63(root, { onSolved } = {}) {
     const sd = picked[i];
     if (sd ? answers[sd][i].ok : (w.ok || b.ok)) {
       pill.textContent = sd
-        ? `Ans ${i + 1}: ${SIDE_ICON[sd]} ${answers[sd][i].san}`
-        : `Ans ${i + 1}: ${SIDE_ICON.w} ${w.ok ? w.san : '—'} · ${SIDE_ICON.b} ${b.ok ? b.san : '—'}`;
+        ? `Ans ${i + 1}: ${SIDE_ICON[sd]} ${answers[sd][i].uci}`
+        : `Ans ${i + 1}: ${SIDE_ICON.w} ${w.ok ? w.uci : '—'} · ${SIDE_ICON.b} ${b.ok ? b.uci : '—'}`;
       pill.classList.remove('bad');
     } else {
       pill.textContent = `Ans ${i + 1}: —`;
@@ -543,17 +543,19 @@ export function mountChess63(root, { onSolved } = {}) {
     }
   }
 
-  // one half of an answer row: that side's best move (click = copy it and use it for COPY ALL)
+  // one half of an answer row: that side's best move (click = copy it and use it for COPY ALL). The move
+  // is given in UCI (d1f7): the game's bot sometimes chokes on SAN's + and # (user, 2026-11-28); SAN is
+  // shown small, with its own copy button
   function sideHtml(i, sd) {
     const a = answers[sd][i];
     const body = a.ok
-      ? `<span class="aside-move">${a.san}</span><span class="aside-uci">${a.uci}</span>`
+      ? `<span class="aside-move">${a.uci}</span><span class="aside-uci">${a.san}</span>`
       : `<span class="aside-none">${a.san && a.san.startsWith('⚠') ? a.san : '(not solved yet)'}</span>`;
     return `
       <div class="aside ${sd}${picked[i] === sd ? ' picked' : ''}${a.ok ? '' : ' empty'}" id="aside${sd}${i}" role="button" tabindex="0" title="Click to copy">
         <div class="aside-lab"><span>${SIDE_ICON[sd]} ${SIDE_NAME[sd].toUpperCase()} TO MOVE</span><span class="aside-hint">${picked[i] === sd ? 'COPIED ✓' : a.ok ? 'CLICK TO COPY' : ''}</span></div>
         <div class="aside-ans">${body}</div>
-        ${a.uci ? `<div class="aside-foot"><span></span><button class="ghost aside-ucibtn" id="uci${sd}${i}">Copy UCI</button></div>` : ''}
+        ${a.uci ? `<div class="aside-foot"><span></span><button class="ghost aside-ucibtn" id="uci${sd}${i}">Copy SAN</button></div>` : ''}
       </div>`;
   }
 
@@ -569,9 +571,9 @@ export function mountChess63(root, { onSolved } = {}) {
         const half = row.querySelector(`#aside${sd}${i}`);
         const take = () => {
           if (!a.ok) return;
-          copyText(a.san);
+          copyText(a.uci);
           picked[i] = sd;
-          toast(`Copied Ans ${i + 1}: ${SIDE_NAME[sd]} ${a.san}`);
+          toast(`Copied Ans ${i + 1}: ${SIDE_NAME[sd]} ${a.uci}`);
           updateBombCardPill(i);
           buildAnswersSummary();
           reportLines();
@@ -579,7 +581,7 @@ export function mountChess63(root, { onSolved } = {}) {
         half.onclick = take;
         half.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); take(); } };
         const ub = row.querySelector(`#uci${sd}${i}`);
-        if (ub) ub.onclick = e => { e.stopPropagation(); copyText(a.uci); toast(`Copied Ans ${i + 1} UCI (${SIDE_NAME[sd]})`); };
+        if (ub) ub.onclick = e => { e.stopPropagation(); copyText(a.san); toast(`Copied Ans ${i + 1} SAN (${SIDE_NAME[sd]})`); };
       }
       list.appendChild(row);
     }
@@ -703,7 +705,7 @@ export function mountChess63(root, { onSolved } = {}) {
     const on = e => {
       if (!droppable(e.dataTransfer)) return;
       e.preventDefault();
-      if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy';
+      if (e.dataTransfer) e.dataTransfer.dropEffect = dropEffectFor(e.dataTransfer);
       el.classList.add('active');
     };
     el.addEventListener('dragenter', on);
@@ -727,7 +729,7 @@ export function mountChess63(root, { onSolved } = {}) {
   const onWinOver = e => {
     if (!visible() || !droppable(e.dataTransfer)) return;
     e.preventDefault(); // without this the browser opens the dropped image instead
-    if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy';
+    if (e.dataTransfer) e.dataTransfer.dropEffect = dropEffectFor(e.dataTransfer);
   };
   const onWinDrop = e => {
     if (!visible()) return;
