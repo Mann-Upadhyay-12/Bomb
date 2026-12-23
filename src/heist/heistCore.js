@@ -7,6 +7,7 @@ import { SPEC as CAPTCHA_SPEC } from './captcha/captchaSpec.js';
 import { warmImageHosts, dragHasLink, isInternalDrag, dropEffectFor } from '../utils/image.js';
 import { startingAutocopy, saveAutocopy } from '../core/autocopy.js';
 import { SKINS, isSkin, loadSkinFont } from '../core/skins.js';
+import { readSelection, drawOutline } from './mapSelection.js';
 let mounted = false;
 export function mountHeist() {
   if (mounted) return;
@@ -1805,7 +1806,7 @@ global.NumericVision={recognize,version:'1.1.0'};
     caesar: ['Read Caesar cipher letters (<b>OXDBDI</b>). Pick the shift below: <b>left is negative (-), right is positive (+)</b>. Click letters to cycle them.', 'DETECTED LETTERS — click any letter to cycle A–Z', 'O X D B D I', 'OXDBDI', 'Caesar: enter letters (A–Z), the shift is picked below.'],
     colortext: ['Read words printed in various colors (<b>chamber, stone, night, glass...</b>). Extracts words matching the chosen color, separated by spaces. Order does not matter.', 'DETECTED WORDS — click to view detected word colors', 'chamber crystal', 'chamber:green stone:red', 'Color Text: enter word:color pairs separated by spaces, e.g. chamber:green stone:red. A bare word uses the selected color.'],
     captcha: ['Read the <b>captcha</b> (4, 6 or 8 case-sensitive characters). Uncertain characters are outlined; tap a small alternative under a character to swap it, or edit the text below.', 'DETECTED CHARACTERS — tap an alternative to correct it', 'aB3k', 'aB3k', 'Captcha: type the characters exactly (letters and digits, case-sensitive).'],
-    map: ['Paste or drop <b>map screenshots</b> in a row (<b>468×360 px</b>). Pick a <b>MAP SLOT</b> (1–5) to swap maps. For blackout, this reveals the map as you paste screenshots. Vent screenshots lay on top of the map. Your maps stay in memory until you refresh the page. Any non-map image (like a puzzle strip) swaps you to All and is decoded instead. Clear layer wipes one layer; Clear slot wipes both layers of the current slot.', '', '▧ ▧ ▧', '', 'Map: Paste or drop 468×360 px screenshots to merge layers.']
+    map: ['Paste the <b>picture of the three buildings</b> and pick yours to get its outline, one slot per floor. Then paste or drop <b>map screenshots</b> in a row (<b>468×360 px</b>). Pick a <b>MAP SLOT</b> (1–5) to swap maps. For blackout, this reveals the map as you paste screenshots. Vent screenshots lay on top of the map. Your maps stay in memory until you refresh the page. Any non-map image (like a puzzle strip) swaps you to All and is decoded instead. Clear layer wipes one layer; Clear slot wipes both layers of the current slot.', '', '▧ ▧ ▧', '', 'Map: Paste or drop 468×360 px screenshots to merge layers.']
   };
 
   function hideCopyNotice(){
@@ -3136,6 +3137,13 @@ global.NumericVision={recognize,version:'1.1.0'};
       if (!drawable.width || !drawable.height) throw new Error('The image has no readable dimensions.');
 
       if (mode === 'map' || mode === 'all') {
+        const buildings = readSelection(drawable.image, drawable.width, drawable.height);
+        if (buildings) {
+          mainView.hidden = false; aboutView.hidden = true;
+          if (mode !== 'map') setMode('map', { decode: false, preserve: true });
+          offerBuildings(buildings);
+          return;
+        }
         if (looksLikeMapShot(drawable)) {
           // Map shots are additive, so they are never dropped as "stale".
           mainView.hidden = false; aboutView.hidden = true;
@@ -3276,21 +3284,26 @@ global.NumericVision={recognize,version:'1.1.0'};
   let layers = slots[0]; // the two layers of the selected map slot
   let activeLayer = 'map';
   let ventShown = true;
+  let building = null; // the picked building: its outline lies under slots 1…floors
+  let offered = null;  // the three buildings of the last building picture
 
   function mapRender(){
     const w = Math.max(layers.map.canvas.width, layers.vent.canvas.width);
     const h = Math.max(layers.map.canvas.height, layers.vent.canvas.height);
     if (mapCanvas.width !== w || mapCanvas.height !== h){ mapCanvas.width = w; mapCanvas.height = h; }
     mapCtx.clearRect(0, 0, w, h);
+    if (building && building.outlines[curSlot]) drawOutline(mapCtx, building.outlines[curSlot], w, h);
     mapCtx.drawImage(layers.map.canvas, 0, 0);
     if (ventShown) mapCtx.drawImage(layers.vent.canvas, 0, 0);
   }
 
   function mapUpdateInfo(){
     const total = layers.map.count + layers.vent.count;
+    const where = building && curSlot < building.floors
+      ? 'FLOOR ' + (curSlot + 1) + ' OF ' + building.floors : 'SLOT ' + (curSlot + 1);
     mapCount.textContent = total === 0
-      ? 'SLOT ' + (curSlot + 1) + ' · NO SCREENSHOTS YET'
-      : 'SLOT ' + (curSlot + 1) + ' · MAP ' + layers.map.count + ' · VENT ' + layers.vent.count + ' · ' + mapCanvas.width + '×' + mapCanvas.height + ' PX';
+      ? where + ' · NO SCREENSHOTS YET'
+      : where + ' · MAP ' + layers.map.count + ' · VENT ' + layers.vent.count + ' · ' + mapCanvas.width + '×' + mapCanvas.height + ' PX';
     mapUndoBtn.disabled = layers[activeLayer].history.length === 0;
     layerMapBtn.classList.toggle('active', activeLayer === 'map');
     layerVentBtn.classList.toggle('active', activeLayer === 'vent');
@@ -3312,6 +3325,54 @@ global.NumericVision={recognize,version:'1.1.0'};
   document.querySelectorAll('.slot-btn').forEach(btn => {
     btn.addEventListener('click', () => setSlot(parseInt(btn.dataset.slot, 10)));
   });
+
+  // ── Building picture: pick one of three, its outline goes under the slots (floor 1 = slot 1) ──
+  const mapPick = el('mapPick'), mapPickRow = el('mapPickRow'), buildingRow = el('buildingRow');
+  const buildingInfo = b => [b.floors + ' FLOORS', b.blackout && 'BLACKOUT', b.concrete && 'CONCRETE', b.unsure && 'CHECK OUTLINE'].filter(Boolean).join(' · ');
+
+  function showPick(show){
+    mapPick.hidden = !show;
+    mapPanel.classList.toggle('picking', show);
+  }
+  function offerBuildings(buildings){
+    offered = buildings;
+    hint.textContent = '';
+    srLive.textContent = 'Three buildings read. Pick yours.';
+    drawPicks();
+  }
+  function drawPicks(){
+    // Screenshots of an earlier building don't belong on a new one. Going back to CHANGE keeps them.
+    const oldShots = building && !offered.includes(building) && slots.some(s => s.map.count + s.vent.count > 0);
+    mapPickRow.replaceChildren(...offered.map(b => {
+      const btn = document.createElement('button');
+      btn.type = 'button'; btn.className = 'pick-btn' + (b === building ? ' active' : '');
+      const mini = document.createElement('canvas'); mini.width = 468; mini.height = 360;
+      drawOutline(mini.getContext('2d'), b.outlines[0], 468, 360);
+      const name = document.createElement('span'); name.className = 'pick-name'; name.textContent = b.name;
+      const info = document.createElement('span'); info.className = 'pick-info'; info.textContent = buildingInfo(b);
+      btn.append(mini, name, info);
+      let armed = !oldShots;
+      btn.addEventListener('click', () => {
+        if (!armed){ armed = true; info.textContent = 'CLEARS THE OLD MAPS · CLICK AGAIN'; return; }
+        if (oldShots) slots.forEach(s => { resetLayer(s.map); resetLayer(s.vent); });
+        pickBuilding(b);
+      });
+      return btn;
+    }));
+    showPick(true);
+  }
+  function pickBuilding(b){
+    const keepSlot = building && offered.includes(building); // CHANGE stays on the floor you were on
+    building = b;
+    buildingRow.hidden = !b;
+    if (b) el('buildingName').textContent = b.name + ' · ' + buildingInfo(b);
+    showPick(false);
+    if (b) setActiveLayer('map');
+    setSlot(b && !keepSlot ? 0 : curSlot);
+  }
+  el('mapPickCancel').addEventListener('click', () => showPick(false));
+  el('buildingChange').addEventListener('click', drawPicks);
+  el('buildingRemove').addEventListener('click', () => pickBuilding(null));
 
   function setActiveLayer(name){
     activeLayer = name;
@@ -3353,6 +3414,7 @@ global.NumericVision={recognize,version:'1.1.0'};
   }
 
   function addMapDrawable(drawable){
+    showPick(false); // a screenshot while the buildings are up: show the map it landed on
     const L = layers[activeLayer], lc = L.canvas;
     const w = drawable.width, h = drawable.height;
 
@@ -3431,7 +3493,7 @@ global.NumericVision={recognize,version:'1.1.0'};
     o.drawImage(mapCanvas, 0, 0);
     return out;
   }
-  const mapHasContent = () => layers.map.count + layers.vent.count > 0;
+  const mapHasContent = () => layers.map.count + layers.vent.count > 0 || !!(building && building.outlines[curSlot]);
   mapSaveBtn.addEventListener('click', () => {
     if (!mapHasContent()) return;
     mapExportCanvas().toBlob(b => {

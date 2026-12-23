@@ -95,6 +95,19 @@
 
     <div class="map-panel" id="mapPanel">
     <div class="stamp-label">MAP &mdash; SCREENSHOTS MERGE INTO ONE MAP, VENT LAYER ON TOP</div>
+    <div class="map-pick" id="mapPick" hidden>
+      <div class="layer-row">
+        <span class="layer-lbl">WHICH BUILDING?</span>
+        <button class="layer-btn map-pick-cancel" id="mapPickCancel" type="button">CANCEL</button>
+      </div>
+      <div class="map-pick-row" id="mapPickRow"></div>
+    </div>
+    <div class="layer-row" id="buildingRow" hidden>
+      <span class="layer-lbl">BUILDING</span>
+      <span class="building-name" id="buildingName"></span>
+      <button class="layer-btn" id="buildingChange" type="button">CHANGE</button>
+      <button class="layer-btn" id="buildingRemove" type="button">REMOVE OUTLINE</button>
+    </div>
     <div class="layer-row" id="slotRow">
       <span class="layer-lbl">MAP SLOT</span>
       <button class="layer-btn slot-btn active" data-slot="0" type="button">1</button>
@@ -394,7 +407,7 @@
         <tr><td>Caesar</td><td>OXDBDI</td><td>Left and right shifts shown (set the shift 0–25)</td></tr>
         <tr><td>Color Text</td><td>chamber:green stone:purple</td><td>Words matching the chosen color</td></tr>
         <tr><td>Captcha</td><td>4, 6 or 8 case-sensitive characters</td><td>The characters read from the image</td></tr>
-        <tr><td>Map</td><td>468×360 px scout screenshots</td><td>Merges into unified map (with vents overlay); other images swap to All</td></tr>
+        <tr><td>Map</td><td>468×360 px scout screenshots, or the picture of the three buildings</td><td>Merges into unified map (with vents overlay); other images swap to All</td></tr>
       </tbody>
     </table>
 
@@ -417,6 +430,7 @@
     </p>
     <button class="changelog-btn" id="changelogBtn" type="button" aria-expanded="false">CHANGELOG ▾</button>
     <ul class="changelog-list" id="changelogList" hidden>
+      <li><span class="changelog-version">v1.30</span><span class="changelog-text"><strong>Map:</strong> paste the picture of the three buildings and pick yours: its outline is drawn under map slots 1 to 5, one slot per floor, and your screenshots land on top. Made for Blackout, works for every building.</span></li>
       <li><span class="changelog-version">v1.29</span><span class="changelog-text"><strong>Captcha:</strong> the reader was trained again on three times as many captchas. In tests it read about 95 of 100 new ones right, and it is sure of its answer more often.</span></li>
       <li><span class="changelog-version">v1.29</span><span class="changelog-text"><strong>Caesar and Words:</strong> the Enhanced Caesar layout (Settings → Module Interfaces) is now ten buttons, ← 5 to ← 1 and 1 → to 5 →; pressing one shows and copies that answer, and the choice of layout is remembered. Words shows four answers: LR, RL, ODD and EVEN.</span></li>
       <li><span class="changelog-version">v1.28</span><span class="changelog-text"><strong>Cyberpunk 2077 theme:</strong> the backdrop is now the Samurai picture. A background picture of your own still replaces it.</span></li>

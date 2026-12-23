@@ -4,6 +4,13 @@ Newest first. Dates are when the work was committed. Both games also show a shor
 players under About → CHANGELOG: Heist's in `src/heist/heistMarkup.html` (its v1.27 is this
 session's), the bomb app's in `src/core/bombChangelog.js`. Add a line there when a change ships.
 
+## 2026-12-23 — Heist: building outlines on the Map tab
+
+- The picture of the three buildings (Map or All) opens a pick of three; the chosen one's outline is drawn
+  under map slots 1–5, one slot per floor. Museums have a separate outline above floor 1 (split wings).
+- `src/heist/mapSelection.js`: the reader and roof tracer, copied from https://heist-new.pages.dev/.
+- A new building asks for a second click before the old building's screenshots are cleared; CHANGE keeps them.
+
 ## 2026-12-23 — Captcha reader retrained: 95.3 % on unseen captchas
 
 - 1534 labelled captchas (was 519) and new fakes, `files(1)/gen3.py`: white scratches, serif and sans letters,
