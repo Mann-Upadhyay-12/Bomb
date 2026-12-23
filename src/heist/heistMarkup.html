@@ -149,11 +149,11 @@
   <!-- Words Enhanced Filter (Modern UI/UX) -->
   <div class="words-enhanced-filter" id="wordsEnhancedFilter">
     <span style="font-family:ui-monospace,monospace;font-size:11.5px;font-weight:700;color:var(--ink);margin-right:4px;">FORMAT FILTER:</span>
-    <button type="button" class="words-filter-pill active" data-wfilter="all">ALL 6 FORMATS</button>
-    <button type="button" class="words-filter-pill" data-wfilter="normal">NORMAL (LR/RL)</button>
-    <button type="button" class="words-filter-pill" data-wfilter="even">EVEN DIGITS</button>
-    <button type="button" class="words-filter-pill" data-wfilter="odd">ODD DIGITS</button>
-    <span class="desktop-only" style="margin-left:auto;font-family:ui-monospace,monospace;font-size:11px;color:var(--ink-soft);">Press 1–6 to copy format</span>
+    <button type="button" class="words-filter-pill active" data-wfilter="all">ALL</button>
+    <button type="button" class="words-filter-pill" data-wfilter="normal">LR / RL</button>
+    <button type="button" class="words-filter-pill" data-wfilter="odd">ODD</button>
+    <button type="button" class="words-filter-pill" data-wfilter="even">EVEN</button>
+    <span class="desktop-only" style="margin-left:auto;font-family:ui-monospace,monospace;font-size:11px;color:var(--ink-soft);">Press 1–4 to copy</span>
   </div>
 
 <div class="stamps" id="stamps">
@@ -166,28 +166,20 @@
       <div class="stamp-word" id="stampWordDesc"><span class="ph">— — —</span></div>
     </div>
     <div class="stamp stamp-btn words-stamp" id="stampWordsNormalLR" role="button" tabindex="0" aria-disabled="true" hidden>
-      <div class="stamp-label"><span>NORMAL LR</span><span class="stamp-hint">CLICK TO COPY</span></div>
+      <div class="stamp-label"><span>LR</span><span class="stamp-hint">CLICK TO COPY</span></div>
       <div class="stamp-word" id="stampWordNormalLR"><span class="ph">— — —</span></div>
     </div>
     <div class="stamp stamp-btn words-stamp" id="stampWordsNormalRL" role="button" tabindex="0" aria-disabled="true" hidden>
-      <div class="stamp-label"><span>NORMAL RL</span><span class="stamp-hint">CLICK TO COPY</span></div>
+      <div class="stamp-label"><span>RL</span><span class="stamp-hint">CLICK TO COPY</span></div>
       <div class="stamp-word" id="stampWordNormalRL"><span class="ph">— — —</span></div>
     </div>
-    <div class="stamp stamp-btn words-stamp" id="stampWordsEvenLR" role="button" tabindex="0" aria-disabled="true" hidden>
-      <div class="stamp-label"><span>EVEN LR</span><span class="stamp-hint">CLICK TO COPY</span></div>
-      <div class="stamp-word" id="stampWordEvenLR"><span class="ph">— — —</span></div>
-    </div>
-    <div class="stamp stamp-btn words-stamp" id="stampWordsEvenRL" role="button" tabindex="0" aria-disabled="true" hidden>
-      <div class="stamp-label"><span>EVEN RL</span><span class="stamp-hint">CLICK TO COPY</span></div>
-      <div class="stamp-word" id="stampWordEvenRL"><span class="ph">— — —</span></div>
-    </div>
     <div class="stamp stamp-btn words-stamp" id="stampWordsOddLR" role="button" tabindex="0" aria-disabled="true" hidden>
-      <div class="stamp-label"><span>ODD LR</span><span class="stamp-hint">CLICK TO COPY</span></div>
+      <div class="stamp-label"><span>ODD</span><span class="stamp-hint">CLICK TO COPY</span></div>
       <div class="stamp-word" id="stampWordOddLR"><span class="ph">— — —</span></div>
     </div>
-    <div class="stamp stamp-btn words-stamp" id="stampWordsOddRL" role="button" tabindex="0" aria-disabled="true" hidden>
-      <div class="stamp-label"><span>ODD RL</span><span class="stamp-hint">CLICK TO COPY</span></div>
-      <div class="stamp-word" id="stampWordOddRL"><span class="ph">— — —</span></div>
+    <div class="stamp stamp-btn words-stamp" id="stampWordsEvenLR" role="button" tabindex="0" aria-disabled="true" hidden>
+      <div class="stamp-label"><span>EVEN</span><span class="stamp-hint">CLICK TO COPY</span></div>
+      <div class="stamp-word" id="stampWordEvenLR"><span class="ph">— — —</span></div>
     </div>
     <!-- Color Text dynamic per-color copy stamps -->
     <div class="stamp stamp-btn colortext-stamp" id="stampColorGreen" role="button" tabindex="0" aria-disabled="true" hidden>
@@ -231,74 +223,21 @@
     </div>
   </div>
 
-  <!-- Caesar Enhanced Controls (Modern UI/UX - Shifts [0, 5]) -->
+  <!-- Caesar Enhanced Controls: one button per shift, left on top, right below -->
   <div class="caesar-enhanced" id="caesarEnhancedControls">
-    <div class="caesar-stepper-bar">
-      <button type="button" class="caesar-step-btn" id="caesarStepDown" title="Decrease shift (Left Arrow / Down)">◀ −1</button>
-      <div class="caesar-shift-pill">
-        <span class="caesar-shift-num" id="caesarShiftNum">0</span>
-        <div class="caesar-shift-dir">
-          <div>LEFT: <strong id="caesarShiftLeftTag">-0</strong></div>
-          <div>RIGHT: <strong id="caesarShiftRightTag">+0</strong></div>
-        </div>
-      </div>
-      <button type="button" class="caesar-step-btn" id="caesarStepUp" title="Increase shift (Right Arrow / Up)">+1 ▶</button>
-      <button type="button" class="caesar-step-btn" id="caesarResetBtn" style="color:var(--ink-soft);font-size:12px;" title="Reset shift to 0">↺ Reset (0)</button>
+    <div class="caesar-arrow-title">Caesar shift</div>
+    <div class="caesar-arrow-grid">
+      <button type="button" class="caesar-arrow-btn" data-cshift="-5" aria-pressed="false" aria-label="Shift 5 left">← 5</button>
+      <button type="button" class="caesar-arrow-btn" data-cshift="-4" aria-pressed="false" aria-label="Shift 4 left">← 4</button>
+      <button type="button" class="caesar-arrow-btn" data-cshift="-3" aria-pressed="false" aria-label="Shift 3 left">← 3</button>
+      <button type="button" class="caesar-arrow-btn" data-cshift="-2" aria-pressed="false" aria-label="Shift 2 left">← 2</button>
+      <button type="button" class="caesar-arrow-btn" data-cshift="-1" aria-pressed="false" aria-label="Shift 1 left">← 1</button>
+      <button type="button" class="caesar-arrow-btn" data-cshift="1" aria-pressed="false" aria-label="Shift 1 right">1 →</button>
+      <button type="button" class="caesar-arrow-btn" data-cshift="2" aria-pressed="false" aria-label="Shift 2 right">2 →</button>
+      <button type="button" class="caesar-arrow-btn" data-cshift="3" aria-pressed="false" aria-label="Shift 3 right">3 →</button>
+      <button type="button" class="caesar-arrow-btn" data-cshift="4" aria-pressed="false" aria-label="Shift 4 right">4 →</button>
+      <button type="button" class="caesar-arrow-btn" data-cshift="5" aria-pressed="false" aria-label="Shift 5 right">5 →</button>
     </div>
-
-    <!-- Live Scrub Slider (0 to 5) -->
-    <div class="caesar-slider-wrap">
-      <input type="range" id="caesarShiftRange" class="caesar-range-slider" min="0" max="5" step="1" value="0" aria-label="Caesar Shift Slider (0-5)" />
-      <div class="caesar-ticks">
-        <span data-val="0">0 (Orig)</span>
-        <span data-val="1">1</span>
-        <span data-val="2">2</span>
-        <span data-val="3">3</span>
-        <span data-val="4">4</span>
-        <span data-val="5">5</span>
-      </div>
-    </div>
-
-    <!-- Quick Shift Pills (0 to 5) -->
-    <div class="caesar-pills-row">
-      <span class="caesar-pills-lbl">SHIFT [0–5]:</span>
-      <button type="button" class="caesar-pill-tag active" data-cshift="0">0 (Orig)</button>
-      <button type="button" class="caesar-pill-tag" data-cshift="1">1</button>
-      <button type="button" class="caesar-pill-tag" data-cshift="2">2</button>
-      <button type="button" class="caesar-pill-tag" data-cshift="3">3</button>
-      <button type="button" class="caesar-pill-tag" data-cshift="4">4</button>
-      <button type="button" class="caesar-pill-tag" data-cshift="5">5</button>
-    </div>
-
-    <!-- Dual Interactive Solution Cards with Instant Copy -->
-    <div class="caesar-dual-cards">
-      <div class="caesar-sol-card" id="caesarCardLeft" role="button" tabindex="0">
-        <div class="caesar-sol-head">
-          <span class="caesar-sol-badge" id="caesarBadgeLeft">LEFT (ORIGINAL)</span>
-          <button type="button" class="caesar-sol-copy-btn" id="caesarCopyLeftBtn">📋 COPY LEFT</button>
-        </div>
-        <div class="caesar-sol-text" id="caesarEnhancedLeftText">—</div>
-      </div>
-      <div class="caesar-sol-card" id="caesarCardRight" role="button" tabindex="0">
-        <div class="caesar-sol-head">
-          <span class="caesar-sol-badge" id="caesarBadgeRight">RIGHT (ORIGINAL)</span>
-          <button type="button" class="caesar-sol-copy-btn" id="caesarCopyRightBtn">📋 COPY RIGHT</button>
-        </div>
-        <div class="caesar-sol-text" id="caesarEnhancedRightText">—</div>
-      </div>
-    </div>
-
-    <!-- Alphabet Letter Mapping Strip -->
-    <div class="caesar-map-strip" id="caesarMapStrip">
-      <span style="font-size:11px;color:var(--ink-soft);font-weight:700;">TRANSFORM:</span>
-      <div id="caesarMapPairs" style="display:inline-flex;gap:6px;flex-wrap:wrap;"></div>
-    </div>
-
-    <!-- All 6 Possible Shifts (0 to 5) Reference Table -->
-    <details class="caesar-drawer" id="caesarAllShiftsDrawer" open>
-      <summary>🔍 ALL 6 POSSIBLE SHIFTS (0 TO 5) — CLICK ANY TO COPY</summary>
-      <div class="caesar-table-grid" id="caesarShiftsGrid"></div>
-    </details>
   </div>
 
   
@@ -478,6 +417,7 @@
     </p>
     <button class="changelog-btn" id="changelogBtn" type="button" aria-expanded="false">CHANGELOG ▾</button>
     <ul class="changelog-list" id="changelogList" hidden>
+      <li><span class="changelog-version">v1.29</span><span class="changelog-text"><strong>Caesar and Words:</strong> the Enhanced Caesar layout (Settings → Module Interfaces) is now ten buttons, ← 5 to ← 1 and 1 → to 5 →; pressing one shows and copies that answer, and the choice of layout is remembered. Words shows four answers: LR, RL, ODD and EVEN.</span></li>
       <li><span class="changelog-version">v1.28</span><span class="changelog-text"><strong>Cyberpunk 2077 theme:</strong> the backdrop is now the Samurai picture. A background picture of your own still replaces it.</span></li>
       <li><span class="changelog-version">v1.28</span><span class="changelog-text"><strong>Cyberpunk 2077 theme:</strong> Settings → Theme &amp; Colors → Cyberpunk 2077. The game's yellow, cyan and red, square panels, cut-corner buttons and a Night City skyline behind the page (a background picture replaces it). Picking any other colour turns it off.</span></li>
       <li><span class="changelog-version">v1.28</span><span class="changelog-text"><strong>Auto-copy remembered:</strong> turning COPY ON DECODE (or Settings → Auto-copy) off now stays off on this device, and it is one switch with the bomb app.</span></li>
@@ -571,7 +511,7 @@
       </div>
       <p class="settings-card-desc">
         <strong>Classic:</strong> Original shift input box with 1–6 buttons and standard dual stamps.<br/>
-        <strong>Enhanced:</strong> Smooth 0–25 range scrubber, tactile ±1 steppers, quick ROT13/presets, letter-by-letter transformation strip, and complete 25-shift instant lookup table.
+        <strong>Enhanced:</strong> One button per shift, ← 5 to ← 1 and 1 → to 5 →. Pressing one shows and copies that answer.
       </p>
     </div>
 
@@ -624,8 +564,8 @@
         </div>
       </div>
       <p class="settings-card-desc">
-        <strong>Classic:</strong> 6 stamp boxes in a 2×3 grid.<br/>
-        <strong>Enhanced:</strong> Filter ribbon (All, Normal, Even, Odd) to declutter the screen, and 1–6 keyboard shortcut triggers.
+        <strong>Classic:</strong> 4 boxes in a 2×2 grid: LR, RL, ODD, EVEN.<br/>
+        <strong>Enhanced:</strong> LR and RL side by side, ODD and EVEN each on a full row, with a filter ribbon and keys 1–4 to copy.
       </p>
     </div>
 

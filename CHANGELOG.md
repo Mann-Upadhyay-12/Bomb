@@ -4,6 +4,17 @@ Newest first. Dates are when the work was committed. Both games also show a shor
 players under About → CHANGELOG: Heist's in `src/heist/heistMarkup.html` (its v1.27 is this
 session's), the bomb app's in `src/core/bombChangelog.js`. Add a line there when a change ships.
 
+## 2026-12-18 — Heist: Caesar arrow buttons, four Words answers
+
+- Caesar's Enhanced layout is ten buttons, ← 5 … ← 1 over 1 → … 5 →, and one answer box for the button
+  picked (`CipherState.caesarDir` × `caesarShift`). The stepper, slider, pills, letter strip and table of
+  all shifts are gone. Classic is unchanged.
+- The Enhanced choice for Caesar survives a reload: every load used to put it back to Classic. Saved
+  layouts now carry `v: 2`; an older save with Caesar on Enhanced still opens on Classic.
+- Words shows LR, RL, ODD, EVEN (the game never asks for odd or even right to left). Classic is a 2×2
+  grid; Enhanced has LR and RL side by side, then ODD and EVEN on full rows. Keys 1–4 copy them.
+- `decodeOne` still returns all six word orders, because the auto-send extension looks them up by key.
+
 ## 2026-12-15 — Wires: "all characters are unique" and rules on the number of modules
 
 - The clause parser shared by Wires and The Button (`buttonSolver.js` `compileClause`) reads "all characters

@@ -1618,12 +1618,11 @@ global.NumericVision={recognize,version:'1.1.0'};
   const modalLinkInput = el('modalLinkInput'), modalLoadLinkBtn = el('modalLoadLinkBtn'), modalClipboardBtn = el('modalClipboardBtn');
   const stampWord = el('stampWord'), stampWordDesc = el('stampWordDesc'), stampMain = el('stampMain'), stampDesc = el('stampDesc'), stamps = el('stamps'), stampLabel = el('stampLabel'), stampDescLabel = el('stampDescLabel');
   const wordsStamps = [
-    { key: 'normalLR', stamp: el('stampWordsNormalLR'), word: el('stampWordNormalLR'), label: 'normal lr' },
-    { key: 'normalRL', stamp: el('stampWordsNormalRL'), word: el('stampWordNormalRL'), label: 'normal rl' },
-    { key: 'evenLR', stamp: el('stampWordsEvenLR'), word: el('stampWordEvenLR'), label: 'even lr' },
-    { key: 'evenRL', stamp: el('stampWordsEvenRL'), word: el('stampWordEvenRL'), label: 'even rl' },
-    { key: 'oddLR', stamp: el('stampWordsOddLR'), word: el('stampWordOddLR'), label: 'odd lr' },
-    { key: 'oddRL', stamp: el('stampWordsOddRL'), word: el('stampWordOddRL'), label: 'odd rl' },
+    { key: 'normalLR', stamp: el('stampWordsNormalLR'), word: el('stampWordNormalLR'), label: 'lr' },
+    { key: 'normalRL', stamp: el('stampWordsNormalRL'), word: el('stampWordNormalRL'), label: 'rl' },
+    // the game never asks for odd or even right to left, so those two have no box
+    { key: 'oddLR', stamp: el('stampWordsOddLR'), word: el('stampWordOddLR'), label: 'odd' },
+    { key: 'evenLR', stamp: el('stampWordsEvenLR'), word: el('stampWordEvenLR'), label: 'even' },
   ];
   const colorStamps = [
     { color: 'green',  stamp: el('stampColorGreen'),  word: el('stampWordGreen') },
@@ -1654,6 +1653,7 @@ global.NumericVision={recognize,version:'1.1.0'};
   let lastCaesarLetters = '';
   CipherState.colorWordItems = [];
   CipherState.caesarShift = 0;
+  CipherState.caesarDir = -1; // Enhanced UI: which way the picked button shifts (-1 left, 1 right)
   CipherState.colorFilter = 'purple';
 
   // --- UI/UX MODES & SETTINGS OVERHAUL ---
@@ -1671,26 +1671,29 @@ global.NumericVision={recognize,version:'1.1.0'};
     try {
       const raw = localStorage.getItem(UI_MODES_KEY);
       if (raw) {
-        const parsed = JSON.parse(raw);
-        if (parsed && parsed.caesar === 'enhanced') parsed.caesar = 'classic';
+        const { v, ...parsed } = JSON.parse(raw) || {};
+        // saved before v2, 'enhanced' was only the old default for Caesar, not a choice
+        if (!(v >= 2) && parsed.caesar === 'enhanced') parsed.caesar = 'classic';
         return Object.assign({}, DEFAULT_UI_MODES, parsed);
       }
     } catch (e) {}
     return Object.assign({}, DEFAULT_UI_MODES);
   }
   function saveUiModes(m) {
-    try { localStorage.setItem(UI_MODES_KEY, JSON.stringify(m)); } catch (e) {}
+    try { localStorage.setItem(UI_MODES_KEY, JSON.stringify({ ...m, v: 2 })); } catch (e) {}
   }
   CipherState.uiModes = loadUiModes();
 
   const caesarEnhancedControls = el('caesarEnhancedControls');
-  const caesarStepDown = el('caesarStepDown'), caesarStepUp = el('caesarStepUp'), caesarResetBtn = el('caesarResetBtn');
-  const caesarShiftNum = el('caesarShiftNum'), caesarShiftLeftTag = el('caesarShiftLeftTag'), caesarShiftRightTag = el('caesarShiftRightTag');
-  const caesarShiftRange = el('caesarShiftRange');
-  const caesarEnhancedLeftText = el('caesarEnhancedLeftText'), caesarEnhancedRightText = el('caesarEnhancedRightText');
-  const caesarCardLeft = el('caesarCardLeft'), caesarCardRight = el('caesarCardRight');
-  const caesarCopyLeftBtn = el('caesarCopyLeftBtn'), caesarCopyRightBtn = el('caesarCopyRightBtn');
-  const caesarMapPairs = el('caesarMapPairs'), caesarShiftsGrid = el('caesarShiftsGrid');
+  const isCaesarEnhanced = () => !!CipherState.uiModes && CipherState.uiModes.caesar === 'enhanced';
+  function syncCaesarButtons() {
+    const signed = CipherState.caesarDir * CipherState.caesarShift;
+    document.querySelectorAll('.caesar-arrow-btn').forEach(b => {
+      const on = Number(b.dataset.cshift) === signed;
+      b.classList.toggle('active', on);
+      b.setAttribute('aria-pressed', String(on));
+    });
+  }
   const colortextEnhancedControls = el('colortextEnhancedControls');
   const colortextSwatchesGrid = el('colortextSwatchesGrid');
   const colortextActiveName = el('colortextActiveName'), colortextActiveWords = el('colortextActiveWords');
@@ -1799,7 +1802,7 @@ global.NumericVision={recognize,version:'1.1.0'};
     braille: ['Read Braille cells with <b>two columns and three rows</b>. Click a dot to correct it, or edit the dot numbers below.', 'DETECTED CELLS — click a dot to correct it', '⠿ ⠶ ⠦', '1 / 1346 / 135', 'Braille: enter a word (AXO) or dot numbers per cell (1 / 1346 / 135). Left column: 1,2,3; right: 4,5,6.'],
     chinese: ['Read Chinese numerals (1–99,999,999) and convert directly to regular numbers without leading zeroes.', 'DETECTED CHARACTERS', '八万一千', '八万一千四百八十六', 'Chinese: enter Chinese numerals such as 八万一千四百八十六.'],
     words: ['Read the numbers in a picture and <b>spell them out</b> in the order they appear: 1 2 3 4 9 → one two three four nine.', 'DETECTED NUMBERS — click a sign or digit to correct it', '1 2 9', '1 2 3 4 9', 'Words: separate single digits (0–9) with spaces or commas.'],
-    caesar: ['Read Caesar cipher letters (<b>OXDBDI</b>). Use the shift field below to shift: <b>Left is negative shift (-) and Right is positive shift (+)</b>. Click letters to cycle them.', 'DETECTED LETTERS — click any letter to cycle A–Z', 'O X D B D I', 'OXDBDI', 'Caesar: enter letters (A–Z), shift is set using the shift field below.'],
+    caesar: ['Read Caesar cipher letters (<b>OXDBDI</b>). Pick the shift below: <b>left is negative (-), right is positive (+)</b>. Click letters to cycle them.', 'DETECTED LETTERS — click any letter to cycle A–Z', 'O X D B D I', 'OXDBDI', 'Caesar: enter letters (A–Z), the shift is picked below.'],
     colortext: ['Read words printed in various colors (<b>chamber, stone, night, glass...</b>). Extracts words matching the chosen color, separated by spaces. Order does not matter.', 'DETECTED WORDS — click to view detected word colors', 'chamber crystal', 'chamber:green stone:red', 'Color Text: enter word:color pairs separated by spaces, e.g. chamber:green stone:red. A bare word uses the selected color.'],
     captcha: ['Read the <b>captcha</b> (4, 6 or 8 case-sensitive characters). Uncertain characters are outlined; tap a small alternative under a character to swap it, or edit the text below.', 'DETECTED CHARACTERS — tap an alternative to correct it', 'aB3k', 'aB3k', 'Captcha: type the characters exactly (letters and digits, case-sensitive).'],
     map: ['Paste or drop <b>map screenshots</b> in a row (<b>468×360 px</b>). Pick a <b>MAP SLOT</b> (1–5) to swap maps. For blackout, this reveals the map as you paste screenshots. Vent screenshots lay on top of the map. Your maps stay in memory until you refresh the page. Any non-map image (like a puzzle strip) swaps you to All and is decoded instead. Clear layer wipes one layer; Clear slot wipes both layers of the current slot.', '', '▧ ▧ ▧', '', 'Map: Paste or drop 468×360 px screenshots to merge layers.']
@@ -1824,7 +1827,7 @@ global.NumericVision={recognize,version:'1.1.0'};
     const isSortMode = mode === 'sort' || (mode === 'all' && state.result?.type === 'sort');
     const isCaesarMode = mode === 'caesar' || (mode === 'all' && state.result?.type === 'caesar');
     const shiftVal = Math.abs(parseInt(CipherState.caesarShift, 10) || 0);
-    const mainName = isCaesarMode ? `Left shift (-${shiftVal})` : isSortMode ? 'Decoded, ascending' : 'Decoded answer';
+    const mainName = isCaesarMode ? (isCaesarEnhanced() ? caesarLabel(shiftVal) : `Left shift (-${shiftVal})`) : isSortMode ? 'Decoded, ascending' : 'Decoded answer';
     const descName = isCaesarMode ? `Right shift (+${shiftVal})` : 'Decoded, descending';
     stampMain.setAttribute('aria-label', mainName + (mainReady ? '. Click to copy.' : '.'));
     stampDesc.setAttribute('aria-label', descName + (descReady ? '. Click to copy.' : '.'));
@@ -1842,13 +1845,13 @@ global.NumericVision={recognize,version:'1.1.0'};
     const isWordsMode = mode === 'words' || (mode === 'all' && state.result?.type === 'words');
     if (copyAnswerBtn) {
       if (isCaesarMode) {
-        copyAnswerBtn.textContent = 'COPY LEFT SHIFT';
+        copyAnswerBtn.textContent = caesarCopyLabel();
         copyAnswerBtn.disabled = !mainReady;
       } else if (isSortMode) {
         copyAnswerBtn.textContent = 'COPY ASCENDING';
         copyAnswerBtn.disabled = !mainReady;
       } else if (isWordsMode) {
-        copyAnswerBtn.textContent = 'COPY NORMAL LR';
+        copyAnswerBtn.textContent = 'COPY LR';
         copyAnswerBtn.disabled = !Boolean(wordsAnswers.normalLR) || manualDirty;
       } else if (isColorTextMode) {
         const filt = String(CipherState.colorFilter || 'all').toUpperCase();
@@ -1979,17 +1982,27 @@ global.NumericVision={recognize,version:'1.1.0'};
   // Shift A-Z letters by `by` places (negative = left), wrapping around the alphabet.
   const shiftLetters = (text, by) => [...text].map(c => String.fromCharCode(65 + (((c.charCodeAt(0) - 65 + by) % 26) + 26) % 26)).join('');
 
+  // Enhanced Caesar shows one answer, for the arrow button picked; Classic shows left and right side by side.
+  const caesarLabel = n => !n ? 'No shift' : CipherState.caesarDir > 0 ? `Right shift (+${n})` : `Left shift (-${n})`;
+  const caesarCopyLabel = () => isCaesarEnhanced() && (!CipherState.caesarShift || CipherState.caesarDir > 0)
+    ? (CipherState.caesarShift ? 'COPY RIGHT SHIFT' : 'COPY ANSWER') : 'COPY LEFT SHIFT';
+  function caesarAnswers(letters, n){
+    return isCaesarEnhanced()
+      ? { main: shiftLetters(letters, CipherState.caesarDir * n), other: '' }
+      : { main: shiftLetters(letters, -n), other: shiftLetters(letters, n) };
+  }
+
   // Stamp titles and the main copy button label for the current puzzle type (used by every render path).
   function applyStampLabels(isCaesar, isSort, isWords){
     if (isCaesar){
       const n = Math.abs(parseInt(CipherState.caesarShift, 10) || 0);
-      stampLabel.textContent = `LEFT SHIFT (-${n})`;
+      stampLabel.textContent = isCaesarEnhanced() ? caesarLabel(n).toUpperCase() : `LEFT SHIFT (-${n})`;
       if (stampDescLabel) stampDescLabel.textContent = `RIGHT SHIFT (+${n})`;
-      copyAnswerBtn.textContent = 'COPY LEFT SHIFT';
+      copyAnswerBtn.textContent = caesarCopyLabel();
     } else {
       stampLabel.textContent = isSort ? 'DECODED · ASC ↑' : 'DECODED';
       if (stampDescLabel) stampDescLabel.textContent = 'DECODED · DESC ↓';
-      copyAnswerBtn.textContent = isWords ? 'COPY NORMAL LR' : isSort ? 'COPY ASCENDING' : 'COPY ANSWER';
+      copyAnswerBtn.textContent = isWords ? 'COPY LR' : isSort ? 'COPY ASCENDING' : 'COPY ANSWER';
     }
   }
 
@@ -2010,9 +2023,9 @@ global.NumericVision={recognize,version:'1.1.0'};
     const isColorText = (mode === 'colortext' || (mode === 'all' && state.result?.type === 'colortext')) && !isMap;
     const isSortMode = (mode === 'sort' || (mode === 'all' && state.result?.type === 'sort')) && !isMap;
     const isWordsMode = (mode === 'words' || (mode === 'all' && state.result?.type === 'words')) && !isMap;
-        const caesarUi = (CipherState.uiModes && CipherState.uiModes.caesar) || 'classic';
-    if (caesarControls) caesarControls.classList.toggle('show', isCaesar && caesarUi === 'classic');
-    if (caesarEnhancedControls) caesarEnhancedControls.classList.toggle('show', isCaesar && caesarUi === 'enhanced');
+    const caesarEnhanced = isCaesar && isCaesarEnhanced();
+    if (caesarControls) caesarControls.classList.toggle('show', isCaesar && !caesarEnhanced);
+    if (caesarEnhancedControls) caesarEnhancedControls.classList.toggle('show', caesarEnhanced);
 
     const colorUi = (CipherState.uiModes && CipherState.uiModes.colortext) || 'enhanced';
     if (colortextControls) colortextControls.classList.toggle('show', isColorText && colorUi === 'classic');
@@ -2023,21 +2036,14 @@ global.NumericVision={recognize,version:'1.1.0'};
 
     const wordsUi = (CipherState.uiModes && CipherState.uiModes.words) || 'enhanced';
     if (wordsEnhancedFilter) wordsEnhancedFilter.classList.toggle('show', isWordsMode && wordsUi === 'enhanced');
+    stamps.classList.toggle('words-wide', isWordsMode && wordsUi === 'enhanced'); // ODD and EVEN each on their own row
 
     if (isColorText) updateColorTextBadges();
     if (captchaPanel) captchaPanel.classList.toggle('show', isCaptcha);
     if (mapPanel) mapPanel.classList.toggle('show', isMap);
     if (isMap){ mapRender(); mapUpdateInfo(); } // redraw from the stored layers every time Map is (re)entered
     if (moveCopy) moveCopy.classList.toggle('show', isMap);
-    if (stamps) {
-      if (isMap) {
-        stamps.style.display = 'none';
-      } else if (isCaesar && caesarUi === 'enhanced') {
-        stamps.style.display = 'none';
-      } else {
-        stamps.style.display = '';
-      }
-    }
+    if (stamps) stamps.style.display = isMap ? 'none' : '';
     if (copyToggle) copyToggle.style.display = isMap ? 'none' : '';
     if (copyAnswerBtn) copyAnswerBtn.style.display = isMap ? 'none' : '';
     if (resetBtn) resetBtn.style.display = isMap ? 'none' : ''; // Map keeps its memory until refresh; wipe it with Clear layer / Clear slot
@@ -2049,7 +2055,7 @@ global.NumericVision={recognize,version:'1.1.0'};
       if (previewRow) previewRow.classList.remove('show');
     }
     const isGrid = isWordsMode || isColorText;
-    const isDual = isSortMode || isCaesar;
+    const isDual = isSortMode || (isCaesar && !caesarEnhanced);
     stamps.classList.toggle('dual', isDual);
     stamps.classList.toggle('words-grid', isGrid);
     stampMain.hidden = isGrid;
@@ -2093,11 +2099,9 @@ global.NumericVision={recognize,version:'1.1.0'};
   // Caesar shift input and quick buttons
   function applyCaesarShift(copyNow = true) {
     let sVal = Math.abs(parseInt(caesarShiftInput ? caesarShiftInput.value : 0, 10) || 0) % 26;
-    const caesarUi = (CipherState.uiModes && CipherState.uiModes.caesar) || 'classic';
-    if (caesarUi === 'enhanced') {
-      sVal = Math.min(5, Math.max(0, sVal));
-    }
+    if (isCaesarEnhanced()) sVal = Math.min(5, sVal);
     CipherState.caesarShift = sVal;
+    syncCaesarButtons();
     document.querySelectorAll('.caesar-qbtn').forEach(b => b.classList.toggle('active', Number(b.dataset.shift) === sVal));
     const isCaesarActive = mode === 'caesar' || (mode === 'all' && state.result?.type === 'caesar');
     if (!isCaesarActive) return;
@@ -2127,126 +2131,19 @@ global.NumericVision={recognize,version:'1.1.0'};
     // 3. Update UI container visibility
     updateModeUI();
 
-    // 4. Compute left and right shifted values
-    const leftShifted = shiftLetters(rawLetters, -sVal);
-    const rightShifted = shiftLetters(rawLetters, sVal);
+    // 4. Compute the shifted answers
+    const { main, other } = caesarAnswers(rawLetters, sVal);
 
     // 5. Update labels and stamps
     applyStampLabels(true, false, false);
-    copyAnswerBtn.disabled = !leftShifted;
+    copyAnswerBtn.disabled = !main;
 
-    stampWord.textContent = leftShifted || '—';
-    stampWordDesc.textContent = rightShifted || '—';
+    stampWord.textContent = main || '—';
+    stampWordDesc.textContent = other || '—';
     stampWord.style.color = '';
-    answerToCopy = leftShifted;
-    answerDescToCopy = rightShifted;
+    answerToCopy = main;
+    answerDescToCopy = other;
     refreshCopyTargets();
-
-    // 5b. Update Enhanced Caesar UI (clamped to [0, 5])
-    if (caesarShiftRange && Number(caesarShiftRange.value) !== sVal) caesarShiftRange.value = sVal;
-    if (caesarShiftNum) caesarShiftNum.textContent = sVal;
-    if (caesarShiftLeftTag) caesarShiftLeftTag.textContent = '-' + sVal;
-    if (caesarShiftRightTag) caesarShiftRightTag.textContent = '+' + sVal;
-    if (caesarStepDown) {
-      caesarStepDown.disabled = sVal <= 0;
-      caesarStepDown.style.opacity = sVal <= 0 ? '0.4' : '1';
-      caesarStepDown.style.cursor = sVal <= 0 ? 'not-allowed' : 'pointer';
-    }
-    if (caesarStepUp) {
-      caesarStepUp.disabled = sVal >= 5;
-      caesarStepUp.style.opacity = sVal >= 5 ? '0.4' : '1';
-      caesarStepUp.style.cursor = sVal >= 5 ? 'not-allowed' : 'pointer';
-    }
-    if (caesarEnhancedLeftText) caesarEnhancedLeftText.textContent = leftShifted || '—';
-    if (caesarEnhancedRightText) caesarEnhancedRightText.textContent = rightShifted || '—';
-    const bLeft = el('caesarBadgeLeft'), bRight = el('caesarBadgeRight');
-    if (bLeft) bLeft.textContent = sVal === 0 ? 'LEFT (ORIGINAL)' : `LEFT SHIFT (-${sVal})`;
-    if (bRight) bRight.textContent = sVal === 0 ? 'RIGHT (ORIGINAL)' : `RIGHT SHIFT (+${sVal})`;
-    document.querySelectorAll('.caesar-pill-tag').forEach(b => b.classList.toggle('active', Number(b.dataset.cshift) === sVal));
-    document.querySelectorAll('.caesar-ticks span').forEach(t => t.classList.toggle('active', Number(t.dataset.val ?? t.textContent) === sVal));
-
-    if (caesarMapPairs) {
-      caesarMapPairs.innerHTML = '';
-      [...rawLetters].forEach(ch => {
-        const d = document.createElement('div');
-        d.className = 'caesar-map-pair';
-        if (sVal === 0) {
-          d.innerHTML = `<span>${ch}</span><span class="arrow">➔</span><span class="dest">${ch}</span>`;
-        } else {
-          const lShift = shiftLetters(ch, -sVal);
-          const rShift = shiftLetters(ch, sVal);
-          d.innerHTML = `<span>${ch}</span><span class="arrow">➔</span><span class="dest">−${sVal}:${lShift}</span><span style="color:var(--line);margin:0 2px;">|</span><span class="dest" style="color:var(--ink-soft);">+${sVal}:${rShift}</span>`;
-        }
-        caesarMapPairs.appendChild(d);
-      });
-    }
-
-    if (caesarShiftsGrid) {
-      caesarShiftsGrid.innerHTML = '';
-      for (let s = 0; s <= 5; s++) {
-        const row = document.createElement('div');
-        row.className = 'caesar-table-row' + (s === sVal ? ' active' : '');
-        const lWord = shiftLetters(rawLetters, -s);
-        const rWord = shiftLetters(rawLetters, s);
-
-        if (s === 0) {
-          row.innerHTML = `
-            <div class="caesar-table-shift-badge" title="Set shift to 0">SHIFT 0</div>
-            <div class="caesar-table-cell c-left" title="Click to copy unshifted original">
-              <span class="caesar-table-dir">ORIGINAL:</span>
-              <span class="caesar-table-word">${lWord}</span>
-              <span class="caesar-table-copy">📋 COPY</span>
-            </div>
-          `;
-          const cell = row.querySelector('.caesar-table-cell');
-          cell.addEventListener('click', (e) => {
-            e.stopPropagation();
-            if (caesarShiftInput) caesarShiftInput.value = 0;
-            applyCaesarShift(false);
-            copyToClipboard(lWord, true, true);
-            flashStamp(caesarCardLeft || stampMain);
-          });
-        } else {
-          row.innerHTML = `
-            <div class="caesar-table-shift-badge" title="Set shift to ${s}">SHIFT ${s}</div>
-            <div class="caesar-table-cell c-left" title="Click to copy Left Shift (-${s})">
-              <span class="caesar-table-dir">LEFT (-${s}):</span>
-              <span class="caesar-table-word">${lWord}</span>
-              <span class="caesar-table-copy">📋 COPY</span>
-            </div>
-            <div class="caesar-table-cell c-right" title="Click to copy Right Shift (+${s})">
-              <span class="caesar-table-dir">RIGHT (+${s}):</span>
-              <span class="caesar-table-word">${rWord}</span>
-              <span class="caesar-table-copy">📋 COPY</span>
-            </div>
-          `;
-          const leftCell = row.querySelector('.caesar-table-cell.c-left');
-          leftCell.addEventListener('click', (e) => {
-            e.stopPropagation();
-            if (caesarShiftInput) caesarShiftInput.value = s;
-            applyCaesarShift(false);
-            copyToClipboard(lWord, true, true);
-            flashStamp(caesarCardLeft || stampMain);
-          });
-          const rightCell = row.querySelector('.caesar-table-cell.c-right');
-          rightCell.addEventListener('click', (e) => {
-            e.stopPropagation();
-            if (caesarShiftInput) caesarShiftInput.value = s;
-            applyCaesarShift(false);
-            copyToClipboard(rWord, true, true);
-            flashStamp(caesarCardRight || stampDesc);
-          });
-        }
-
-        const badge = row.querySelector('.caesar-table-shift-badge');
-        badge.addEventListener('click', () => {
-          if (caesarShiftInput) caesarShiftInput.value = s;
-          applyCaesarShift(true);
-        });
-
-        caesarShiftsGrid.appendChild(row);
-      }
-    }
 
     // 6. Ensure results area is visible
     results.classList.add('show');
@@ -2860,7 +2757,7 @@ global.NumericVision={recognize,version:'1.1.0'};
     const isCaesar = effectiveType === 'caesar';
     const isColorText = effectiveType === 'colortext';
     const isGrid = isWords || isColorText;
-    const isDual = isSort || isCaesar;
+    const isDual = isSort || (isCaesar && !isCaesarEnhanced());
     stamps.classList.toggle('dual', isDual);
     stamps.classList.toggle('words-grid', isGrid);
     stampMain.hidden = isGrid;
@@ -2884,30 +2781,19 @@ global.NumericVision={recognize,version:'1.1.0'};
       const rawLetters = (result.reading || result.text || '').replace(/[^A-Za-z]/g, '').toUpperCase();
       if (rawLetters) lastCaesarLetters = rawLetters;
       let sVal = Math.abs(parseInt(CipherState.caesarShift, 10) || 0);
-      const caesarUi = (CipherState.uiModes && CipherState.uiModes.caesar) || 'classic';
-      if (caesarUi === 'enhanced') {
-        sVal = Math.min(5, Math.max(0, sVal));
+      if (isCaesarEnhanced()) {
+        sVal = Math.min(5, sVal);
         CipherState.caesarShift = sVal;
         if (caesarShiftInput) caesarShiftInput.value = sVal;
       }
-      const leftShifted = shiftLetters(rawLetters, -sVal);
-      const rightShifted = shiftLetters(rawLetters, sVal);
-      stampWord.textContent = leftShifted || '—';
-      stampWordDesc.textContent = rightShifted || '—';
+      syncCaesarButtons();
+      const { main, other } = caesarAnswers(rawLetters, sVal);
+      stampWord.textContent = main || '—';
+      stampWordDesc.textContent = other || '—';
       stampWord.style.color = '';
-      answerToCopy = leftShifted;
-      answerDescToCopy = rightShifted;
+      answerToCopy = main;
+      answerDescToCopy = other;
       wordsAnswers = emptyWords();
-      if (caesarEnhancedLeftText) caesarEnhancedLeftText.textContent = leftShifted || '—';
-      if (caesarEnhancedRightText) caesarEnhancedRightText.textContent = rightShifted || '—';
-      if (caesarShiftNum) caesarShiftNum.textContent = sVal;
-      if (caesarShiftLeftTag) caesarShiftLeftTag.textContent = '-' + sVal;
-      if (caesarShiftRightTag) caesarShiftRightTag.textContent = '+' + sVal;
-      if (caesarShiftRange) caesarShiftRange.value = sVal;
-      const bLeft = el('caesarBadgeLeft'), bRight = el('caesarBadgeRight');
-      if (bLeft) bLeft.textContent = sVal === 0 ? 'LEFT (ORIGINAL)' : `LEFT SHIFT (-${sVal})`;
-      if (bRight) bRight.textContent = sVal === 0 ? 'RIGHT (ORIGINAL)' : `RIGHT SHIFT (+${sVal})`;
-      document.querySelectorAll('.caesar-pill-tag').forEach(b => b.classList.toggle('active', Number(b.dataset.cshift) === sVal));
     }
     else if (isWords){
       const digitWordsList = C.digitWords;
@@ -4337,84 +4223,26 @@ global.NumericVision={recognize,version:'1.1.0'};
 
 
 
-  // --- Enhanced Caesar Stepper, Slider & Copy Listeners (Optimized for [0, 5]) ---
-  if (caesarStepDown) {
-    caesarStepDown.addEventListener('click', () => {
-      const cur = parseInt(CipherState.caesarShift, 10) || 0;
-      const next = Math.max(0, cur - 1);
-      if (caesarShiftInput) caesarShiftInput.value = next;
-      applyCaesarShift(true);
-    });
+  // --- Enhanced Caesar: ← 5 … ← 1 / 1 → … 5 → ---
+  function pickCaesar(signed) {
+    if (signed) CipherState.caesarDir = Math.sign(signed);
+    if (caesarShiftInput) caesarShiftInput.value = Math.abs(signed);
+    applyCaesarShift(true);
   }
-  if (caesarStepUp) {
-    caesarStepUp.addEventListener('click', () => {
-      const cur = parseInt(CipherState.caesarShift, 10) || 0;
-      const next = Math.min(5, cur + 1);
-      if (caesarShiftInput) caesarShiftInput.value = next;
-      applyCaesarShift(true);
-    });
-  }
-  if (caesarResetBtn) {
-    caesarResetBtn.addEventListener('click', () => {
-      if (caesarShiftInput) caesarShiftInput.value = 0;
-      applyCaesarShift(true);
-    });
-  }
-  if (caesarShiftRange) {
-    caesarShiftRange.addEventListener('input', () => {
-      if (caesarShiftInput) caesarShiftInput.value = caesarShiftRange.value;
-      applyCaesarShift(true);
-    });
-  }
-  document.querySelectorAll('.caesar-ticks span').forEach(tick => {
-    tick.addEventListener('click', () => {
-      const v = parseInt(tick.dataset.val ?? tick.textContent, 10);
-      if (!isNaN(v) && v >= 0 && v <= 5) {
-        if (caesarShiftInput) caesarShiftInput.value = v;
-        applyCaesarShift(true);
-      }
-    });
+  document.querySelectorAll('.caesar-arrow-btn').forEach(btn => {
+    btn.addEventListener('click', () => pickCaesar(Number(btn.dataset.cshift)));
   });
-  document.querySelectorAll('.caesar-pill-tag').forEach(pill => {
-    pill.addEventListener('click', () => {
-      const s = parseInt(pill.dataset.cshift, 10) || 0;
-      if (caesarShiftInput) caesarShiftInput.value = s;
+  // arrow keys: Enhanced walks along the buttons (← 5 … ← 1, 1 → … 5 →), Classic steps its number 0–5
+  function stepCaesar(by) {
+    const n = CipherState.caesarShift;
+    if (isCaesarEnhanced()) {
+      const cur = CipherState.caesarDir * n;
+      const next = (cur + by) || (cur ? by : 0);
+      if (Math.abs(next) <= 5) pickCaesar(next);
+    } else if (by < 0 ? n > 0 : n < 5) {
+      if (caesarShiftInput) caesarShiftInput.value = n + by;
       applyCaesarShift(true);
-    });
-  });
-  if (caesarCardLeft) {
-    caesarCardLeft.addEventListener('click', () => {
-      if (answerToCopy) {
-        copyToClipboard(answerToCopy, true, true);
-        flashStamp(caesarCardLeft);
-      }
-    });
-  }
-  if (caesarCardRight) {
-    caesarCardRight.addEventListener('click', () => {
-      if (answerDescToCopy) {
-        copyToClipboard(answerDescToCopy, true, true);
-        flashStamp(caesarCardRight);
-      }
-    });
-  }
-  if (caesarCopyLeftBtn) {
-    caesarCopyLeftBtn.addEventListener('click', e => {
-      e.stopPropagation();
-      if (answerToCopy) {
-        copyToClipboard(answerToCopy, true, true);
-        flashStamp(caesarCardLeft);
-      }
-    });
-  }
-  if (caesarCopyRightBtn) {
-    caesarCopyRightBtn.addEventListener('click', e => {
-      e.stopPropagation();
-      if (answerDescToCopy) {
-        copyToClipboard(answerDescToCopy, true, true);
-        flashStamp(caesarCardRight);
-      }
-    });
+    }
   }
 
   // --- Enhanced Color Text Listeners ---
@@ -4497,6 +4325,7 @@ global.NumericVision={recognize,version:'1.1.0'};
       saveUiModes(CipherState.uiModes);
       syncUiModesToSettings();
       updateModeUI();
+      applyCaesarShift(false);
     });
   });
 
@@ -4507,6 +4336,7 @@ global.NumericVision={recognize,version:'1.1.0'};
       saveUiModes(CipherState.uiModes);
       syncUiModesToSettings();
       updateModeUI();
+      applyCaesarShift(false);
     });
   }
 
@@ -4517,6 +4347,7 @@ global.NumericVision={recognize,version:'1.1.0'};
       saveUiModes(CipherState.uiModes);
       syncUiModesToSettings();
       updateModeUI();
+      applyCaesarShift(false);
     });
   }
 
@@ -4595,6 +4426,7 @@ global.NumericVision={recognize,version:'1.1.0'};
         applySkin(isSkin(d.skin) ? d.skin : '');
         if (d.bgImage !== undefined) { applyBgImage(d.bgImage); }
         updateModeUI();
+        applyCaesarShift(false);
         const status = el('settingsBackupStatus');
         if (status) { status.textContent = 'Settings restored successfully!'; setTimeout(() => status.textContent = '', 3000); }
       } catch (err) {
@@ -4613,6 +4445,7 @@ global.NumericVision={recognize,version:'1.1.0'};
       applyBgColor(DEFAULT_BG_COLOR);
       applyBgImage('');
       updateModeUI();
+      applyCaesarShift(false);
       const status = el('settingsBackupStatus');
       if (status) { status.textContent = 'All settings have been reset to default.'; setTimeout(() => status.textContent = '', 3000); }
     });
@@ -4627,10 +4460,10 @@ global.NumericVision={recognize,version:'1.1.0'};
     if (isCaesarActive) {
       if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') {
         e.preventDefault();
-        if (caesarStepDown && !caesarStepDown.disabled) caesarStepDown.click();
+        stepCaesar(-1);
       } else if (e.key === 'ArrowRight' || e.key === 'ArrowUp') {
         e.preventDefault();
-        if (caesarStepUp && !caesarStepUp.disabled) caesarStepUp.click();
+        stepCaesar(1);
       } else if (['0', '1', '2', '3', '4', '5'].includes(e.key)) {
         if (caesarShiftInput) caesarShiftInput.value = e.key;
         applyCaesarShift(true);
@@ -4646,7 +4479,7 @@ global.NumericVision={recognize,version:'1.1.0'};
     }
 
     const isWordsActive = mode === 'words' || (mode === 'all' && state.result?.type === 'words');
-    if (isWordsActive && e.key >= '1' && e.key <= '6') {
+    if (isWordsActive && e.key >= '1' && e.key <= '4') {
       const idx = Number(e.key) - 1;
       if (wordsStamps[idx] && wordsAnswers[wordsStamps[idx].key]) {
         copyToClipboard(wordsAnswers[wordsStamps[idx].key], true, true);
