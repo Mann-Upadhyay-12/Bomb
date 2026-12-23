@@ -100,25 +100,24 @@ def greedy(lp):
 def fixed_len(lp, N):
     """Best CTC path that emits exactly N characters. lp = (T, C+1) log-probs.
     Returns (text, per-character confidences). Falls back to greedy if no such path exists."""
-    T, Kc = lp.shape; B = Kc - 1; NEG = -1e18
+    T, Kc = lp.shape; B = Kc - 1; NEG = -1e18; lp = np.asarray(lp)
     cur = np.full((N + 1, Kc), NEG); cur[0, B] = 0.0
     back = np.zeros((T, N + 1, Kc, 2), np.int16)
+    ks = np.arange(N + 1); cs = np.arange(B); kk = np.repeat(ks[:, None], B, 1)
     for t in range(T):
-        nxt = np.full((N + 1, Kc), NEG)
-        for k in range(N + 1):
-            row = cur[k]; order = np.argsort(row)[::-1]; i1, i2 = order[0], order[1]
-            if row[i1] <= NEG / 2: continue
-            v = row[i1] + lp[t, B]                                   # blank
-            if v > nxt[k, B]: nxt[k, B] = v; back[t, k, B] = (k, i1)
-            for c in range(B):
-                if row[c] > NEG / 2:                                 # keep emitting the same char
-                    v = row[c] + lp[t, c]
-                    if v > nxt[k, c]: nxt[k, c] = v; back[t, k, c] = (k, c)
-                if k < N:                                            # start a new char
-                    s = i1 if i1 != c else i2
-                    if row[s] > NEG / 2:
-                        v = row[s] + lp[t, c]
-                        if v > nxt[k + 1, c]: nxt[k + 1, c] = v; back[t, k + 1, c] = (k, s)
+        i1 = cur.argmax(1); m1 = cur[ks, i1]
+        tmp = cur.copy(); tmp[ks, i1] = -np.inf; i2 = tmp.argmax(1); m2 = cur[ks, i2]   # best and second-best state per count
+        nxt = np.full((N + 1, Kc), NEG); l = lp[t, :B].astype(np.float64)
+        ok = m1 > NEG / 2
+        nxt[ok, B] = m1[ok] + lp[t, B]; back[t, ok, B, 0] = ks[ok]; back[t, ok, B, 1] = i1[ok]
+        s = np.where(i1[:, None] != cs, i1[:, None], i2[:, None])[:-1]
+        ms = np.where(i1[:, None] != cs, m1[:, None], m2[:, None])[:-1]
+        v = np.where(ms > NEG / 2, ms + l, NEG); g = v > NEG
+        nxt[1:, :B] = v
+        back[t, 1:, :B, 0] = np.where(g, kk[:-1], 0); back[t, 1:, :B, 1] = np.where(g, s, 0)
+        w = np.where(cur[:, :B] > NEG / 2, cur[:, :B] + l, NEG); g = w > nxt[:, :B]
+        nxt[:, :B] = np.where(g, w, nxt[:, :B])
+        back[t, :, :B, 0] = np.where(g, kk, back[t, :, :B, 0]); back[t, :, :B, 1] = np.where(g, cs, back[t, :, :B, 1])
         cur = nxt
     c_end = int(cur[N].argmax())
     if cur[N, c_end] <= NEG / 2:

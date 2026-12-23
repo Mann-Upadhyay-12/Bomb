@@ -190,10 +190,25 @@ def summary(st, name):
 
 
 # ------------------------------------------------------------------ training
+def producer_worker(files1, wid, nworkers, pending_max):
+    """Fake captchas into chunks/ (same as producer.py, but several workers with distinct file numbers)."""
+    os.chdir(files1); sys.path.insert(0, files1)
+    import random as R
+    from producer import generate_chunk
+    rng = R.Random(1000 + wid * 7919 + int(time.time()))
+    k = wid + nworkers * int(time.time() % 100000)   # unique-ish numbers per run & worker
+    while True:
+        pend = [f for f in os.listdir('chunks') if f.endswith('.npz') and not f.endswith('_tmp.npz')]
+        if len(pend) >= pending_max:
+            time.sleep(1); continue
+        generate_chunk(k, rng, 'chunks', 500)
+        k += nworkers
+
+
 def setup_producers(n):
     import train_captcha as tc
     os.makedirs('chunks', exist_ok=True)
-    procs = [mp.Process(target=tc.producer_worker, args=(HERE, w, n, 4 * n), daemon=True) for w in range(n)]
+    procs = [mp.Process(target=producer_worker, args=(HERE, w, n, 4 * n), daemon=True) for w in range(n)]
     for p in procs: p.start()
     return procs
 

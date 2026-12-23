@@ -4,15 +4,19 @@ train_captcha.py — retrain the Heist captcha reader (CTC transformer) and ship
 
 Does, in order:
   0. data check   — fixes known mislabelled files, lists anything load_real() would skip
-  2. hard chars   — measures which characters the CURRENT model confuses (old cvstats_ctc_fold*.json)
-                    and oversamples captchas containing them while fine-tuning
-  1. multi-read   — scores every held-out captcha twice: one read, and averaged over small shifts (TTA)
-     cross-val    — honest accuracy on images each fold never trained on (5 folds)
-  4. data curve   — the same cross-validation with 50% / 75% of the images → does more data still help?
-  3. calibrate    — picks the confidence score + threshold from the held-out results, and the adaptive-TTA
-                    stop (read once; only when that read is unsure, do all the shifted reads)
-     final        — trains on all images, exports spec_ctc.json (int8 weights by default, --weights),
-                    puts it into src/heist/captcha/captchaSpec.js
+     fakes        — tops up the pool of fake captchas (gen3.py) in chunks/gen3/, reused by every model and run
+     pretraining  — only with --pretrain-steps: more practice on fakes alone, kept if it reads the real ones better
+  2. hard chars   — oversamples captchas with the characters an earlier model confused (cvstats_ctc_fold*.json)
+  1. cross-val    — honest accuracy on images each fold never trained on (5 folds), one read and 5 averaged (TTA)
+  4. data curve   — optional (--curve 0.5,0.75): does more data still help? Adds 5 models per point
+  3. calibrate    — picks the confidence score, threshold (never below --min-thresh) and adaptive-TTA stop
+     final        — trains on all images, exports spec_ctc.json (int8 weights by default, --weights) and puts it
+                    into src/heist/captcha/captchaSpec.js, but only if cross-validation beat the shipped model
+
+The night run (longer fakes-only practice, then 4800 steps per model):
+    .venv/bin/python train_captcha.py --fakes 90000 --pretrain-steps 12000
+Stopped halfway? Finished parts are kept; carry on with the same options plus:
+    --resume "files(1)/runs/<time>"
 
 Run with the venv that has TensorFlow (GPU strongly recommended):
     .venv/bin/python train_captcha.py
@@ -32,7 +36,7 @@ FILES1_CANDIDATES = [
     os.path.expanduser('~/Downloads/heist_bombs/heist/files(1)'),
 ]
 # mislabelled files found by hand (image checked): wrong name -> right name
-LABEL_FIXES = {'GDfni.png': 'GD4fmi.png', 'sterN.png': 'terN.png'}
+LABEL_FIXES = {'GDfni.png': 'GD4fni.png', 'sterN.png': 'terN.png'}
 # what the old model confused most, used when no old cvstats are found
 DEFAULT_HARD = 'nmaA4rfTt7bhif39dDHRe'
 # TTA shifts in half-res pixels (dx, dy). The model reads the captcha in columns 4 px wide (conv stride 4
@@ -40,6 +44,9 @@ DEFAULT_HARD = 'nmaA4rfTt7bhif39dDHRe'
 # a 2 px shift puts every read half a column apart and averaging smears the answer.
 COL = 4
 SHIFTS = [(0, 0), (0, -2), (0, 2), (-COL, 0), (COL, 0)]
+START = 'ctc_synth3.weights.h5'                     # after fakes-only pretraining on gen3; every fine-tune starts here
+POOL = os.path.join('chunks', 'gen3')               # fake captchas, 500 per file (~34 MB each)
+SHIPPED = 'shipped_cvstats.json'                    # cross-validation answers of the model the app has now
 TARGET_PRECISION = 0.98                             # answers trusted automatically must be ≥98% right
 
 
@@ -53,20 +60,45 @@ def log(*a):
 REPORT = None
 
 
-# ---------------------------------------------------------------- synthetic captcha producers
-def producer_worker(files1, wid, nworkers, pending_max):
-    """Fake captchas into chunks/ (same as producer.py, but several workers with distinct file numbers)."""
-    os.chdir(files1); sys.path.insert(0, files1)
-    import random as R
-    from producer import generate_chunk
-    rng = R.Random(1000 + wid * 7919 + int(time.time()))
-    k = wid + nworkers * int(time.time() % 100000)   # unique-ish numbers per run & worker
+# ---------------------------------------------------------------- pool of fake captchas
+def pool_files():
+    return sorted(f for f in glob.glob(os.path.join(POOL, 'g*.npz')) if not f.endswith('_tmp.npz'))
+
+
+def make_fakes(k):
+    """File k of the pool: 500 fakes of one length. Always the same content for the same k."""
+    import numpy as np, cv2, gen3
+    cv2.setNumThreads(1)
+    path = os.path.join(POOL, f'g{k:04d}.npz')
+    if os.path.exists(path): return
+    rng = random.Random(50000 + k); N = (4, 6, 8)[k % 3]
+    T = [gen3.rand_text(N, rng) for _ in range(500)]
+    np.savez(path[:-4] + '_tmp', X=np.stack([gen3.render(t, rng) for t in T]), T=np.array(T))
+    os.rename(path[:-4] + '_tmp.npz', path)
+
+
+def fill_pool(count, workers):
+    """Top the pool up to `count` fakes. Runs before TensorFlow is imported (fork safety)."""
+    os.makedirs(POOL, exist_ok=True); n = math.ceil(count / 500)
+    todo = [k for k in range(n) if not os.path.exists(os.path.join(POOL, f'g{k:04d}.npz'))]
+    t0 = time.time()
+    if todo:
+        log(f'- making {len(todo) * 500} fake captchas ({workers} workers)')
+        with mp.Pool(workers) as pool:
+            for i, _ in enumerate(pool.imap_unordered(make_fakes, todo), 1):
+                if i % 20 == 0: log(f'    {i * 500} done ({time.time() - t0:.0f}s)')
+    log(f'- fake captchas in the pool: {len(pool_files()) * 500}')
+
+
+def fake_batches(rng, bs):
+    """Endless (images uint8, answers, length) batches from the pool; one length per batch."""
+    import numpy as np
     while True:
-        pend = [f for f in os.listdir('chunks') if f.endswith('.npz') and not f.endswith('_tmp.npz')]
-        if len(pend) >= pending_max:
-            time.sleep(1); continue
-        generate_chunk(k, rng, 'chunks', 500)
-        k += nworkers
+        files = pool_files(); rng.shuffle(files)
+        for f in files:
+            z = np.load(f); X, T = z['X'], z['T']; ix = list(range(len(X))); rng.shuffle(ix)
+            for b in range(0, len(X) - bs + 1, bs):
+                yield X[ix[b:b + bs]], [str(T[i]) for i in ix[b:b + bs]], len(T[0])
 
 
 # ---------------------------------------------------------------- helpers (need numpy / tf)
@@ -78,16 +110,14 @@ def shift_img(im, dx, dy):
     return im[ys][:, xs]
 
 
-def read_one(model, im, N, tta):
-    """→ dict(pred, prod, minp, tta_pred, tta_prod, agree) for one half-res uint8 image."""
+def decode(logits, N, shifts):
+    """Model output for one image, one row per shift → dict(pred, prod, minp[, tta_pred, tta_prod, agree])."""
     import numpy as np
     from model_ctc import fixed_len, log_softmax
-    shifts = SHIFTS if tta else [(0, 0)]
-    batch = np.stack([shift_img(im, dx, dy) for dx, dy in shifts]).astype(np.float32) / 255.
-    lps = [log_softmax(x) for x in model(batch, training=False).numpy()]
+    lps = [log_softmax(x) for x in logits]
     s1, c1 = fixed_len(lps[0], N)
     out = dict(pred=s1, prod=float(np.prod(c1)) if c1 else 0., minp=min(c1) if c1 else 0.)
-    if tta:
+    if len(shifts) > 1:
         T = lps[0].shape[0]
         aligned = [x[np.clip(np.arange(T) + dx // COL, 0, T - 1)] for x, (dx, dy) in zip(lps, shifts)]
         lp = np.log(np.maximum(np.mean([np.exp(x) for x in aligned], 0), 1e-30))
@@ -97,10 +127,28 @@ def read_one(model, im, N, tta):
     return out
 
 
-def evaluate(model, data, tta=True):
-    stats = []
-    for im, t in data:
-        r = read_one(model, im, len(t), tta); r.update(truth=t, n=len(t)); stats.append(r)
+def read_one(model, im, N, tta):
+    """Read a single half-res uint8 image (label_captcha.py uses this)."""
+    import numpy as np
+    shifts = SHIFTS if tta else [(0, 0)]
+    batch = np.stack([shift_img(im, dx, dy) for dx, dy in shifts]).astype(np.float32) / 255.
+    return decode(model(batch, training=False).numpy(), N, shifts)
+
+
+def evaluate(model, data, tta=True, bs=16):
+    """→ per image dict(pred, prod, minp, tta_pred, tta_prod, agree, truth, n). data = [(half-res uint8 image, answer)]"""
+    import numpy as np, tensorflow as tf
+    shifts = SHIFTS if tta else [(0, 0)]
+    run = tf.function(lambda x: model(x, training=False), reduce_retracing=True)
+    stats = [None] * len(data)
+    for N in (4, 6, 8):
+        ix = [i for i, r in enumerate(data) if len(r[1]) == N]
+        for a in range(0, len(ix), bs):
+            part = ix[a:a + bs]
+            X = np.stack([shift_img(data[i][0], dx, dy) for i in part for dx, dy in shifts]).astype(np.float32) / 255.
+            out = run(X).numpy()
+            for i, logits in zip(part, out.reshape((len(part), len(shifts)) + out.shape[1:])):
+                stats[i] = dict(decode(logits, N, shifts), truth=data[i][1], n=N)
     return stats
 
 
@@ -111,35 +159,55 @@ def summarize(stats, key='pred'):
     return dict(exact=ok, of=n, acc=ok / max(n, 1), perchar=cc / max(chars, 1), by_len=by)
 
 
-def finetune(train_set, steps, hard, cfg, args, tag):
-    """train_ctc.finetune, but oversampling captchas that contain the measured hard characters."""
+def pretrain(real, steps, cfg, args, out):
+    """More practice on fakes only, carrying on from START. The real captchas are scored, never trained on.
+    Kept (as START, old one backed up) only if it reads more real captchas than before."""
     import numpy as np
     from model_ctc import build
-    from train_ctc import make_opt, make_step, next_chunk, enc
+    from train_ctc import make_opt, make_step, enc
     from finetune import aug
-    model = build(**cfg); model.load_weights('ctc_synth.weights.h5')
+    model = build(**cfg); model.load_weights(START)
+    score = lambda: summarize(evaluate(model, real), 'tta_pred')['exact']
+    before = score(); log(f'- fakes-only model now reads {before}/{len(real)} real captchas')
+    step = make_step(model, make_opt(model, args.pretrain_lr, 100, steps), model.trainable_variables)
+    rng = random.Random(11); batches = fake_batches(rng, 32); t0 = time.time()
+    for it in range(1, steps + 1):
+        X, T, _ = next(batches); loss = step(np.stack([aug(x, rng) for x in X]).astype(np.float32), enc(T))
+        if it % 500 == 0: log(f'    [pretrain] step {it}/{steps} loss {float(loss):.3f} ({time.time() - t0:.0f}s)')
+    after = score(); model.save_weights(out)
+    log(f'- after {steps} more steps: {after}/{len(real)}')
+    if args.smoke: log('- smoke test: starting point left alone')
+    elif after > before:
+        shutil.copyfile(START, START.replace('.weights.h5', f'_{time.strftime("%Y%m%d_%H%M%S")}.weights.h5')); shutil.copyfile(out, START)
+        log('- better: every model below starts from it')
+    else: log('- not better: keeping the old starting point')
+
+
+def finetune(train_set, steps, hard, cfg, args, tag):
+    """Fine-tune START on real + fake captchas, oversampling the ones that contain hard characters."""
+    import numpy as np
+    from model_ctc import build
+    from train_ctc import make_opt, make_step, enc
+    from finetune import aug
+    model = build(**cfg); model.load_weights(START)
     opt = make_opt(model, args.ft_lr, 40, steps); step = make_step(model, opt, model.trainable_variables)
-    rng = random.Random(7)
+    rng = random.Random(7); batches = fake_batches(random.Random(100), args.synth_per_batch)
     byN = {n: [s for s in train_set if len(s[1]) == n] for n in (4, 6, 8)}
-    # weight = how many hard characters the answer contains (0 = never picked from the hard pool)
     hard_byN = {n: [s for s in byN[n] if any(c in hard for c in s[1])] for n in (4, 6, 8)}
     it = 0; t0 = time.time()
     while it < steps:
-        X, T, N = next_chunk()
+        X, T, N = next(batches)
         if not byN[N]: continue
-        for b in range(0, len(X) - args.synth_per_batch + 1, args.synth_per_batch):
-            if it >= steps: break
-            xs = [X[b + j].astype(np.float32) / 255. for j in range(args.synth_per_batch)]
-            ys = list(T[b:b + args.synth_per_batch])
-            for _ in range(args.real_per_batch):
-                pool = hard_byN[N] if hard_byN[N] and rng.random() < args.hard_frac else byN[N]
-                im, t = rng.choice(pool); xs.append(aug(im, rng)); ys.append(t)
-            loss = float(step(np.stack(xs), enc(ys))); it += 1
-            if it % 100 == 0: log(f'    [{tag}] step {it}/{steps} loss {loss:.3f} ({time.time() - t0:.0f}s)')
+        xs = [x.astype(np.float32) / 255. for x in X]; ys = list(T)
+        for _ in range(args.real_per_batch):
+            pool = hard_byN[N] if hard_byN[N] and rng.random() < args.hard_frac else byN[N]
+            im, t = rng.choice(pool); xs.append(aug(im, rng)); ys.append(t)
+        loss = step(np.stack(xs), enc(ys)); it += 1
+        if it % 100 == 0: log(f'    [{tag}] step {it}/{steps} loss {float(loss):.3f} ({time.time() - t0:.0f}s)')
     return model
 
 
-def cross_val(real, folds, steps, hard, cfg, args, tag, frac=1.0):
+def cross_val(real, folds, steps, hard, cfg, args, tag, save_dir, frac=1.0):
     stats = []
     for k in range(folds):
         te = [r for i, r in enumerate(real) if i % folds == k]
@@ -147,8 +215,13 @@ def cross_val(real, folds, steps, hard, cfg, args, tag, frac=1.0):
         if frac < 1:
             tr = random.Random(100 + k).sample(tr, int(len(tr) * frac))
         log(f'  {tag} fold {k + 1}/{folds}: train {len(tr)}, test {len(te)}')
-        model = finetune(tr, steps, hard, cfg, args, f'{tag} f{k}')
-        st = evaluate(model, te, tta=True)
+        done = os.path.join(save_dir, f'{tag}_fold{k}of{folds}_{steps}.json'); model = None
+        st = json.load(open(done)) if os.path.exists(done) else None
+        if st and [s['truth'] for s in st] == [t for _, t in te]: log('    already done, using the saved result')
+        else:
+            model = finetune(tr, steps, hard, cfg, args, f'{tag} f{k}')
+            st = evaluate(model, te, tta=True)
+            json.dump(st, open(done + '.tmp', 'w')); os.replace(done + '.tmp', done)
         s1, s2 = summarize(st, 'pred'), summarize(st, 'tta_pred')
         log(f'    one read {s1["exact"]}/{s1["of"]}  ·  {len(SHIFTS)} reads averaged {s2["exact"]}/{s2["of"]}')
         stats += st
@@ -222,6 +295,24 @@ def calibrate_rows(rows, target):
     return best
 
 
+def app_answers(stats, stop, score):
+    """What the app would answer: one read if it is sure enough, otherwise the averaged reads. → {truth: right?}"""
+    return {s['truth']: (s['pred'] if stop and s['prod'] >= stop else s['tta_pred']) == s['truth'] for s in stats}
+
+
+def beats_shipped(stats, tta_cfg):
+    """Compare this run's cross-validation with the shipped model's, on the captchas both were tested on."""
+    if not os.path.exists(SHIPPED): log(f'- no {SHIPPED}: nothing to compare with'); return True
+    old = json.load(open(SHIPPED)); a = app_answers(old['stats'], old['stop'], old['score'])
+    b = app_answers(stats, (tta_cfg or {}).get('stop'), None) if tta_cfg else {s['truth']: s['pred'] == s['truth'] for s in stats}
+    both = [t for t in b if t in a]
+    if not both: log('- no captchas in common with the shipped model: cannot compare'); return False
+    x, y = sum(a[t] for t in both), sum(b[t] for t in both)
+    log(f'- same {len(both)} unseen captchas: shipped model {x} ({x / len(both):.1%}) → this run {y} ({y / len(both):.1%}); '
+        f'fixed {sum(b[t] and not a[t] for t in both)}, broke {sum(a[t] and not b[t] for t in both)}')
+    return y > x
+
+
 def patch_app(spec, project):
     """Write spec_ctc.json and src/heist/captcha/captchaSpec.js (the model the app runs)."""
     js = os.path.join(project, 'src', 'heist', 'captcha', 'captchaSpec.js')
@@ -244,30 +335,36 @@ def main():
     ap.add_argument('--files1', default=None, help='folder with model_ctc.py / train_ctc.py / ctc_synth.weights.h5')
     ap.add_argument('--captcha-dir', default=os.path.join(SCRIPT_DIR, 'captcja'))
     ap.add_argument('--project', default=SCRIPT_DIR, help='React app to update (src/heist/heistCore.js)')
-    ap.add_argument('--steps', type=int, default=800, help='fine-tune steps per model')
+    ap.add_argument('--steps', type=int, default=4800, help='fine-tune steps per model')
     ap.add_argument('--folds', type=int, default=5)
-    ap.add_argument('--curve', default='0.5,0.75', help='data fractions for the learning curve ("" = skip)')
-    ap.add_argument('--pretrain-minutes', type=float, default=0, help='>0: redo synthetic pretraining first')
-    ap.add_argument('--pretrain-steps', type=int, default=12000)
+    ap.add_argument('--curve', default='', help='data fractions for the learning curve, e.g. 0.5,0.75 (default: skip)')
+    ap.add_argument('--fakes', type=int, default=45000, help='size of the fake-captcha pool (~3 GB of disk per 45000)')
+    ap.add_argument('--pretrain-steps', type=int, default=0, help='>0: first practise this many more steps on fakes only')
+    ap.add_argument('--pretrain-lr', type=float, default=4e-4)
     ap.add_argument('--ft-lr', type=float, default=3e-4)
     ap.add_argument('--synth-per-batch', type=int, default=20)
     ap.add_argument('--real-per-batch', type=int, default=12)
     ap.add_argument('--hard-frac', type=float, default=0.6, help='share of real samples drawn from hard-char captchas')
     ap.add_argument('--target-precision', type=float, default=TARGET_PRECISION)
-    ap.add_argument('--producers', type=int, default=max(1, min(6, (os.cpu_count() or 2) // 2)))
+    ap.add_argument('--min-thresh', type=float, default=0.95, help='never trust answers below this confidence')
+    ap.add_argument('--workers', type=int, default=max(1, min(8, (os.cpu_count() or 2) // 2)), help='processes making fakes')
+    ap.add_argument('--resume', default=None, help='run folder of a stopped run: reuse its finished parts (same options!)')
+    ap.add_argument('--force', action='store_true', help='update the app even if cross-validation is not better')
     ap.add_argument('--weights', default='int8_channel', help='weight format in the app: fp16 | int8_channel | int8_tensor | int4_g32')
     ap.add_argument('--no-patch', action='store_true', help='train + report, but do not touch the app')
     ap.add_argument('--allow-cpu', action='store_true', help='run even if TensorFlow sees no GPU')
     ap.add_argument('--smoke', action='store_true', help='tiny run to check everything works (no app patch)')
     args = ap.parse_args()
     if args.smoke:
-        args.steps, args.folds, args.curve, args.no_patch, args.allow_cpu = 30, 2, '0.5', True, True
+        args.steps, args.folds, args.no_patch, args.allow_cpu = 30, 2, True, True
+        args.fakes = min(args.fakes, 3000)
 
     files1 = args.files1 or next((p for p in FILES1_CANDIDATES if os.path.isfile(os.path.join(p, 'model_ctc.py'))), None)
     if not files1: sys.exit('Could not find files(1) with model_ctc.py — pass --files1')
     files1 = os.path.abspath(files1); cap = os.path.abspath(args.captcha_dir)
-    run_dir = os.path.join(files1, 'runs', datetime.datetime.now().strftime('%Y%m%d_%H%M%S') + ('_smoke' if args.smoke else ''))
-    os.makedirs(run_dir, exist_ok=True); REPORT = os.path.join(run_dir, 'report.md')
+    run_dir = os.path.abspath(args.resume) if args.resume else os.path.join(files1, 'runs', datetime.datetime.now().strftime('%Y%m%d_%H%M%S') + ('_smoke' if args.smoke else ''))
+    if args.resume and not os.path.isdir(run_dir): sys.exit(f'--resume: no such folder {run_dir}')
+    folds_dir = os.path.join(run_dir, 'folds'); os.makedirs(folds_dir, exist_ok=True); REPORT = os.path.join(run_dir, 'report.md')
     log(f'# Captcha training run {os.path.basename(run_dir)}\n\nfiles(1): {files1}\nimages: {cap}\n')
 
     # ---- 0. data check (before anything heavy)
@@ -277,12 +374,10 @@ def main():
         if os.path.exists(a) and not os.path.exists(b):
             os.rename(a, b); log(f'- renamed {wrong} → {right} (label fixed)')
 
-    # ---- synthetic producers must start before TensorFlow is imported (fork safety)
-    os.chdir(files1); sys.path.insert(0, files1); os.makedirs('chunks', exist_ok=True)
-    procs = [mp.Process(target=producer_worker, args=(files1, w, args.producers, 4 * args.producers), daemon=True)
-             for w in range(args.producers)]
-    for p in procs: p.start()
-    log(f'- started {len(procs)} synthetic-captcha producers')
+    # ---- fakes are made before TensorFlow is imported (fork safety)
+    os.chdir(files1); sys.path.insert(0, files1)
+    if not os.path.exists(START): sys.exit(f'{START} missing in {files1} (the fakes-only model every fine-tune starts from)')
+    fill_pool(args.fakes, args.workers)
 
     os.environ['CAPTCHA_DIR'] = cap
     import numpy as np, tensorflow as tf
@@ -304,14 +399,13 @@ def main():
     if cfg is None:
         from model_ctc import CFG; cfg = dict(CFG)
 
-    # ---- optional: redo synthetic pretraining
-    if args.pretrain_minutes > 0:
-        log(f'\n## Pretraining on synthetic captchas ({args.pretrain_minutes} min)')
-        import subprocess
-        subprocess.check_call([sys.executable, 'train_ctc.py', 'pretrain', '--minutes', str(args.pretrain_minutes),
-                               '--steps', str(args.pretrain_steps), '--stem', 'bb_synth.weights.h5'])
-    if not os.path.exists('ctc_synth.weights.h5'):
-        sys.exit('ctc_synth.weights.h5 missing — run with --pretrain-minutes 90')
+    # ---- optional: more practice on fakes only
+    if args.pretrain_steps > 0:
+        log(f'\n## Pretraining on fakes only ({args.pretrain_steps} steps)')
+        pre = os.path.join(run_dir, 'pretrained.weights.h5')
+        if os.path.exists(pre): log('- already done in this run')
+        else: pretrain(real, args.pretrain_steps, cfg, args, pre)
+        tf.keras.backend.clear_session()
 
     # ---- 2. hard characters from the current model's held-out mistakes
     log('\n## 2. Hard characters')
@@ -324,7 +418,7 @@ def main():
 
     # ---- 1 + main cross-validation
     log(f'\n## 1. Cross-validation, {args.folds} folds × {args.steps} steps (one read vs {len(SHIFTS)} averaged reads)')
-    stats = cross_val(real, args.folds, args.steps, hard, cfg, args, 'cv')
+    stats = cross_val(real, args.folds, args.steps, hard, cfg, args, 'cv', folds_dir)
     json.dump(stats, open(os.path.join(run_dir, 'cvstats.json'), 'w'))
     s1, s2 = summarize(stats, 'pred'), summarize(stats, 'tta_pred')
     log(f'- one read:      {s1["exact"]}/{s1["of"]} = {s1["acc"]:.1%}  (per char {s1["perchar"]:.1%})  by length {s1["by_len"]}')
@@ -339,7 +433,7 @@ def main():
         log('\n## 4. Does more data help? (same cross-validation, fewer images)')
         pts = []
         for fr in curve:
-            st = cross_val(real, args.folds, args.steps, hard, cfg, args, f'curve{int(fr * 100)}', fr)
+            st = cross_val(real, args.folds, args.steps, hard, cfg, args, f'curve{int(fr * 100)}', folds_dir, fr)
             pts.append((fr, summarize(st, 'tta_pred' if use_tta else 'pred')['acc']))
         pts.append((1.0, (s2 if use_tta else s1)['acc']))
         for fr, acc in pts: log(f'- {fr:4.0%} of the images → {acc:.1%} whole captchas right')
@@ -377,6 +471,11 @@ def main():
         else:
             log('- adaptive TTA: no stop loses nothing against always reading 5×, keeping all reads')
 
+    if thresh < args.min_thresh:
+        log(f'- threshold raised from {thresh} to {args.min_thresh} (--min-thresh)'); thresh = args.min_thresh
+    log('\n## Against the model in the app')
+    better = beats_shipped(stats, tta_cfg)
+
     # ---- final model
     log(f'\n## Final model ({args.steps} steps on all {len(real)} images)')
     model = finetune(real, args.steps, hard, cfg, args, 'final')
@@ -393,11 +492,13 @@ def main():
 
     if args.no_patch:
         log('\n(--no-patch / --smoke: the app was NOT updated)')
+    elif not better and not args.force:
+        log('\n## App NOT updated: this run did not beat the model it has (--force ships it anyway)')
     else:
         shutil.copyfile(out_w, 'ctc_final.weights.h5')
         js, sp, stamp = patch_app(spec, os.path.abspath(args.project))
+        json.dump(dict(stop=(tta_cfg or {}).get('stop'), score=(tta_cfg or {}).get('score'), stats=stats), open(SHIPPED, 'w'))
         log(f'\n## App updated\n- {js} (backup .bak_{stamp})\n- {sp}\n- next: npm run build')
-    for p in procs: p.terminate()
     log(f'\nDone. Report: {REPORT}')
 
 

@@ -4,6 +4,15 @@ Newest first. Dates are when the work was committed. Both games also show a shor
 players under About → CHANGELOG: Heist's in `src/heist/heistMarkup.html` (its v1.27 is this
 session's), the bomb app's in `src/core/bombChangelog.js`. Add a line there when a change ships.
 
+## 2026-12-23 — Captcha reader retrained: 95.3 % on unseen captchas
+
+- 1534 labelled captchas (was 519) and new fakes, `files(1)/gen3.py`: white scratches, serif and sans letters,
+  more dots, tighter spacing. 5-fold cross-validation: 1462/1534; the same training on the old fakes: 1419.
+- `captchaSpec.js`: adaptive TTA stop 0.8, score `prod`, trust threshold still 0.95. Same size (2.87 MB).
+- `train_captcha.py`: 4800 steps by default, pool of fakes in `chunks/gen3/`, `--pretrain-steps`, `--resume`, batched
+  scoring, and the app is only updated when the run beats `shipped_cvstats.json`.
+- `model_ctc.fixed_len` runs in NumPy (same answers, several times faster).
+
 ## 2026-12-18 — Heist: Caesar arrow buttons, four Words answers
 
 - Caesar's Enhanced layout is ten buttons, ← 5 … ← 1 over 1 → … 5 →, and one answer box for the button
