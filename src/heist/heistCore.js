@@ -8,6 +8,7 @@ import { warmImageHosts, dragHasLink, isInternalDrag, dropEffectFor } from '../u
 import { startingAutocopy, saveAutocopy } from '../core/autocopy.js';
 import { SKINS, isSkin, loadSkinFont } from '../core/skins.js';
 import { readSelection, drawOutline } from './mapSelection.js';
+import { MAP_W, MAP_H, newTrack, readFrame, findFloor, mergeFrame, drawPlayer } from './mapFloors.js';
 let mounted = false;
 export function mountHeist() {
   if (mounted) return;
@@ -646,7 +647,7 @@ function coClassify(r, g, b){
 
 const CO_ALPHA = 'abcdefghijklmnopqrstuvwxyz';
 
-const CO_VOCAB = ["alarm", "amphitheater", "artifact", "badge", "bag", "blueprint", "bronze", "candle", "canvas", "card", "cash", "chain", "chamber", "chandelier", "chisel", "code", "coin", "collection", "copper", "corridor", "crown", "crystal", "curator", "door", "drill", "emerald", "exhibition", "floor", "gallery", "gem", "glass", "gold", "goldsmith", "guard", "guardrail", "hall", "hourglass", "jade", "jewel", "key", "lamp", "landscape", "lantern", "laser", "lock", "manuscript", "marble", "mask", "masterpiece", "mirror", "monument", "mosaic", "night", "parchment", "pearl", "pedestal", "porcelain", "pottery", "relic", "ring", "rope", "ruby", "safe", "sapphire", "sarcophagus", "sculpture", "silk", "silver", "skeleton", "spotlight", "staircase", "statue", "stone", "tapestry", "telescope", "throne", "torch", "tower", "treasure", "vase", "vault", "wall", "watchtower", "wire"];
+const CO_VOCAB = ["alarm", "amphitheater", "ancient", "artifact", "badge", "bag", "bell", "blueprint", "bronze", "candle", "canvas", "card", "cash", "chain", "chamber", "chandelier", "chisel", "code", "coin", "collection", "copper", "corridor", "crown", "crystal", "curator", "door", "drill", "emerald", "exhibition", "floor", "fossil", "gallery", "gem", "glass", "gold", "goldsmith", "guard", "guardrail", "hall", "hourglass", "jade", "jewel", "key", "lamp", "landscape", "lantern", "laser", "lock", "manuscript", "marble", "mask", "masterpiece", "mirror", "monument", "mosaic", "night", "parchment", "pearl", "pedestal", "porcelain", "pottery", "relic", "ring", "rope", "ruby", "safe", "sapphire", "sarcophagus", "sculpture", "silk", "silver", "skeleton", "spotlight", "staircase", "statue", "stone", "tapestry", "telescope", "throne", "torch", "tower", "treasure", "vase", "vault", "wall", "watchtower", "wire"];
   const CO_SAMPLES = {"a": [0.945, 1, "000000589999999400000000000000589999999400000000000069999999999999000000000899999999999999950001006999999999999999994000008999999800899999999100009999994000359999999400009999990000049999999400009999950000049999999400003333320056679999999400000000666679999999999400000066899999999999999400000699999999999999999400000999999999999999999400009999999990049999999400669999999600049999999400889999994000049999999500889999994000049999999500999999994000589999999500889999997666799999999810449999999999999999999940118999999999999799999964001499999999963469999996000033345743320033449995"], "c": [0.945, 0, "000000002222595222220000000000002222595222220000000002259999999999952000000029999999999999999500000299999999999999999950002999999997777799999990005999999970000479999995009999999900000049999995229999999700000005999999559999999700000002999999999999999400000000999995999999995000000000000000999999995000000000000000999999995000000000000000999999999400000000000000999999999700000000000000999999999900000000000000559999999970000000004950009999999999740000479995002999999999777777779995002599999999999999999952000259999999999999999520000022999999999999952000000000222599995422220000"], "d": [0.651, 1, "000000000000000033333893000000000000003899999999000000000000159999999999000000000000007899999999000000000000000699999999000000000000000599999999000000000000000299999999000000002222222299999999000016799999998899999999000399999999999999999999002999999999888999999999118999999982003699999999339999999800000299999999669999999600000299999999889999999600000299999999999999999400000299999999999999999400000299999999889999999600000299999999339999999600000299999999339999999730000299999999006999999985444499999999002699999999999999999999000299999999999999999999000013558899999999999984"], "e": [0.955, 1, "000000222247942222000000000000222247942222000000000002999999999999222000000079999999999999994200000499999997779999999420002999999977577799999940007999999920000799999952229999999900000599999994559999999700000499999995779999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999994999999999700000000000000559999999900000000000000009999999990000000047950005999999999720479999994000999999999777779999992000299999999999999999920000029999999999999999200000002799999999999722000000000002227994222000000"], "f": [0.593, 0, "000000000346999999998664000000159999999999999999000003999999998300138999000039999999980000001999000099999999940000000333000099999999940000000000000099999999940000000000222299999999962222220000999999999999999999990000666699999999986666660000000099999999940000000000000099999999940000000000000099999999940000000000000099999999940000000000000099999999940000000000000099999999940000000000000099999999940000000000000099999999940000000000000099999999940000000000000099999999940000000000000099999999940000000000000099999999940000000000000099999999940000000000777799999999987777700000999999999999999999900000"],
 "j": [0.364, 0, "000000000000147899977300000000000003999999999971000000000008999999999994000000000002899999999960000000000000024455554100000000000000000000000000000000049999999999999999000000024444699999999999000000000000499999999999000000000000499999999999000000000000499999999999000000000000499999999999000000000000499999999999000000000000499999999999000000000000499999999999000000000000499999999999000000000000499999999999000000000000499999999999000000000000499999999999000000000000499999999999222200000000599999999997999940000001999999999993999996444458999999999610557779999999987765420000"],
 "q": [0.854, 1, "000003699997201333333333000289999999964999999999004999999854898999999644049999996000049999999300189999991000008999999300499999960000004999999300799999960000003999999300999999930000003999999300999999930000003999999300999999930000003999999300999999930000003999999300899999950000003999999300499999960000004999999300199999990000007999999300049999995000039999999300004999999854898999999300000289999999964999999300000003699997203999999300000000000000003999999300000000000000003999999300000000000000003999999300000000000000003999999300000000000002778999999877000000000002999999999999"],
@@ -3149,7 +3150,7 @@ global.NumericVision={recognize,version:'1.1.0'};
           mainView.hidden = false; aboutView.hidden = true;
           if (mode !== 'map') setMode('map', { decode: false, preserve: true }); // All -> Map (keeps the current answer)
           if (opts.slot >= 1 && opts.slot <= slots.length && opts.slot - 1 !== curSlot) setSlot(opts.slot - 1);
-          addMapDrawable(drawable);
+          addMapDrawable(drawable, { keepSlot: opts.slot >= 1 });
           return;
         }
         if (stale()) return; // the person switched tab or cleared while this was decoding
@@ -3276,8 +3277,8 @@ global.NumericVision={recognize,version:'1.1.0'};
   const MAP_BG = [5, 13, 22];
   const MAP_BG_TOL = 36; // summed per-channel difference, forgives jpeg/scaling noise
   function newLayer(){
-    const c = document.createElement('canvas'); c.width = 468; c.height = 360;
-    return { canvas: c, ctx: c.getContext('2d', { willReadFrequently: true }), history: [], count: 0 };
+    const c = document.createElement('canvas'); c.width = MAP_W; c.height = MAP_H;
+    return { canvas: c, ctx: c.getContext('2d', { willReadFrequently: true }), history: [], count: 0, track: newTrack() };
   }
   const slots = Array.from({ length: 5 }, () => ({ map: newLayer(), vent: newLayer() }));
   let curSlot = 0;
@@ -3295,6 +3296,7 @@ global.NumericVision={recognize,version:'1.1.0'};
     if (building && building.outlines[curSlot]) drawOutline(mapCtx, building.outlines[curSlot], w, h);
     mapCtx.drawImage(layers.map.canvas, 0, 0);
     if (ventShown) mapCtx.drawImage(layers.vent.canvas, 0, 0);
+    drawPlayer(mapCtx, layers.map.track.player);
   }
 
   function mapUpdateInfo(){
@@ -3413,17 +3415,65 @@ global.NumericVision={recognize,version:'1.1.0'};
     return (aspectOk && share >= 0.05) || share >= 0.55;
   }
 
-  function addMapDrawable(drawable){
-    showPick(false); // a screenshot while the buildings are up: show the map it landed on
-    const L = layers[activeLayer], lc = L.canvas;
-    const w = drawable.width, h = drawable.height;
+  // AUTO FLOOR: a map screenshot goes to the slot whose floor it matches, not always to the open one.
+  let floorAuto = true;
+  const floorAutoBtn = el('floorAutoBtn');
+  floorAutoBtn.addEventListener('click', () => {
+    floorAuto = !floorAuto;
+    floorAutoBtn.textContent = floorAuto ? 'AUTO FLOOR: ON' : 'AUTO FLOOR: OFF';
+    floorAutoBtn.classList.toggle('vis', floorAuto);
+    floorAutoBtn.setAttribute('aria-pressed', String(floorAuto));
+  });
 
-    // Undo snapshot. null = the layer was empty, so undoing is just a reset (no pixel copy at all).
-    L.history.push(L.count === 0 ? null : { w: lc.width, h: lc.height, data: L.ctx.getImageData(0, 0, lc.width, lc.height) });
+  const mapShaped = d => Math.abs(d.width / d.height - MAP_ASPECT) < 0.06;
+  function snapshotLayer(L){
+    // Undo snapshot. data null = the layer was empty, so undoing is just a reset (no pixel copy at all).
+    const c = L.canvas;
+    L.history.push({ w: c.width, h: c.height, count: L.count, track: L.track, data: L.count === 0 ? null : L.ctx.getImageData(0, 0, c.width, c.height) });
     if (L.history.length > MAP_HISTORY_MAX) L.history.shift();
+  }
+
+  // Reads the screenshot and puts it on its floor. false = it can't be read as a whole map: paste it plainly.
+  function addToFloor(drawable, keepSlot){
+    if (!mapShaped(drawable)) return false;
+    mapScratch.width = MAP_W; mapScratch.height = MAP_H;
+    mapScratchCtx.fillStyle = 'rgb(' + MAP_BG.join(',') + ')';
+    mapScratchCtx.fillRect(0, 0, MAP_W, MAP_H);
+    mapScratchCtx.drawImage(drawable.image, 0, 0, MAP_W, MAP_H);
+    let frame, found;
+    try {
+      frame = readFrame(mapScratch);
+      const floors = building ? slots.slice(0, building.floors) : slots;
+      found = findFloor(frame, floors.map(s => s.map.track), building, curSlot);
+    } catch (_) { return false; }
+    const from = curSlot, to = floorAuto && !keepSlot ? found.floor : curSlot;
+    const L = slots[to].map;
+    if (L.canvas.width !== MAP_W || L.canvas.height !== MAP_H) return false;
+    snapshotLayer(L);
+    L.track = mergeFrame(L.canvas, frame, L.track, found.obs);
+    L.count++;
+    if (to !== from) setSlot(to);
+    hint.textContent = to !== from
+      ? (found.how === 'match' ? 'Moved to slot ' + (to + 1) + ': it matches that floor.' : 'Doesn\'t fit slot ' + (from + 1) + ', so it went to slot ' + (to + 1) + '. Wrong? Undo last, then turn AUTO FLOOR off.')
+      : (found.how === 'nofit' ? 'This doesn\'t fit the building\'s outline. Undo last if it is the wrong map.' : '');
+    return true;
+  }
+
+  function addMapDrawable(drawable, { keepSlot = false } = {}){
+    showPick(false); // a screenshot while the buildings are up: show the map it landed on
+    if (activeLayer !== 'map' || !addToFloor(drawable, keepSlot)) pastePlain(drawable);
+    srLive.textContent = 'Screenshot added to the ' + activeLayer + ' layer of slot ' + (curSlot + 1) + '.';
+    mapRender(); mapUpdateInfo();
+  }
+
+  function pastePlain(drawable){
+    const L = layers[activeLayer], lc = L.canvas;
+    const w = drawable.width, h = drawable.height, fits = mapShaped(drawable);
+
+    snapshotLayer(L);
 
     // Grow the layer if this screenshot is bigger than anything so far (content stays put).
-    if (w > lc.width || h > lc.height){
+    if (!fits && (w > lc.width || h > lc.height)){
       const keep = L.ctx.getImageData(0, 0, lc.width, lc.height);
       lc.width = Math.max(lc.width, w); lc.height = Math.max(lc.height, h);
       L.ctx.putImageData(keep, 0, 0);
@@ -3439,15 +3489,14 @@ global.NumericVision={recognize,version:'1.1.0'};
       px[i+3] = bg ? 0 : 255;
     }
     mapScratchCtx.putImageData(img, 0, 0);
-    L.ctx.drawImage(mapScratch, 0, 0);
+    // a map-shaped screenshot fills the layer (all layers share one tile grid); any other keeps its size
+    if (fits) L.ctx.drawImage(mapScratch, 0, 0, lc.width, lc.height); else L.ctx.drawImage(mapScratch, 0, 0);
 
     L.count++;
     hint.textContent = '';
-    srLive.textContent = 'Screenshot added to the ' + activeLayer + ' layer of slot ' + (curSlot + 1) + '.';
-    mapRender(); mapUpdateInfo();
   }
 
-  function resetLayer(L){ L.history = []; L.count = 0; L.canvas.width = 468; L.canvas.height = 360; }
+  function resetLayer(L){ L.history = []; L.count = 0; L.track = newTrack(); L.canvas.width = MAP_W; L.canvas.height = MAP_H; }
   function clearMap(){
     resetLayer(layers.map); resetLayer(layers.vent);
     hint.textContent = '';
@@ -3474,13 +3523,10 @@ global.NumericVision={recognize,version:'1.1.0'};
   mapUndoBtn.addEventListener('click', () => {
     const L = layers[activeLayer], snap = L.history.pop();
     if (snap === undefined) return;
-    if (snap === null){
-      L.canvas.width = 468; L.canvas.height = 360; L.count = 0; // the layer was empty before this screenshot
-    } else {
-      L.canvas.width = snap.w; L.canvas.height = snap.h;
-      L.ctx.putImageData(snap.data, 0, 0);
-      L.count = Math.max(0, L.count - 1);
-    }
+    L.canvas.width = snap.w; L.canvas.height = snap.h; // setting the size also empties the canvas
+    if (snap.data) L.ctx.putImageData(snap.data, 0, 0);
+    L.count = snap.count; L.track = snap.track;
+    hint.textContent = '';
     mapRender(); mapUpdateInfo();
   });
 

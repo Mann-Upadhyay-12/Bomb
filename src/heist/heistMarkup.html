@@ -115,6 +115,7 @@
       <button class="layer-btn slot-btn" data-slot="2" type="button">3</button>
       <button class="layer-btn slot-btn" data-slot="3" type="button">4</button>
       <button class="layer-btn slot-btn" data-slot="4" type="button">5</button>
+      <button class="layer-btn vis" id="floorAutoBtn" type="button" aria-pressed="true" title="Put each screenshot on the floor it matches">AUTO FLOOR: ON</button>
     </div>
     <div class="layer-row">
       <span class="layer-lbl">PASTE INTO</span>
@@ -123,7 +124,7 @@
       <span class="layer-lbl" style="margin-left:10px">OVERLAY</span>
       <button class="layer-btn vis" id="ventShowBtn" type="button" aria-pressed="true">VENT: ON</button>
     </div>
-    <div class="map-frame"><canvas id="mapCanvas" width="468" height="360"></canvas></div>
+    <div class="map-frame"><canvas id="mapCanvas" width="640" height="493"></canvas></div>
     <div class="map-bar">
       <span class="map-count" id="mapCount">NO SCREENSHOTS YET</span>
       <button class="reset-btn" id="mapUndo" type="button">Undo last</button>
@@ -430,6 +431,7 @@
     </p>
     <button class="changelog-btn" id="changelogBtn" type="button" aria-expanded="false">CHANGELOG ▾</button>
     <ul class="changelog-list" id="changelogList" hidden>
+      <li><span class="changelog-version">v1.31</span><span class="changelog-text"><strong>Map:</strong> a screenshot goes to the floor it matches by itself (walls, doors, stairs, crates); when it can't tell, it stays on the slot you have open. AUTO FLOOR turns this off. Old player dots no longer stay on the map. <strong>Color Text:</strong> ancient, bell and fossil are known words.</span></li>
       <li><span class="changelog-version">v1.30</span><span class="changelog-text"><strong>Map:</strong> paste the picture of the three buildings and pick yours: its outline is drawn under map slots 1 to 5, one slot per floor, and your screenshots land on top. Made for Blackout, works for every building.</span></li>
       <li><span class="changelog-version">v1.29</span><span class="changelog-text"><strong>Captcha:</strong> the reader was trained again on three times as many captchas. In tests it read about 95 of 100 new ones right, and it is sure of its answer more often.</span></li>
       <li><span class="changelog-version">v1.29</span><span class="changelog-text"><strong>Caesar and Words:</strong> the Enhanced Caesar layout (Settings → Module Interfaces) is now ten buttons, ← 5 to ← 1 and 1 → to 5 →; pressing one shows and copies that answer, and the choice of layout is remembered. Words shows four answers: LR, RL, ODD and EVEN.</span></li>

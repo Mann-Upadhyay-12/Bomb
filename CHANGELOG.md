@@ -4,6 +4,14 @@ Newest first. Dates are when the work was committed. Both games also show a shor
 players under About → CHANGELOG: Heist's in `src/heist/heistMarkup.html` (its v1.27 is this
 session's), the bomb app's in `src/core/bombChangelog.js`. Add a line there when a change ships.
 
+## 2026-12-23 — Heist: screenshots find their floor, no old player dots
+
+- `src/heist/mapFloors.js` (reading, matching and merging copied from https://heist-new.pages.dev/): a map
+  screenshot goes to the slot whose floor it matches; unsure → the open slot. AUTO FLOOR turns it off. The
+  extension's own slot number still wins. Screenshots it can't read are pasted the old way; vents always are.
+- Only the latest player position is drawn, on top of the map; map layers are 640 × 493 now (were 468 × 360).
+- Color Text: `ancient`, `bell`, `fossil` added to the word list (a word outside it is always marked unsure).
+
 ## 2026-12-23 — Heist: building outlines on the Map tab
 
 - The picture of the three buildings (Map or All) opens a pick of three; the chosen one's outline is drawn

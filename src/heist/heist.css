@@ -1090,8 +1090,6 @@
   .map-frame canvas{
     max-width:100%;
     height:auto;
-    image-rendering:pixelated;
-    image-rendering:crisp-edges;
     background:#050D16;
   }
   .map-bar{

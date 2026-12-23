@@ -634,6 +634,7 @@ export function readSelection(image, width, height, makeCanvas = newCanvas) {
     const shape = traceBuilding(setup, i, card.type);
     return {
       name: card.name, type: card.type, floors: shape.floors, blackout: card.blackout, concrete: card.concrete,
+      fit: shape.fit, supports: shape.supports, // for telling floors apart (mapFloors.js)
       unsure: width < 600 || card.nameConfidence < .68 || shape.fit < .69 || (shape.confidence < .7 && shape.fit < .88),
       outlines: Array.from({ length: shape.floors }, (_, floor) => floor ? shape.upper : shape.base)
     };
