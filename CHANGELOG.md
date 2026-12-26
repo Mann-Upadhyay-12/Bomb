@@ -4,6 +4,12 @@ Newest first. Dates are when the work was committed. Both games also show a shor
 players under About → CHANGELOG: Heist's in `src/heist/heistMarkup.html` (its v1.27 is this
 session's), the bomb app's in `src/core/bombChangelog.js`. Add a line there when a change ships.
 
+## 2026-12-27 — Heist: guards, wealth, time and lives on the buildings
+
+- The three building cards and the line above the map show what the picture's bars say (`readSelection`:
+  `guards`, `wealth`, `minutes`, `difficulty`, `lives`). The numbers are measured from the bar lengths.
+- `tests/heistMap.test.js`: building picture, outlines, floor matching and merging, on real pictures.
+
 ## 2026-12-23 — Heist: screenshots find their floor, no old player dots
 
 - `src/heist/mapFloors.js` (reading, matching and merging copied from https://heist-new.pages.dev/): a map

@@ -1,0 +1,135 @@
+// Heist's Map tab: the picture of the three buildings (mapSelection.js) and which floor a screenshot shows (mapFloors.js).
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { hasSelectionShape, readSelection, drawOutline, GRID_W, GRID_H } from '../src/heist/mapSelection.js';
+import { MAP_W, MAP_H, newTrack, readFrame, findFloor, mergeFrame } from '../src/heist/mapFloors.js';
+import { fakeCanvas, pngCanvas } from './helpers/fakeCanvas.js';
+
+const fixture = name => pngCanvas(new URL(`./fixtures/heist_${name}.png`, import.meta.url).pathname);
+const buildings = name => { const c = fixture('buildings_' + name); return readSelection(c, c.width, c.height, fakeCanvas); };
+const shot = name => readFrame(fixture('floor_' + name));
+const [fairmont, goldhaven, redstone] = [buildings('fairmont')[0], buildings('goldhaven')[0], buildings('redstone')[2]];
+
+// Groups of joined tiles with this value; `edge` = the group touches the side of the grid.
+function areas(mask, value) {
+  const seen = new Set(), out = [];
+  mask.forEach((v, start) => {
+    if (v !== value || seen.has(start)) return;
+    const todo = [start]; seen.add(start);
+    let edge = false;
+    for (const k of todo) {
+      const x = k % GRID_W, y = (k - x) / GRID_W;
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const X = x + dx, Y = y + dy, n = Y * GRID_W + X;
+        if (X < 0 || Y < 0 || X >= GRID_W || Y >= GRID_H) edge = true;
+        else if (mask[n] === value && !seen.has(n)) { seen.add(n); todo.push(n); }
+      }
+    }
+    out.push({ size: todo.length, edge });
+  });
+  return out;
+}
+
+// A run of screenshots, each put on the floor findFloor names, as the Map tab does.
+function run(building, floors = building ? building.floors : 5) {
+  const slots = Array.from({ length: floors }, () => ({ canvas: fakeCanvas(MAP_W, MAP_H), track: newTrack() }));
+  return {
+    slots,
+    add(name, open) {
+      const frame = shot(name), { floor, how, obs } = findFloor(frame, slots.map(s => s.track), building, open - 1);
+      slots[floor].track = mergeFrame(slots[floor].canvas, frame, slots[floor].track, obs);
+      return `${floor + 1} ${how}`;
+    }
+  };
+}
+
+test('building picture: names, floors, modifiers, guards, wealth, time, lives', () => {
+  const read = name => buildings(name).map(b => [b.name, b.floors, b.guards, b.wealth, b.minutes, b.lives, b.difficulty,
+    (b.blackout ? 'B' : '') + (b.concrete ? 'C' : '')].join(' '));
+  assert.deepEqual(read('fairmont'), ['Fairmont Bank 4 14 10 9 4 2 C', 'Brighton Bank 3 6 2 15 4 2 ', 'Blackwater Museum 4 21 37 6 2 4 ']);
+  assert.deepEqual(read('goldhaven'), ['Goldhaven Museum 4 12 47 9 2 4 C', 'Goldleaf Museum 3 9 21 6 2 4 ', 'Lakeshore Bank 3 6 1 14 4 2 ']);
+  assert.deepEqual(read('redstone'), ['Blackwater Bank 3 10 22 8 2 4 ', 'Stonehaven Bank 3 6 1 14 4 2 ', 'Redstone Bank 4 10 50 8 3 3 BC']);
+});
+
+test('one outline per floor, the same tiles as the real floor', () => {
+  for (const [b, name, floor] of [[fairmont, 'fairmont_1_1', 0], [goldhaven, 'goldhaven_1_1', 0], [goldhaven, 'goldhaven_2_1', 1]]) {
+    assert.equal(b.outlines.length, b.floors);
+    const { visible } = shot(name);
+    const wrong = visible.reduce((n, v, k) => n + (v !== b.outlines[floor][k]), 0);
+    assert.ok(wrong <= 6, `${name}: ${wrong} of ${visible.length} tiles differ`);
+  }
+});
+
+test('courtyard is a hole; museum wings are joined on floor 1 only', () => {
+  assert.equal(areas(fairmont.outlines[0], 0).filter(a => !a.edge).length, 1);
+  assert.equal(areas(goldhaven.outlines[0], 1).length, 1);
+  assert.equal(areas(goldhaven.outlines[1], 1).length, 2);
+});
+
+test('other pictures are not taken for the building picture', () => {
+  assert.equal(hasSelectionShape(1500, 739), true);
+  assert.equal(hasSelectionShape(468, 360), false); // map screenshot
+  assert.equal(hasSelectionShape(720, 200), false); // puzzle strip
+  const floor = fixture('floor_fairmont_1_1');
+  assert.equal(readSelection(floor, floor.width, floor.height, fakeCanvas), null);
+  const blank = fakeCanvas(1024, 476); // right shape, nothing on it
+  assert.equal(readSelection(blank, 1024, 476, fakeCanvas), null);
+});
+
+test('the outline is drawn on the tiles of a map screenshot', () => {
+  const filled = [], ctx = { fillRect: (...r) => filled.push(r) };
+  for (const f of ['save', 'restore', 'beginPath', 'moveTo', 'lineTo', 'stroke']) ctx[f] = () => {};
+  const mask = new Uint8Array(GRID_W * GRID_H); mask[0] = mask[GRID_W * GRID_H - 1] = 1;
+  drawOutline(ctx, mask, 468, 360);
+  assert.deepEqual(filled, [[18, 18, 18, 18], [432, 324, 18, 18]]);
+});
+
+test('museum: screenshots find their floor, whatever slot is open', () => {
+  const r = run(goldhaven);
+  assert.equal(r.add('goldhaven_1_1', 1), '1 match'); // only floor 1 has joined wings
+  assert.equal(r.add('goldhaven_1_2', 3), '1 match');
+  assert.equal(r.add('goldhaven_2_1', 1), '2 guess'); // can't be floor 1; floors 2–4 look alike so far
+});
+
+test('bank: unsure at first → the open slot; seen before → its floor', () => {
+  const r = run(fairmont);
+  assert.equal(r.add('fairmont_1_1', 1), '1 here');
+  assert.equal(r.add('fairmont_1_2', 3), '1 match');
+});
+
+test('blackout: small views stay on the open slot until one is recognised', () => {
+  const r = run(redstone);
+  for (const n of [1, 2, 3, 4]) assert.match(r.add('redstone_1_' + n, 1), /^1 /);
+  assert.equal(r.add('redstone_1_2', 2), '1 match');
+});
+
+test('no building picked: only floors seen before are recognised', () => {
+  const r = run(null);
+  assert.equal(r.add('goldhaven_1_1', 1), '1 here');
+  assert.equal(r.add('goldhaven_2_1', 2), '2 here');
+  assert.equal(r.add('goldhaven_1_2', 4), '1 match');
+});
+
+test('a map of another building stays on the open slot and says it does not fit', () => {
+  assert.equal(run(fairmont).add('goldhaven_2_1', 3), '3 nofit');
+});
+
+test('merging: old player dots go, the latest position is kept, undo can go back', () => {
+  const r = run(redstone), slot = r.slots[0];
+  r.add('redstone_1_1', 1);
+  const before = slot.track, copy = structuredClone(before);
+  r.add('redstone_1_3', 1);
+  assert.deepEqual(before, copy); // undo keeps the old track, so merging must not change it
+  assert.equal(readFrame(slot.canvas).players, 0);
+  assert.deepEqual(slot.track.player, shot('redstone_1_3').player);
+  const lit = t => t.seen.filter(Boolean).length;
+  assert.ok(lit(slot.track) > lit(before));
+});
+
+test('Color Text knows ancient, bell and fossil', () => {
+  const src = readFileSync(new URL('../src/heist/heistCore.js', import.meta.url), 'utf8');
+  const words = JSON.parse(src.match(/const CO_VOCAB = (\[.*?\]);/)[1]);
+  for (const w of ['ancient', 'bell', 'fossil']) assert.ok(words.includes(w), w);
+  assert.equal(new Set(words).size, words.length);
+});

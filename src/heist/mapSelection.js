@@ -620,7 +620,7 @@ function traceBuilding({ preview, tallest, reduced }, i, type) {
 /**
  * The three buildings in the picture, or null when it is not the building picture.
  * Throws when it is that picture but a roof can't be traced.
- * Each: { name, type, floors, blackout, concrete, unsure, outlines } — outlines[floor] is a 24 × 18 mask.
+ * Each: { name, type, floors, blackout, concrete, guards, wealth, minutes, difficulty, lives, unsure, outlines, … } — outlines[floor] is a 24 × 18 mask.
  * In a museum the wings only join on floor 1, so the floors above have their own outline.
  */
 export function readSelection(image, width, height, makeCanvas = newCanvas) {
@@ -634,6 +634,9 @@ export function readSelection(image, width, height, makeCanvas = newCanvas) {
     const shape = traceBuilding(setup, i, card.type);
     return {
       name: card.name, type: card.type, floors: shape.floors, blackout: card.blackout, concrete: card.concrete,
+      // the card's four bars: guards out of 30, wealth in %, minutes out of 15, difficulty 1–5 (5 = one life, 5× reward)
+      guards: card.guards, wealth: card.wealth, minutes: card.time, difficulty: card.difficulty, lives: 6 - card.difficulty,
+      securityColor: card.securityColor, difficultyColor: card.difficultyColor,
       fit: shape.fit, supports: shape.supports, // for telling floors apart (mapFloors.js)
       unsure: width < 600 || card.nameConfidence < .68 || shape.fit < .69 || (shape.confidence < .7 && shape.fit < .88),
       outlines: Array.from({ length: shape.floors }, (_, floor) => floor ? shape.upper : shape.base)

@@ -3332,6 +3332,27 @@ global.NumericVision={recognize,version:'1.1.0'};
   const mapPick = el('mapPick'), mapPickRow = el('mapPickRow'), buildingRow = el('buildingRow');
   const buildingInfo = b => [b.floors + ' FLOORS', b.blackout && 'BLACKOUT', b.concrete && 'CONCRETE', b.unsure && 'CHECK OUTLINE'].filter(Boolean).join(' · ');
 
+  const plural = (n, word, many = word + 's') => n + ' ' + (n === 1 ? word : many);
+  // What the building's card says, as [label, value, bar 0–1, bar colour]
+  const buildingStats = b => [
+    ['Security', plural(b.guards, 'guard'), b.guards / 30, b.securityColor],
+    ['Wealth', '≈ ' + b.wealth + '%', b.wealth / 100, '#d9b870'],
+    ['Time', b.minutes + ' min', b.minutes / 15, '#84b5dc'],
+    ['Difficulty', plural(b.lives, 'life', 'lives') + ' · ' + b.difficulty + '×', b.difficulty / 5, b.difficultyColor]
+  ];
+  function statRows(b){
+    const box = document.createElement('span'); box.className = 'pick-stats';
+    box.append(...buildingStats(b).map(([label, value, share, color]) => {
+      const row = document.createElement('span'); row.className = 'pick-stat';
+      const l = document.createElement('span'); l.textContent = label;
+      const v = document.createElement('b'); v.textContent = value;
+      const bar = document.createElement('i'); bar.style.setProperty('--share', Math.min(1, share) * 100 + '%'); bar.style.setProperty('--bar', color);
+      row.append(l, v, bar);
+      return row;
+    }));
+    return box;
+  }
+
   function showPick(show){
     mapPick.hidden = !show;
     mapPanel.classList.toggle('picking', show);
@@ -3352,7 +3373,7 @@ global.NumericVision={recognize,version:'1.1.0'};
       drawOutline(mini.getContext('2d'), b.outlines[0], 468, 360);
       const name = document.createElement('span'); name.className = 'pick-name'; name.textContent = b.name;
       const info = document.createElement('span'); info.className = 'pick-info'; info.textContent = buildingInfo(b);
-      btn.append(mini, name, info);
+      btn.append(mini, name, info, statRows(b));
       let armed = !oldShots;
       btn.addEventListener('click', () => {
         if (!armed){ armed = true; info.textContent = 'CLEARS THE OLD MAPS · CLICK AGAIN'; return; }
@@ -3367,7 +3388,10 @@ global.NumericVision={recognize,version:'1.1.0'};
     const keepSlot = building && offered.includes(building); // CHANGE stays on the floor you were on
     building = b;
     buildingRow.hidden = !b;
-    if (b) el('buildingName').textContent = b.name + ' · ' + buildingInfo(b);
+    if (b){
+      el('buildingName').textContent = b.name + ' · ' + buildingInfo(b);
+      el('buildingStats').textContent = [plural(b.guards, 'guard'), '≈ ' + b.wealth + '% wealth', b.minutes + ' min', plural(b.lives, 'life', 'lives'), b.difficulty + '× reward'].join(' · ').toUpperCase();
+    }
     showPick(false);
     if (b) setActiveLayer('map');
     setSlot(b && !keepSlot ? 0 : curSlot);
