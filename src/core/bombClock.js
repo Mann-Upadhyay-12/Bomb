@@ -25,10 +25,24 @@ export const bombStartsIn = (clock, now) => (clock && clock.at > now ? Math.ceil
 /** When the bomb's timer showed 8:00 (ms) — the needy modules' 30-second cycles count from here. */
 export const bombStartedAt = (clock) => (clock ? clock.at - (BOMB_START - clock.sec) * 1000 : null);
 
-/** "6:42" / "6.42" → 402; anything else → null. */
+/**
+ * "6:42" / "6.42" → 402. A phone's number keypad has no ":", so digits alone work too: the last two are
+ * the seconds ("642" → 402, "42" → 42). Anything else → null (one digit: could be minutes or seconds).
+ */
 export function parseClock(text) {
-  const m = String(text || '').trim().match(/^(\d{1,2})[:.](\d{2})$/);
-  return m && Number(m[2]) < 60 ? Number(m[1]) * 60 + Number(m[2]) : null;
+  const m = String(text || '').trim().match(/^(?:(\d{1,2})[:.]|(\d{0,2}))(\d{2})$/);
+  return m && Number(m[3]) < 60 ? Number(m[1] || m[2] || 0) * 60 + Number(m[3]) : null;
+}
+
+/**
+ * What a timer box shows as it is typed in: the ":" goes in by itself before the last two digits
+ * ("642" → "6:42", one more 0 → "64:20"). A ":" typed by hand, or left by a backspace ("6:4"), stays.
+ */
+export function typeClock(text) {
+  const t = String(text || '').trim();
+  if (/^\d{1,2}[:.]\d{0,2}$/.test(t)) return t;
+  const d = t.replace(/\D/g, '').slice(0, 4);
+  return d.length > 2 ? `${d.slice(0, -2)}:${d.slice(-2)}` : d;
 }
 
 // Things a browser only allows from a press: the needy reminder's notification prompt and its beep.

@@ -154,3 +154,18 @@ test('level: START LEVEL\'s clock waits 3 s at the board\'s time, then counts do
   assert.equal(bombStartsIn(clock, 10000), 0);
   assert.equal(bombSecondsLeft(clock, 11000), 359);
 });
+
+test('timer boxes: digits alone work (a phone\'s number keypad has no ":")', async () => {
+  const { parseClock, typeClock } = await import('../src/core/bombClock.js');
+  assert.deepEqual(['642', '0642', '6:42', '6.42', '1200', '42', '6', '670', '6:4', ''].map(parseClock),
+    [402, 402, 402, 402, 720, 42, null, null, null, null]);
+  // key by key, each key added to what the box shows
+  const type = (keys) => [...keys].reduce((shown, k) => typeClock(shown + k), '');
+  assert.equal(type('642'), '6:42');
+  assert.equal(type('1200'), '12:00');
+  assert.equal(type('12005'), '12:00');
+  assert.equal(type('6:42'), '6:42'); // ":" typed by hand
+  assert.equal(typeClock('6:4'), '6:4'); // backspace, then the right digit
+  assert.equal(typeClock('6:4' + '5'), '6:45');
+  assert.equal(typeClock(''), '');
+});

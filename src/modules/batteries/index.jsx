@@ -10,7 +10,7 @@ import { useAppState } from '../../core/AppStateContext.jsx';
 import { useClipboard } from '../../core/useClipboard.js';
 import { useAnswerGate } from '../../core/useAnswerGate.js';
 import { useSharedState } from '../../core/sharedSetting.js';
-import { useBombClock, bombSecondsLeft, parseClock, useNow } from '../../core/bombClock.js';
+import { useBombClock, bombSecondsLeft, parseClock, typeClock, useNow } from '../../core/bombClock.js';
 import { useInstance } from '../../core/InstanceContext.jsx';
 import { Dropzone, ManualPasteBox } from '../../core/Dropzone.jsx';
 import { useCardState } from '../../core/room/useCardState.js';
@@ -83,9 +83,9 @@ function TimerHelp({ timer }) {
         {cur == null && preset != null && <span className="bat-clock">{fmtClock(preset)} (stopped)</span>}
         <button type="button" className="reset-btn" onClick={() => startSync(cur == null && preset != null ? preset : BOMB_START)} title="Press as the bomb starts (starts the needy reminder too)">▶ {fmtClock(cur == null && preset != null ? preset : BOMB_START)}</button>
         <input className="bat-timer-in" value={typed} placeholder="6:42" inputMode="numeric" spellCheck="false"
-          onChange={(e) => setTyped(e.target.value)}
+          onChange={(e) => setTyped(typeClock(e.target.value))}
           onKeyDown={(e) => { if (e.key === 'Enter' && typedSec != null) setTime(typedSec); }}
-          title="What the bomb's timer shows right now, then Enter" />
+          title="What the bomb's timer shows right now (6:42, or just 642), then Enter" />
         <button type="button" className="reset-btn" disabled={typedSec == null} onClick={() => setTime(typedSec)} title="Running: corrects the timer. Stopped: sets it, then press ▶">set</button>
         {clock && <button type="button" className="reset-btn" onClick={stop} title="Stops the bomb timer and the needy reminder">stop</button>}
       </div>

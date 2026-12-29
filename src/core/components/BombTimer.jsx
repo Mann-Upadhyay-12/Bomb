@@ -1,10 +1,10 @@
 import React, { useState } from 'react';
-import { useBombClock, bombSecondsLeft, bombStartsIn, parseClock, fmtClock, useNow, BOMB_START } from '../bombClock.js';
+import { useBombClock, bombSecondsLeft, bombStartsIn, parseClock, typeClock, fmtClock, useNow, BOMB_START } from '../bombClock.js';
 
 /**
  * The bomb's timer in the top bar, counting down from 8:00 — for modules that may only be disarmed
  * while a digit is on the timer (Batteries: a 5 shows at 5:xx, x:5x and x:x5). ▶ as the bomb starts;
- * or type what the bomb's timer shows ("6:42") and Enter, to start or fix it mid-game. It is the
+ * or type what the bomb's timer shows ("6:42", or just 642) and Enter, to start or fix it mid-game. It is the
  * needy reminder's clock too (bombClock.js): starting or stopping one does the same to the other.
  * A typed time never starts the timer by itself: it corrects a running one, or waits for ▶.
  * Generate Level's ▶ START LEVEL starts it at the board's timer 3 s after the press: "in 3, 2, 1" shows.
@@ -38,14 +38,14 @@ export function BombTimer() {
       {wait > 0 && <span className="bomb-timer-wait" title="The timer starts counting down in this many seconds">in {wait}</span>}
       <input
         value={typed}
-        onChange={(e) => setTyped(e.target.value)}
+        onChange={(e) => setTyped(typeClock(e.target.value))}
         onKeyDown={(e) => { if (e.key === 'Enter') sync(); }}
         onBlur={() => { if (typedSec != null) sync(); }}
         placeholder={running ? 'fix' : 'or 6:42'}
         inputMode="numeric"
         spellCheck="false"
         aria-label="What the bomb's timer shows now"
-        title="Type what the bomb's timer shows (6:42), then Enter: corrects a running timer; a stopped one shows it and starts from it when you press ▶"
+        title="Type what the bomb's timer shows (6:42, or just 642), then Enter: corrects a running timer; a stopped one shows it and starts from it when you press ▶"
       />
     </div>
   );

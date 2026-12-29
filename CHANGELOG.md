@@ -4,6 +4,11 @@ Newest first. Dates are when the work was committed. Both games also show a shor
 players under About → CHANGELOG: Heist's in `src/heist/heistMarkup.html` (its v1.27 is this
 session's), the bomb app's in `src/core/bombChangelog.js`. Add a line there when a change ships.
 
+## 2026-12-30 — Bomb: type the timer without ":"
+
+- Phone number keypads have no ":". The three timer boxes (top bar, Generate Level, Batteries) now put it in before the
+  last two digits: 642 → 6:42 (`typeClock`, `parseClock` in `src/core/bombClock.js`). **Needs a deploy.**
+
 ## 2026-12-27 — Heist: guards, wealth, time and lives on the buildings
 
 - The three building cards and the line above the map show what the picture's bars say (`readSelection`:

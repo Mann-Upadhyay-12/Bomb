@@ -3,6 +3,12 @@
 // Add a line here whenever a bomb change ships.
 export const BOMB_CHANGELOG = [
   {
+    date: '30 Dec',
+    items: [
+      ['Type the timer without the ":"', 'phone number keypads don\'t have one, so just type the digits: 642 becomes 6:42 (the last two are the seconds). In the top bar, Generate Level and Batteries. Typing the ":" still works.'],
+    ],
+  },
+  {
     date: '15 Dec',
     items: [
       ['Wires: two new kinds of rules', '"all characters are unique" (and "no character repeats", "not all characters are unique" …) is checked against the serial. Rules on the number of modules ("more than 5 modules on the bomb", "an odd number of modules", needy modules) take the count from the level you opened: every card on the bomb counts, the ones this app can\'t solve too. Type a number in MODULES ON THE BOMB to change it, or when no level is open. The Button\'s module counts fill themselves from the level too.'],

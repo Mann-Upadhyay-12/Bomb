@@ -4,7 +4,7 @@ import { useToast } from '../ToastContext.jsx';
 import { KNOWN_MODULE_NAMES } from '../sectionsData.js';
 import { readBoard, imageToData, boardIsRed } from './levelVision.js';
 import { readTimer } from './timerVision.js';
-import { useBombClock, parseClock, fmtClock } from '../bombClock.js';
+import { useBombClock, parseClock, typeClock, fmtClock } from '../bombClock.js';
 
 const ALL_NAMES = Object.keys(KNOWN_MODULE_NAMES);
 const isSolvable = n => Boolean(KNOWN_MODULE_NAMES[n] && KNOWN_MODULE_NAMES[n].isImplemented);
@@ -199,7 +199,7 @@ export function LevelGenerator({ isVisible, savedLevels = [], onStart, onSave, o
               type="text"
               className="bg-url"
               value={timerText}
-              onChange={e => setTimerText(e.target.value)}
+              onChange={e => setTimerText(typeClock(e.target.value))}
               placeholder="none"
               inputMode="numeric"
               spellCheck="false"
@@ -208,7 +208,7 @@ export function LevelGenerator({ isVisible, savedLevels = [], onStart, onSave, o
             />
             <span className={`lvlgen-timer-note ${timerText && timerSec == null ? 'bad' : ''}`}>
               {timerText && timerSec == null
-                ? 'type it like 6:00'
+                ? 'type it like 6:00 (or just 600)'
                 : timerSec != null
                   ? <>
                       {timerRead && timerRead.text === timerText ? (timerRead.unsure ? 'read from the board — check it · ' : 'read from the board · ') : ''}
