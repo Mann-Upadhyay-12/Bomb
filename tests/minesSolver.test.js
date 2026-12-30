@@ -210,8 +210,9 @@ test('the last step of a real board: J7 or (J5 and J8) is a 50/50 until the 16-m
   assert.deepEqual(plain.safeList, []);
   assert.equal(plain.mineList.length, 15);
 
-  const res = solveMinesGrid(boardFrom(rows), { totalMines: MINES_TOTAL });
-  assert.equal(MINES_TOTAL, 16);
+  // a board from when the game hid 16 mines (10 since 2026-12-31)
+  const res = solveMinesGrid(boardFrom(rows), { totalMines: 16 });
+  assert.equal(MINES_TOTAL, 10);
   assert.deepEqual(res.safeList, ['J5', 'J8']);
   assert.ok(res.mineList.includes('J7'));
   assert.equal(res.countOk, true);

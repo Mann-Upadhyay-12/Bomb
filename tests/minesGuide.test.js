@@ -17,13 +17,14 @@ ctx.canvas = canvas;
 globalThis.document = { getElementById: () => canvas, createElement: () => canvas, body: { appendChild() {} } };
 
 const { parseMinesBoardFromImage } = await import('../src/modules/mines/minesVision.js');
-const { solveMinesGrid, MINES_TOTAL } = await import('../src/modules/mines/minesSolver.js');
+const { solveMinesGrid } = await import('../src/modules/mines/minesSolver.js');
+const OLD_TOTAL = 16; // these boards are from before 2026-12-31, when the game hid 16 mines (now 10)
 
 test("reads the guide's Mines board and finds its 13 safe squares and 9 mines", () => {
   const cells = parseMinesBoardFromImage({ naturalWidth: png.width, naturalHeight: png.height });
   const board = cells.map(row => row.map(c => (c.state === '#' ? '.' : String(c.state))).join('')).join('/');
   assert.equal(board, '001......./001......./0011223.../11000011../.1000001../.2111212../........../..........');
-  const r = solveMinesGrid(cells, { totalMines: MINES_TOTAL });
+  const r = solveMinesGrid(cells, { totalMines: OLD_TOTAL });
   assert.deepEqual([...r.safeList].sort(), ['A6', 'A7', 'C7', 'D1', 'D7', 'E2', 'F7', 'H2', 'H7', 'I3', 'I4', 'I5', 'I7']);
   assert.deepEqual([...r.mineList].sort(), ['A5', 'B7', 'D2', 'E7', 'F2', 'G2', 'G7', 'H3', 'I6']);
   assert.equal(r.countOk, true);
@@ -40,7 +41,7 @@ test('reads a real board with a 5 (dark red, not the 3) and solves it', () => {
     const board = cells.map(row => row.map(c => (c.state === '#' ? '.' : String(c.state))).join('')).join('/');
     assert.equal(board, '........../..21.3.5../..21122.../..200013../..200001../..2011112./..311.101./...111101.');
     assert.equal(cells[1][7].state, 5, 'H2 is the 5');
-    const r = solveMinesGrid(cells, { totalMines: MINES_TOTAL });
+    const r = solveMinesGrid(cells, { totalMines: OLD_TOTAL });
     // read as a 3 it said G1, H1, I1 and I2 were safe: they are next to the 5
     assert.deepEqual([...r.safeList].sort(), ['C1', 'D1', 'E1', 'I4', 'J6']);
     assert.deepEqual([...r.mineList].sort(), ['C8', 'E2', 'F7', 'G2', 'H3', 'I3', 'I5']);

@@ -16,6 +16,7 @@ import { CopyLines } from '../../core/components/CopyLines.jsx';
 import { WorkingPanel } from '../../core/components/WorkingPanel.jsx';
 import { PianoWorking } from './working.jsx';
 import { useCardState } from '../../core/room/useCardState.js';
+import { PIANO_KEY_SIGNATURES } from '../../core/gameRules.js';
 
 export const PN_KEY = 'bombvision_piano_codes';
 
@@ -39,7 +40,9 @@ export function PianoModule({ isActive = true }) {
   const touched = placed[0] && placed[1];
   const setTouched = (v) => setPlaced([v, v]);
   // key signature from the bot's message ("Key Signature: F Major."), '' = none / C major
-  const [keySig, setKeySig] = useCardState('keySig', '');
+  // Key signatures are gone since 2026-12-31 (gameRules.js): the field is hidden and no key applies
+  const [savedKey, setKeySig] = useCardState('keySig', '');
+  const keySig = PIANO_KEY_SIGNATURES ? savedKey : '';
   // what's in the key field ("E", "E Major" or the whole bot message); a readable key sets keySig
   const [keyText, setKeyText] = useCardState('keyText', '');
   const keyTextBad = keyText.trim() !== '' && !pnParseKeyField(keyText);
@@ -51,6 +54,7 @@ export function PianoModule({ isActive = true }) {
   // the bot's message ("Stage 1/3 … Key Signature: B♭ Major."), pasted or dropped together with the
   // staff picture (Dropzone onText) or on its own in air (Ctrl+V anywhere): its key goes in the key field
   const takeKeyMessage = (text) => {
+    if (!PIANO_KEY_SIGNATURES) return false;
     const k = pnParseKey(text);
     if (!k) return false;
     setKeyText(k);
@@ -199,7 +203,7 @@ export function PianoModule({ isActive = true }) {
     ? Object.entries(keyAcc).map(([l, a]) => l + (a > 0 ? '♯' : '♭')).join(' ')
     : 'no ♯ / ♭';
   const stats = touched
-    ? `${ns[0].name} → ${ns[1].name} · ${iv.distance} HALF-STEP${iv.distance === 1 ? '' : 'S'}${iv.octaveDropped ? ' (OCTAVE DROPPED)' : ''} · KEY: ${keySig ? keySig.toUpperCase() : 'NONE'}${defaultCodes ? ' · PASTE THIS GAME\'S CODE TABLE FOR THE CODE' : ''}`
+    ? `${ns[0].name} → ${ns[1].name} · ${iv.distance} HALF-STEP${iv.distance === 1 ? '' : 'S'}${iv.octaveDropped ? ' (OCTAVE DROPPED)' : ''}${PIANO_KEY_SIGNATURES ? ` · KEY: ${keySig ? keySig.toUpperCase() : 'NONE'}` : ''}${defaultCodes ? ' · PASTE THIS GAME\'S CODE TABLE FOR THE CODE' : ''}`
     : null;
 
   return (
@@ -233,6 +237,7 @@ export function PianoModule({ isActive = true }) {
           }
         >
           <div className="piano-config" style={{ display: 'flex', flexDirection: 'column', gap: '14px', marginBottom: '16px' }}>
+            {PIANO_KEY_SIGNATURES && (
             <div className="piano-key-row">
               <label className="search-config-label" htmlFor={`${uid}-keytext`}>KEY SIGNATURE:</label>
               <input
@@ -257,6 +262,7 @@ export function PianoModule({ isActive = true }) {
               </select>
               <span className="piano-key-tip">{keyTextBad ? <>can't read that key — try “E Major”, “Bb”, “F#”</> : keySig ? <>notes without their own ♯ / ♭: <b>{keyDesc}</b></> : <>changes every stage — paste the new one each time</>}</span>
             </div>
+            )}
 
             <div style={{ display: 'flex', gap: '12px', alignItems: 'center', flexWrap: 'wrap' }}>
               <span className="search-config-label">CLEF:</span>
@@ -348,6 +354,7 @@ export function PianoModule({ isActive = true }) {
             onPosChange={handlePosChange}
             onAccChange={handleAccChange}
             onToggleClef={toggleClef}
+            hasKey={PIANO_KEY_SIGNATURES}
           />
         </WorkingPanel>
       }
@@ -361,6 +368,6 @@ export const pianoModule = {
   tabLabel: '🎹 PIANO',
   eyebrow: 'PIANO INTERVAL SOLVER',
   title: 'Piano Vision',
-  sub: 'Upload a screenshot of the piano music staff. Detects the clef and both notes, and names the <b>interval</b> between them (the distance as drawn) — with its <b>code</b> once this game’s code table is pasted. Paste the <b>key signature</b> from the bot\'s message (“E Major”) into the key field: notes without their own ♯ / ♭ take it.',
+  sub: 'Upload a screenshot of the piano music staff. Detects the clef and both notes, and names the <b>interval</b> between them (the distance as drawn) — with its <b>code</b> once this game’s code table is pasted.',
   Component: PianoModule
 };

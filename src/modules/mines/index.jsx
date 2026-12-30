@@ -21,7 +21,7 @@ export function MinesModule({ isActive = true }) {
   const [iteration, setIteration] = useState(0);
   const [prevSafeSet, setPrevSafeSet] = useState(new Set());
   const [currentSafeSet, setCurrentSafeSet] = useState(new Set());
-  const [countInfo, setCountInfo] = useState(null); // what the 16-mine total decided: { countOk, byCount }
+  const [countInfo, setCountInfo] = useState(null); // what the mine total decided: { countOk, byCount }
   const [previewUri, setPreviewUri] = useState('');
   const [previewMeta, setPreviewMeta] = useState('');
 
@@ -48,7 +48,7 @@ export function MinesModule({ isActive = true }) {
 
   const runSolve = (grid, prevSet, currentIter) => {
     if (!grid || !grid.length) return;
-    // the game always hides 16 mines: that settles end-of-board 50/50s the numbers can't
+    // the game always hides the same number of mines: that settles end-of-board 50/50s the numbers can't
     const { safeList, countOk, byCount } = solveMinesGrid(grid, { totalMines: MINES_TOTAL });
 
     const newSafeList = safeList.filter(n => !prevSet.has(n));
@@ -174,7 +174,7 @@ export function MinesModule({ isActive = true }) {
   const stampStats = `NEW: ${newSafeArray.length} SAFE | TOTAL: ${allKnownSet.size} | MINES: ${
     gridData.flat().filter(c => c.isMine || c.state === 'F').length
   }/${MINES_TOTAL} (ROUND #${curRound})`;
-  // new safe squares that only the 16-mine total decided (the numbers alone allow either way)
+  // new safe squares that only the mine total decided (the numbers alone allow either way)
   const countSafe = countInfo && gridData.length ? countInfo.byCount.safe.filter(n => currentSafeSet.has(n)) : [];
   const countMines = countSafe.length ? countInfo.byCount.mines : [];
 

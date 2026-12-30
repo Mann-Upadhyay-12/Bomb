@@ -228,6 +228,7 @@ export function AstrologyModule({ isActive = true }) {
                 <button type="button" className="bg-btn" onClick={() => bumpStars(-1)}>−</button>
                 <input type="number" min="1" className="bg-hex" value={stars ?? ''} onChange={e => setStars(e.target.value === '' ? null : Math.max(1, parseInt(e.target.value, 10) || 1))} />
                 <button type="button" className="bg-btn" onClick={() => bumpStars(1)}>+</button>
+                <span className="astro-status">counted from the picture · the module shows its number now: fix it here if they differ</span>
               </div>
               <div className="astro-buttons">
                 {names.map((name, i) => {

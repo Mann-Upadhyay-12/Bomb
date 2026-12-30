@@ -3,6 +3,7 @@
 // (Auto-copy has its own file, autocopy.js: Heist shares it.)
 import { useSharedSetting } from './sharedSetting.js';
 import { MODULE_REGISTRY } from './moduleRegistry.js';
+import { LEVEL_ONLY_MODULES } from './gameRules.js';
 
 export const SETTINGS = {
   needyLead: { key: 'bb_needy_lead', fallback: '5' }, // seconds before each 30-s mark
@@ -36,16 +37,19 @@ export function readSetting(name) {
 /** The needy reminder's lead in seconds (one of NEEDY_LEADS). */
 export const needyLeadSeconds = (v) => (NEEDY_LEADS.includes(Number(v)) ? Number(v) : 5);
 
-/** Module ids hidden from the picker (only real ids; never all of them). */
+/** What the picker can show: every module but the ones only a level brings (gameRules.js: Laundry). */
+export const PICKER_MODULES = MODULE_REGISTRY.filter((m) => !LEVEL_ONLY_MODULES.has(m.id));
+
+/** Module ids hidden from the picker (only ids it could show; never all of them). */
 export function hiddenSet(v) {
-  const ids = new Set(String(v || '').split(',').map((x) => x.trim()).filter((id) => MODULE_REGISTRY.some((m) => m.id === id)));
-  return ids.size >= MODULE_REGISTRY.length ? new Set() : ids;
+  const ids = new Set(String(v || '').split(',').map((x) => x.trim()).filter((id) => PICKER_MODULES.some((m) => m.id === id)));
+  return ids.size >= PICKER_MODULES.length ? new Set() : ids;
 }
 
 /** The modules the picker shows, in order. */
 export const shownModules = (hiddenValue) => {
   const hidden = hiddenSet(hiddenValue);
-  return MODULE_REGISTRY.filter((m) => !hidden.has(m.id));
+  return PICKER_MODULES.filter((m) => !hidden.has(m.id));
 };
 
 /** The module the app opens on: the last one used (if that's on and it's still shown), else the first shown. */

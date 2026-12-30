@@ -3,6 +3,14 @@
 // Add a line here whenever a bomb change ships.
 export const BOMB_CHANGELOG = [
   {
+    date: '31 Dec',
+    items: [
+      ['The game\'s Paperfix patch', 'Maze is 6×6 (an 8×8 picture is still read as one), Mines counts on 10 mines, Word Search no longer looks along diagonals. Morse shows one word: the red and blue lights are gone. Piano has no key signature field. Chess shows the best moves only, without the blunders, and copies the move by itself when only one side has a checkmate.'],
+      ['Strikes', 'the bomb now forgives two mistakes, and each takes time off its timer. Press ✗ next to the running timer after a mistake: the first takes 1:00 off, the second 2:00. ↶ takes a mis-tap back.'],
+      ['Laundry only in levels that have it', 'regular bombs don\'t have it any more, so it\'s gone from the module list. A level with Laundry in it (from Generate Level or a bomb picture) still shows it.'],
+    ],
+  },
+  {
     date: '30 Dec',
     items: [
       ['Type the timer without the ":"', 'phone number keypads don\'t have one, so just type the digits: 642 becomes 6:42 (the last two are the seconds). In the top bar, Generate Level and Batteries. Typing the ":" still works.'],

@@ -26,9 +26,8 @@ export const SAMPLE_MAZE_WALLS = [
   [{u:false,d:true,l:true,r:true},{u:false,d:true,l:false,r:false},{u:false,d:true,l:false,r:true},{u:false,d:true,l:false,r:false},{u:false,d:true,l:false,r:false},{u:false,d:true,l:false,r:false},{u:false,d:true,l:false,r:false},{u:false,d:true,l:false,r:true}]
 ];
 
-const BLANK_WALLS = Array.from({ length: 8 }, () =>
-  Array.from({ length: 8 }, () => ({ u: false, d: false, l: false, r: false }))
-);
+const blankWalls = (n) => Array.from({ length: n }, () =>
+  Array.from({ length: n }, () => ({ u: false, d: false, l: false, r: false })));
 
 export function MazeModule({ isActive = true }) {
   const { copyOnDecode, setLastCopyString, setLastImage } = useAppState();
@@ -40,11 +39,15 @@ export function MazeModule({ isActive = true }) {
   const myIndex = inst ? inst.index : 0;
   const { mazes } = useMazeManual();
   const myMaze = mazes[myIndex] || null;
-  const wallsGrid = myMaze ? myMaze.grid : BLANK_WALLS;
   const wallsLoaded = Boolean(myMaze);
 
   const [startPos, setStartPos] = useState({ r: 0, c: 0 });
-  const [goalPos, setGoalPos] = useState({ r: 7, c: 7 });
+  const [pickedGoal, setGoalPos] = useState(null); // null: not known yet, drawn in the far corner
+  // squares per side: the manual's, else the defuser picture's, else the game's (6; mazes were 8 before)
+  const [dotsSize, setDotsSize] = useState(0);
+  const size = myMaze ? myMaze.grid.length : dotsSize || MAZE_SIZE;
+  const wallsGrid = React.useMemo(() => (myMaze ? myMaze.grid : blankWalls(size)), [myMaze, size]);
+  const goalPos = pickedGoal || { r: size - 1, c: size - 1 };
   // which dot is known (from a picture or a tap): a card cut from a whole-bomb picture shows only the
   // yellow goal, and the start must not silently stay at (1,1)
   const [seen, setSeen] = useState({ start: false, goal: false });
@@ -56,7 +59,9 @@ export function MazeModule({ isActive = true }) {
 
   // Solve BFS
   // Only solve once both the walls and the start/goal dots are known (matches original behaviour)
-  const ready = wallsLoaded && dotsLoaded;
+  const sizesDiffer = wallsLoaded && dotsSize > 0 && dotsSize !== size;
+  const offBoard = [startPos, goalPos].some(p => p.r >= size || p.c >= size);
+  const ready = wallsLoaded && dotsLoaded && !sizesDiffer && !offBoard;
   const rawPath = ready ? solveMazeBFS(wallsGrid, startPos, goalPos) : null;
   const path = rawPath || [];
   const moves = path.map(p => p.move).join('');
@@ -71,6 +76,10 @@ export function MazeModule({ isActive = true }) {
     ? `TAP THE ${dotsMissing === 'start' ? 'START (🔴)' : 'GOAL (🟡)'} ON THE BOARD`
     : !dotsLoaded
     ? 'NEED DEFUSER SCREENSHOT'
+    : sizesDiffer
+    ? `MANUAL IS ${size}×${size}, SCREENSHOT IS ${dotsSize}×${dotsSize} — NOT THE SAME MAZE`
+    : offBoard
+    ? 'TAP THE START AND GOAL AGAIN'
     : (startPos.r === goalPos.r && startPos.c === goalPos.c)
     ? 'START = GOAL'
     : 'NO PATH FOUND — CHECK WALLS';
@@ -86,6 +95,7 @@ export function MazeModule({ isActive = true }) {
 
   const readDots = (img) => {
     const dots = detectMazeDots(img);
+    setDotsSize(dots.grid ? dots.size : 0);
     if (dots.startPos) setStartPos(dots.startPos);
     if (dots.goalPos) setGoalPos(dots.goalPos);
     setSeen({ start: Boolean(dots.startPos), goal: Boolean(dots.goalPos) });
@@ -119,6 +129,7 @@ export function MazeModule({ isActive = true }) {
     mazeManualStore.setOne(myIndex, { grid: SAMPLE_MAZE_WALLS, count: 0, fallback: false, thumb: null });
     setStartPos({ r: 0, c: 0 });
     setGoalPos({ r: 7, c: 7 });
+    setDotsSize(0);
     setSeen({ start: true, goal: true });
     showToast('SAMPLE MAZE LOADED ✓');
   };
@@ -126,7 +137,8 @@ export function MazeModule({ isActive = true }) {
   // Clears this card's screenshot; the manual strip is shared (cleared from the bar on top)
   const handleClear = () => {
     setStartPos({ r: 0, c: 0 });
-    setGoalPos({ r: 7, c: 7 });
+    setGoalPos(null);
+    setDotsSize(0);
     setSeen({ start: false, goal: false });
     setPreviewUri('');
     setPreviewMeta('');
@@ -199,7 +211,7 @@ export function MazeModule({ isActive = true }) {
       copylines={<CopyLines items={copyItems} />}
       working={
         <WorkingPanel
-          title={`MAZE BOARD (8×8) — Red=Start (${startPos.r + 1},${startPos.c + 1}), Yellow=Goal (${goalPos.r + 1},${goalPos.c + 1})`}
+          title={`MAZE BOARD (${size}×${size}) — Red=Start (${startPos.r + 1},${startPos.c + 1}), Yellow=Goal (${goalPos.r + 1},${goalPos.c + 1})`}
         >
           <MazeWorking
             wallsGrid={wallsGrid}
@@ -220,7 +232,7 @@ export function MazeModule({ isActive = true }) {
 export const mazeModule = {
   id: 'maze',
   tabId: 'tabMaze',
-  tabLabel: '🧩 MAZE (8×8)',
+  tabLabel: '🧩 MAZE (6×6)',
   eyebrow: 'MAZE SOLVER',
   title: 'Maze Vision',
   sub: 'Paste or drop the <b>manual strip</b> anywhere — one image for every maze, any number stacked; maze #n is solved on card #n. Then paste the <b>defuser\'s screenshot</b> (red dot = start, yellow = goal) on each card. Shortest path by BFS, copied as directions (e.g. <code>DSSDW</code>).',

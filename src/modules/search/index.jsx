@@ -466,6 +466,6 @@ export const searchModule = {
   tabLabel: '🔍 SEARCH (5×5)',
   eyebrow: 'WORD SEARCH SOLVER',
   title: 'Word Search Vision',
-  sub: 'Upload or paste an image of the 5×5 Word Search puzzle. It OCRs the letters, searches in all 8 directions, highlights matched words, and automatically copies them to your clipboard!',
+  sub: 'Upload or paste an image of the 5×5 Word Search puzzle. It OCRs the letters, searches rows and columns in both directions, highlights matched words, and automatically copies them to your clipboard!',
   Component: SearchModule
 };

@@ -4,6 +4,19 @@ Newest first. Dates are when the work was committed. Both games also show a shor
 players under About → CHANGELOG: Heist's in `src/heist/heistMarkup.html` (its v1.27 is this
 session's), the bomb app's in `src/core/bombChangelog.js`. Add a line there when a change ships.
 
+## 2026-12-31 — Bomb: the game's Paperfix patch
+
+- `src/core/gameRules.js` holds what changed as switches; the code for the old rules is kept (blunders, key signatures,
+  red / blue Morse, diagonals). `tests/paperfix.test.js`.
+- Maze 6×6: the size (6 or 8) is measured from the picture, on the manual and on the defuser's grid; different sizes
+  → no answer. Mines: 10 mines. Word Search: rows and columns only. Morse: the word as sent, one panel.
+  Piano: no key field, no key applied. Chess: no blunder search; auto-copy when only one side has a checkmate.
+- Laundry (`LEVEL_ONLY_MODULES`) is out of the picker and its settings, still in Generate Level and in levels.
+- Strikes: ✗ on the running timer takes 1:00, then 2:00 off; kept with the clock, so rooms and Batteries follow.
+- No change needed: Pipes 4×4 (any grid is read), Limbo's 14 shuffles, Bluescreen's 50%.
+- Not checked on real pictures yet: 6×6 mazes, 4×4 Pipes, Astrology with its star count shown (white digits in the
+  sky could be counted as stars). **Needs a deploy.**
+
 ## 2026-12-30 — Bomb: type the timer without ":"
 
 - Phone number keypads have no ":". The three timer boxes (top bar, Generate Level, Batteries) now put it in before the

@@ -1,11 +1,10 @@
 import React from 'react';
-import { MAZE_SIZE } from './mazeSolver.js';
 import { useTouchScreen } from '../../utils/touch.js';
 
 export function MazeWorking({
   wallsGrid = [],
   startPos = { r: 0, c: 0 },
-  goalPos = { r: 7, c: 7 },
+  goalPos = { r: 0, c: 0 },
   foundPath = null,
   tapSets = 'start', // what a tap (left-click) sets; right-click always sets the goal
   onTapSets = null,
@@ -18,7 +17,7 @@ export function MazeWorking({
     foundPath.forEach((p, idx) => pathMap.set(`${p.r}_${p.c}`, { move: p.move, step: idx + 1 }));
   }
 
-  const N = MAZE_SIZE;
+  const N = wallsGrid.length;
 
   return (
     <div className="maze-board-wrap">

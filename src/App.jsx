@@ -14,7 +14,7 @@ import { setOpenModule } from './core/room/roomClient.js';
 import { useRoomLevel } from './core/room/roomLevel.js';
 import { ThemeSettings } from './core/components/ThemeSettings.jsx';
 import { useGameEpoch, GAME_ITEMS } from './core/newGame.js';
-import { useSetting, hiddenSet, shownModules, NEEDY_LEADS, needyLeadSeconds } from './core/settings.js';
+import { useSetting, hiddenSet, shownModules, PICKER_MODULES, NEEDY_LEADS, needyLeadSeconds } from './core/settings.js';
 import { BOMB_CHANGELOG } from './core/bombChangelog.js';
 import { KNOWN_MODULE_NAMES } from './core/sectionsData.js';
 import { LevelGenerator } from './core/level/LevelGenerator.jsx';
@@ -311,16 +311,18 @@ export function App() {
   const [, setLastModule] = useSetting('lastModule');
   const [openLast, setOpenLast] = useSetting('openLast');
   React.useEffect(() => { setLastModule(appMode); setOpenModule(appMode); }, [appMode]);
-  // … and the modules the picker shows: hiding the one on screen moves to the first one shown
+  // … and the modules the picker shows: hiding the one on screen (or leaving a level on a module only
+  // levels have, like Laundry) moves to the first one shown
   const [hiddenValue, setHiddenValue] = useSetting('hiddenModules');
   const hidden = hiddenSet(hiddenValue);
   React.useEffect(() => {
-    if (!activeMission && hidden.has(appMode)) setAppMode(shownModules(hiddenValue)[0].id);
+    const shown = shownModules(hiddenValue);
+    if (!activeMission && !shown.some((m) => m.id === appMode)) setAppMode(shown[0].id);
   }, [hiddenValue, activeMission]);
   const toggleShown = (id) => {
     const next = new Set(hidden);
     if (next.has(id)) next.delete(id); else next.add(id);
-    if (next.size >= MODULE_REGISTRY.length) return; // at least one stays
+    if (next.size >= PICKER_MODULES.length) return; // at least one stays
     setHiddenValue([...next].join(','));
   };
   const [panels, setPanels] = useSetting('workingPanels');
@@ -678,10 +680,10 @@ export function App() {
               </select>
             </div>
             <div className="setting-sub">
-              Modules in the picker <span className="setting-note-inline">({MODULE_REGISTRY.length - hidden.size} of {MODULE_REGISTRY.length} shown · tap one to show or hide it · levels still show all of theirs)</span>
+              Modules in the picker <span className="setting-note-inline">({PICKER_MODULES.length - hidden.size} of {PICKER_MODULES.length} shown · tap one to show or hide it · levels still show all of theirs)</span>
             </div>
             <div className="setting-modules">
-              {MODULE_REGISTRY.map((m) => (
+              {PICKER_MODULES.map((m) => (
                 <button key={m.id} type="button" className={`setting-module ${hidden.has(m.id) ? 'off' : 'on'}`}
                   aria-pressed={!hidden.has(m.id)} onClick={() => toggleShown(m.id)}>
                   {m.label}

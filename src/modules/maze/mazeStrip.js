@@ -4,7 +4,6 @@
 // The defuser's screenshot (red start dot, yellow goal dot) stays per card.
 import { useSyncExternalStore } from 'react';
 import { imageData, mzReadManual } from './mazeVision.js';
-import { MAZE_SIZE as MZ_SIZE } from './mazeSolver.js';
 
 // state.mazes[i] = { grid, count, fallback, thumb } | null
 let state = { mazes: [], version: 0 };
@@ -30,6 +29,7 @@ export function useMazeManual() {
 // (they should sit exactly on the black walls).
 function thumbOf(srcCanvas, geom, grid, size = 120) {
   try {
+    const MZ_SIZE = grid.length;
     const { gx, gy, gw } = geom, pad = gw * 0.04, cs = gw + 2 * pad, k = size / cs, cw = gw / MZ_SIZE;
     const cv = document.createElement('canvas'); cv.width = size; cv.height = size;
     const x = cv.getContext('2d');

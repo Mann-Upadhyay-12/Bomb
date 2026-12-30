@@ -1,5 +1,6 @@
 import React, { useRef, useEffect } from 'react';
 import { useTheme } from '../../core/ThemeContext.jsx';
+import { MORSE_LIGHT_COLOURS } from '../../core/gameRules.js';
 
 export function MorseWorking({ rle = [], decoded = null, frameCount = 0 }) {
   const canvasRef = useRef(null);
@@ -95,7 +96,10 @@ export function MorseWorking({ rle = [], decoded = null, frameCount = 0 }) {
         <canvas ref={canvasRef} height="70" style={{ width: '100%', display: 'block' }} />
       </div>
 
-      {decoded && [['forward', '▶ FORWARD'], ['backward', '◀ BACKWARD (pulses read from the end)'], ['swapped', '⇄ SWAPPED (dots ⇄ dashes)']].map(([k, name]) => (
+      {decoded && (MORSE_LIGHT_COLOURS
+        ? [['forward', '▶ FORWARD'], ['backward', '◀ BACKWARD (pulses read from the end)'], ['swapped', '⇄ SWAPPED (dots ⇄ dashes)']]
+        : [['forward', '▶ WORD']]
+      ).map(([k, name]) => (
         <React.Fragment key={k}>
           <div className="morse-letter-section-label" style={{ marginTop: '14px', marginBottom: '8px' }}>
             LETTER BREAKDOWN — {name}

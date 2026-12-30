@@ -131,7 +131,7 @@ test('password: only words whose every letter is available in its column survive
 // ── Word search ────────────────────────────────────────────────────────────
 test('word search: finds words in all eight directions and nothing else', () => {
   const grid = ['CATXX', 'XOXXG', 'XXWOX', 'XXDXX', 'XXXXX'].map(r => r.split(''));
-  const out = solveWordSearch(grid, 'CAT TAC COW DOG GOD BIRD');
+  const out = solveWordSearch(grid, 'CAT TAC COW DOG GOD BIRD', { diagonals: true });
   assert.deepEqual(out.uniqueWords.sort(), ['CAT', 'COW', 'DOG', 'GOD', 'TAC']);
   assert.deepEqual(out.foundMatches.find(m => m.word === 'DOG').path, [[3, 2], [2, 3], [1, 4]]);
   assert.deepEqual(out.foundMatches.find(m => m.word === 'CAT').path, [[0, 0], [0, 1], [0, 2]]);

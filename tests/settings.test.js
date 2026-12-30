@@ -17,7 +17,7 @@ test('modules in the picker', () => {
   assert.equal(hiddenSet(MODULE_REGISTRY.map((m) => m.id).join(',')).size, 0, 'hiding every module shows them all');
   const shown = shownModules('mines,chess').map((m) => m.id);
   assert.equal(shown[0], 'queens');
-  assert.ok(!shown.includes('chess') && shown.length === MODULE_REGISTRY.length - 2);
+  assert.ok(!shown.includes('chess') && shown.length === MODULE_REGISTRY.length - 3); // and Laundry
 });
 
 test('the module the app opens on', () => {

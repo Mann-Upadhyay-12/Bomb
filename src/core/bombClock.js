@@ -5,11 +5,13 @@
 // start is { at: now, sec: 480 }; typing what the timer shows ("6:42") re-syncs it mid-game.
 // `at` can be a little ahead: Generate Level's ▶ START LEVEL starts it 3 s later, at the board's own
 // timer ({ at: now + 3000, sec: 360 }); until then the timer shows 6:00 and waits.
+// A mistake takes time off the timer (strike): `strikes` counts them, and `sec` drops by as much.
 // The key is Batteries' old one (it had the first timer): rooms share it and New game clears it
 // (roomKeys.js ROOM_MEMORY, newGame.js GAME_MEMORY), so a teammate's ▶ starts everyone's clock.
 import { useEffect, useState } from 'react';
 import { useSharedState } from './sharedSetting.js';
 import { readSetting } from './settings.js';
+import { STRIKE_SECONDS } from './gameRules.js';
 import { BOMB_START, fmtClock } from '../modules/batteries/batteriesSolver.js';
 
 export { BOMB_START, fmtClock };
@@ -21,6 +23,24 @@ export const bombSecondsLeft = (clock, now) =>
 
 /** Whole seconds until a clock set to start later starts counting (0 once it runs, or with no clock). */
 export const bombStartsIn = (clock, now) => (clock && clock.at > now ? Math.ceil((clock.at - now) / 1000) : 0);
+
+/** Mistakes made so far on a running clock. */
+export const strikesOf = (clock) => (clock && Number(clock.strikes)) || 0;
+
+/** Seconds the next mistake takes off, or null when the next one ends the bomb. */
+export const nextStrike = (clock) => STRIKE_SECONDS[strikesOf(clock)] ?? null;
+
+/** The clock after one more mistake (the 1st takes 1:00 off, the 2nd 2:00); unchanged after the last. */
+export function addStrike(clock) {
+  const off = nextStrike(clock);
+  return !clock || off == null ? clock : { ...clock, sec: clock.sec - off, strikes: strikesOf(clock) + 1 };
+}
+
+/** The clock with the last mistake taken back (a mis-tap). */
+export function undoStrike(clock) {
+  const n = strikesOf(clock);
+  return !n ? clock : { ...clock, sec: clock.sec + STRIKE_SECONDS[n - 1], strikes: n - 1 };
+}
 
 /** When the bomb's timer showed 8:00 (ms) — the needy modules' 30-second cycles count from here. */
 export const bombStartedAt = (clock) => (clock ? clock.at - (BOMB_START - clock.sec) * 1000 : null);
@@ -66,10 +86,12 @@ export function useBombClock() {
   // a typed time: corrects a running clock; a stopped one only shows it and waits for ▶ (2026-12-13)
   const setTime = (sec) => {
     if (sec == null) return;
-    if (running) setClock({ at: Date.now(), sec });
+    if (running) setClock({ at: Date.now(), sec, ...(strikesOf(clock) ? { strikes: strikesOf(clock) } : {}) });
     else setClock({ set: sec });
   };
-  return { clock, running, preset, start, stop, setTime };
+  const strike = () => { if (running) setClock(addStrike(clock)); };
+  const unstrike = () => { if (running) setClock(undoStrike(clock)); };
+  return { clock, running, preset, start, stop, setTime, strike, unstrike };
 }
 
 /** Date.now(), refreshed every `ms` while `on`. */

@@ -109,7 +109,7 @@ test('search: words of 3–5 letters in all directions; 2-letter words are not s
   const g = ['ABCDE', 'FGHIJ', 'KLMNO', 'PQRST', 'UVWXY'].map(r => r.split(''));
   assert.deepEqual(solveWordSearch(g, 'AB ABC').uniqueWords, ['ABC']);
   assert.deepEqual(solveWordSearch(g, 'YTO').uniqueWords, ['YTO']); // up
-  assert.deepEqual(solveWordSearch(g, 'AGM').uniqueWords, ['AGM']); // diag
+  assert.deepEqual(solveWordSearch(g, 'AGM', { diagonals: true }).uniqueWords, ['AGM']); // diag
 });
 
 test('maze: open 8x8 → Manhattan distance; walled-off → null', () => {

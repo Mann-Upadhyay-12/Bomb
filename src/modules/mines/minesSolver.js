@@ -2,7 +2,7 @@
 
 export const MINES_ROWS = 8;
 export const MINES_COLS = 10;
-export const MINES_TOTAL = 16; // the game always hides 16 mines (user, 2026-11-24)
+export { MINES_TOTAL } from '../../core/gameRules.js'; // 10 since 2026-12-31 (16 before)
 
 /**
  * Marks every covered square that is certainly safe (isSafe) or a mine (isMine).

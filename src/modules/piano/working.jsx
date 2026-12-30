@@ -39,7 +39,8 @@ export function PianoWorking({
   onSetPos = () => {},
   onPosChange = () => {},
   onAccChange = () => {},
-  onToggleClef = () => {}
+  onToggleClef = () => {},
+  hasKey = true // false: the game has no key signatures (gameRules.js)
 }) {
   const [hover, setHover] = useState(null); // { i, pos } under the pointer
 
@@ -103,7 +104,7 @@ export function PianoWorking({
             </div>
             <div className="pnst-accs">
               {ACCS.map(([v, sym, title]) => (
-                <button key={String(v)} type="button" title={title}
+                <button key={String(v)} type="button" title={hasKey ? title : title.replace(/ \(.*\)$/, '')}
                   className={`pnst-acc-btn${String(n.acc) === String(v) ? ' on' : ''}`}
                   onClick={() => onAccChange(i, v)}>{sym}</button>
               ))}
@@ -111,7 +112,7 @@ export function PianoWorking({
           </div>
         ))}
       </div>
-      <div className="pnst-tip">Tap the staff: left half = note 1, right half = note 2 · tap the clef to switch · ✕ = nothing drawn (the key decides), ♮ cancels the key</div>
+      <div className="pnst-tip">Tap the staff: left half = note 1, right half = note 2 · tap the clef to switch · {hasKey ? '✕ = nothing drawn (the key decides), ♮ cancels the key' : '✕ = nothing drawn'}</div>
     </div>
   );
 }

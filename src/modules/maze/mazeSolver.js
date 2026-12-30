@@ -1,9 +1,9 @@
-// Pure BFS shortest path solver for 8x8 maze grids
+// Pure BFS shortest path solver for square maze grids (6×6 since 2026-12-31, 8×8 before)
 
-export const MAZE_SIZE = 8;
+export { MAZE_SIZE } from '../../core/gameRules.js';
 
 export function solveMazeBFS(wallsGrid, startPos, goalPos) {
-  const N = MAZE_SIZE;
+  const N = wallsGrid.length;
   const sr = startPos.r, sc = startPos.c, gr = goalPos.r, gc = goalPos.c;
   const queue = [[sr, sc, []]];
   const visited = new Set([`${sr}_${sc}`]);

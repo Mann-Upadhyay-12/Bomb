@@ -1,6 +1,8 @@
-// Pure 8-directional word search algorithm on a 5x5 letter grid
+// Pure word search algorithm on a 5x5 letter grid: rows and columns, both ways round (and diagonals
+// too when the game has them: gameRules.js)
+import { SEARCH_DIAGONALS } from '../../core/gameRules.js';
 
-export function solveWordSearch(grid5x5, targetWords) {
+export function solveWordSearch(grid5x5, targetWords, { diagonals = SEARCH_DIAGONALS } = {}) {
   const wordSet = new Set(
     (targetWords || '')
       .toUpperCase()
@@ -14,10 +16,12 @@ export function solveWordSearch(grid5x5, targetWords) {
     [0, -1],  // Left
     [1, 0],   // Down
     [-1, 0],  // Up
-    [1, 1],   // Down-Right
-    [1, -1],  // Down-Left
-    [-1, 1],  // Up-Right
-    [-1, -1]  // Up-Left
+    ...(diagonals ? [
+      [1, 1],   // Down-Right
+      [1, -1],  // Down-Left
+      [-1, 1],  // Up-Right
+      [-1, -1]  // Up-Left
+    ] : [])
   ];
 
   const foundMatches = [];

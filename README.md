@@ -15,7 +15,7 @@ A browser tool that solves the bomb-defusal puzzle modules of a heist minigame f
 | | | | |
 |---|---|---|---|
 | Mines (8×10) | Queens (8×8) | Morse (GIF) | Word Search (5×5) |
-| Maze (8×8) | Password | Switches | Diagram |
+| Maze (6×6) | Password | Switches | Diagram |
 | Piano | Who's On First | Knobs | Rubik's Cube |
 | Logic | Chess (8×8) | Simon Says | Wire Sequences |
 | Complex Wires | Symbols | The Button | Balance |

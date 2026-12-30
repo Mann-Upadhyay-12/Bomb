@@ -29,6 +29,7 @@ import { CopyLines } from '../../core/components/CopyLines.jsx';
 import { WorkingPanel } from '../../core/components/WorkingPanel.jsx';
 import { ChessWorking } from './working.jsx';
 import { useTouchScreen, tapWord } from '../../utils/touch.js';
+import { CHESS_BLUNDERS } from '../../core/gameRules.js';
 
 const SIDE_NAME = { w: 'White', b: 'Black' };
 const SIDE_ICON = { w: '♔', b: '♚' };
@@ -75,7 +76,8 @@ export function ChessModule({ isActive = true }) {
   const [activeTarget, setActiveTarget] = useState('white');
   // The module asks for White's OR Black's move: both are solved and shown side by side
   const [moves, setMoves] = useState({}); // { w: { san, uci } | { bad, impossible? }, b: … }
-  // …or for White's OR Black's blunder (the worst move): every move is scored, the worst kept
+  // …or for White's OR Black's blunder (the worst move): every move is scored, the worst kept.
+  // Not since 2026-12-31 (gameRules.js CHESS_BLUNDERS): the module only asks for the checkmate
   const [blunders, setBlunders] = useState({}); // { w: { san, uci, also, what, bestWhat, count } | { bad, impossible? }, b: … }
   const inst = useInstance();
   const engineOwner = React.useId(); // this window's searches only replace each other
@@ -137,15 +139,19 @@ export function ChessModule({ isActive = true }) {
       return;
     }
 
-    // Copied straight away only when one side can be the one to move; otherwise click the side asked for
+    // Copied straight away only when one side can be the one to move, or only one side has a checkmate
+    // (the module asks for that); otherwise click the side asked for
     const possible = sides.filter(s => !out[s].impossible);
-    const one = possible.length === 1 ? possible[0] : null;
+    const mating = CHESS_BLUNDERS ? [] : possible.filter(s => /#$/.test(out[s].san || ''));
+    const one = possible.length === 1 ? possible[0] : mating.length === 1 ? mating[0] : null;
     const move = one && out[one].uci ? out[one].uci : '';
-    const ready = move ? `Ready ✓ — only ${SIDE_NAME[one]} can be to move` : one ? `⚠️ ${out[one].bad}` : 'Ready ✓ — click the answer the module asks for to copy it';
+    const ready = move ? `Ready ✓ — ${possible.length === 1 ? `only ${SIDE_NAME[one]} can be to move` : `only ${SIDE_NAME[one]} has a checkmate`}` : one ? `⚠️ ${out[one].bad}` : 'Ready ✓ — click the answer the module asks for to copy it';
     if (activeRef.current) {
       setLastCopyString(move);
       if (move && copyOnDecode) copy(move);
     }
+
+    if (!CHESS_BLUNDERS) { setEngineStatus(ready); return; }
 
     // then the blunders: score every legal move and take the worst
     const bl = {};
@@ -386,10 +392,12 @@ export function ChessModule({ isActive = true }) {
             {sidePanel('w')}
             {sidePanel('b')}
           </div>
-          <div className="chess-stamps chess-blunders">
-            {blunderPanel('w')}
-            {blunderPanel('b')}
-          </div>
+          {CHESS_BLUNDERS && (
+            <div className="chess-stamps chess-blunders">
+              {blunderPanel('w')}
+              {blunderPanel('b')}
+            </div>
+          )}
           {ties.map(s => (
             <div key={s} className="chess-engine-line chess-ties">
               {SIDE_ICON[s]} just as bad by the engine ({blunders[s].what}): {blunders[s].also.slice(0, 8).join(', ')}{blunders[s].also.length > 8 ? ` +${blunders[s].also.length - 8} more` : ''}

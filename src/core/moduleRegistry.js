@@ -1,10 +1,11 @@
-// Every bomb module, in picker order (the tabs, the phone dropdown, Settings → modules shown).
+// Every bomb module, in picker order (the tabs, the phone dropdown, Settings → modules shown). The ones in
+// gameRules.js LEVEL_ONLY_MODULES (Laundry) only show in a level that has them.
 export const MODULE_REGISTRY = [
   { id: 'mines', tabId: 'tabMines', label: 'MINES (8×10)', name: 'Mines' },
   { id: 'queens', tabId: 'tabQueens', label: 'QUEENS (8×8)', name: 'Queens' },
   { id: 'morse', tabId: 'tabMorse', label: 'MORSE (GIF)', name: 'Morse Code' },
   { id: 'search', tabId: 'tabSearch', label: 'SEARCH (5×5)', name: 'Search' },
-  { id: 'maze', tabId: 'tabMaze', label: 'MAZE (8×8)', name: 'Maze' },
+  { id: 'maze', tabId: 'tabMaze', label: 'MAZE (6×6)', name: 'Maze' },
   { id: 'password', tabId: 'tabPassword', label: 'PASSWORD', name: 'Password' },
   { id: 'switches', tabId: 'tabSwitches', label: 'SWITCHES', name: 'Switches' },
   { id: 'diagram', tabId: 'tabDiagram', label: 'DIAGRAM', name: 'Diagram' },

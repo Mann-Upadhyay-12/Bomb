@@ -12,15 +12,20 @@ import { AnswerPanel } from '../../core/components/AnswerPanel.jsx';
 import { CopyLines } from '../../core/components/CopyLines.jsx';
 import { WorkingPanel } from '../../core/components/WorkingPanel.jsx';
 import { MorseWorking } from './working.jsx';
+import { MORSE_LIGHT_COLOURS } from '../../core/gameRules.js';
 
 // which reading to auto-copy: one with a known frequency, else one made of real letters.
 // A red light means swapped flashes, so the swapped reading is tried first.
+// Without coloured lights (since 2026-12-31) the word is always as sent.
 function preferred(dec, red = false) {
+  if (!MORSE_LIGHT_COLOURS) return dec.forward;
   const order = red ? [dec.swapped, dec.forward, dec.backward] : [dec.forward, dec.backward, dec.swapped];
   return order.find(d => d.frequency) || order.find(d => d.valid) || order[0];
 }
 
-const DIRS = [['forward', '▶ FORWARD'], ['backward', '◀ BACKWARD'], ['swapped', '⇄ SWAPPED']];
+const DIRS = MORSE_LIGHT_COLOURS
+  ? [['forward', '▶ FORWARD'], ['backward', '◀ BACKWARD'], ['swapped', '⇄ SWAPPED']]
+  : [['forward', '▶ WORD']];
 
 export function MorseModule({ isActive = true }) {
   const { copyOnDecode, setLastCopyString, setLastImage } = useAppState();
@@ -132,9 +137,9 @@ export function MorseModule({ isActive = true }) {
   if (decoded) {
     for (const [k, name] of DIRS) {
       const { word, frequency: freq } = decoded[k];
-      const side = name.split(' ')[1];
-      if (word) copyItems.push({ label: `COPY ${side} WORD (${word})`, value: word });
-      if (word && freq) copyItems.push({ label: `COPY ${side} BOTH (${word} - ${freq})`, value: `${word} ${freq}` });
+      const side = MORSE_LIGHT_COLOURS ? `${name.split(' ')[1]} ` : '';
+      if (word) copyItems.push({ label: `COPY ${side}WORD (${word})`, value: word });
+      if (word && freq) copyItems.push({ label: `COPY ${side}BOTH (${word} - ${freq})`, value: `${word} ${freq}` });
     }
   }
   // one line for this card's box when several Morse modules are grouped
@@ -227,6 +232,6 @@ export const morseModule = {
   tabLabel: '📡 MORSE (GIF)',
   eyebrow: 'MORSE CODE SOLVER',
   title: 'Morse Vision',
-  sub: 'Upload or paste an animated GIF of the blinking Morse transmitter light. Automatically extracts pulses and decodes the <b>word & radio frequency</b> three ways — <b>forward</b>, <b>backward</b> (some games play the word in reverse) and <b>swapped</b> (dots and dashes swapped) — click the one that makes sense to copy it. A <b>red light</b> means swapped flashes, so that reading is the one auto-copied.',
+  sub: 'Upload or paste an animated GIF of the blinking Morse transmitter light. Automatically extracts pulses and decodes the <b>word & radio frequency</b>, also when the GIF starts mid-word.',
   Component: MorseModule
 };

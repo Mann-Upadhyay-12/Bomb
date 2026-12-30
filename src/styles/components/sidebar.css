@@ -547,6 +547,12 @@
 .bomb-timer-clock { font-size: 15px; letter-spacing: .04em; color: var(--ink-soft); min-width: 4ch; text-align: center; }
 .bomb-timer.running .bomb-timer-clock { color: var(--brass); }
 .bomb-timer-wait { font-size: 10.5px; color: var(--brass); letter-spacing: .02em; margin-left: -4px; }
+.bomb-timer-strike {
+  font: inherit; font-size: 11px; white-space: nowrap; cursor: pointer;
+  padding: 3px 7px; border: 1px solid var(--line); border-radius: 999px; background: none; color: var(--ink-soft);
+}
+.bomb-timer-strike:hover:not(:disabled), .bomb-timer-strike.on { color: #E5534B; border-color: #E5534B; }
+.bomb-timer-strike:disabled { cursor: default; }
 .bomb-timer input {
   width: 6ch; min-width: 0; border: 0; border-left: 1px solid var(--line); outline: 0;
   background: transparent; color: var(--ink); font: inherit; font-size: 12px; padding: 4px 0 4px 8px;
