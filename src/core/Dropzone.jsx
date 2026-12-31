@@ -1,5 +1,6 @@
 import React, { useRef, useState, useEffect } from 'react';
 import { extractImageSource, extractImageFromPaste, loadImageSource, warmImageHosts, dragHasLink, isInternalDrag, textBesidePicture, dropEffectFor } from '../utils/image.js';
+import { linkInText, isPictureLink, isMessageLink } from '../utils/links.js';
 import { discordPlain } from '../utils/discordText.js';
 import { useInstance } from './InstanceContext.jsx';
 import { useTouchScreen, phoneTitle } from '../utils/touch.js';
@@ -17,7 +18,6 @@ const moduleTitle = (id) => { const m = MODULE_REGISTRY.find((x) => x.id === id)
 // Phones can't Ctrl+V or drag & drop. This is a real text box: long-press it → Paste works with no
 // clipboard permission (a normal paste event). It takes a pasted image, or an image link (Discord
 // "Copy Link" works — cdn.discordapp.com allows other sites to read its images).
-const URL_RE = /https?:\/\/[^\s<>"']+/i;
 export function PasteBox({ onSource, busy, placeholder = 'Long-press → Paste image / link', label = 'Paste an image or image link here' }) {
   const ref = useRef(null);
   const [msg, setMsg] = useState('');
@@ -25,45 +25,45 @@ export function PasteBox({ onSource, busy, placeholder = 'Long-press → Paste i
   // the "Loading…" note goes away once the image has loaded
   useEffect(() => { if (!busy) setMsg(m => (m.startsWith('Loading') ? '' : m)); }, [busy]);
 
+  // a link pasted as text (alone, wrapped by Discord, or among words) is loaded; what's wrong with it
+  // (a message link, expired …) is said by the picture box
   const takeUrl = (text) => {
-    const m = String(text || '').match(URL_RE);
-    if (!m) return false;
-    let url = m[0].replace(/&amp;/g, '&');
-    if (/discord(app)?\.com\/channels\//i.test(url)) {
-      setMsg('That is a message link — long-press the image itself → Copy Link (or Copy Image)');
-      return true;
-    }
+    const link = linkInText(text);
+    if (!link) return false;
     setMsg('Loading image link…');
-    onSource({ type: 'url', url });
+    onSource({ type: 'url', ...link });
     return true;
   };
 
   const onPaste = (e) => {
     e.stopPropagation(); // handled here, not by the page-wide Ctrl+V listener
-    const cd = e.clipboardData;
-    const src = cd ? extractImageFromPaste(cd) : null;
     e.preventDefault();
     clear();
-    if (src && src.type === 'file') { setMsg(''); onSource(src); return; }
-    const text = cd ? (cd.getData('text/plain') || cd.getData('text') || '') : '';
-    const html = cd ? cd.getData('text/html') || '' : '';
-    const img = html.match(/<img[^>]+src=["']([^"']+)["']/i);
-    if (img && takeUrl(img[1])) return;
-    if (!takeUrl(text)) setMsg('No image or image link in the clipboard');
+    const src = extractImageFromPaste(e.clipboardData);
+    if (!src) { setMsg('No picture or picture link in the clipboard'); return; }
+    setMsg(src.type === 'url' ? 'Loading image link…' : '');
+    onSource(src);
   };
 
-  // keyboards' clipboard bars insert text / images without a paste event
+  // keyboards' clipboard bars insert text / images without a paste event, a long link sometimes in
+  // pieces: it is read a moment after the last one
+  const typing = useRef(0);
+  useEffect(() => () => clearTimeout(typing.current), []);
   const onInput = () => {
-    const el = ref.current;
-    if (!el) return;
-    const img = el.querySelector('img');
-    const text = img ? img.getAttribute('src') : el.textContent;
-    clear();
-    if (img && /^data:image\//.test(text || '')) {
-      fetch(text).then(r => r.blob()).then(blob => onSource({ type: 'file', file: blob }));
-      return;
-    }
-    takeUrl(text);
+    clearTimeout(typing.current);
+    typing.current = setTimeout(() => {
+      const el = ref.current;
+      if (!el) return;
+      const img = el.querySelector('img');
+      const text = img ? img.getAttribute('src') || '' : el.textContent;
+      if (!text.trim()) return;
+      clear();
+      if (img && /^data:image\//.test(text)) {
+        fetch(text).then(r => r.blob()).then(blob => onSource({ type: 'file', file: blob }));
+        return;
+      }
+      if (!takeUrl(text)) setMsg('No picture link in that');
+    }, 250);
   };
 
   // The 📋 button: the clipboard API needs permission and is blocked on many phones —
@@ -124,9 +124,9 @@ export function ManualPasteBox({ what = 'manual', card = null }) {
     setBusy(true);
     const taken = pasteInAir(src, {
       card,
-      done: (ok) => {
+      done: (ok, msg) => {
         setBusy(false);
-        setNote(ok ? '' : 'Could not load that link — it may have expired. Copy the link again.');
+        setNote(ok ? '' : msg || 'Could not load that link. Copy it again.');
       }
     });
     if (!taken) { setBusy(false); setNote('Open the module first, then paste here.'); }
@@ -274,22 +274,22 @@ export function Dropzone({
     }
   };
 
-  const loadFile = (file) => {
-    setLoading(true);
-    loadImageSource(
-      { type: 'file', file },
-      (img, dataUri, fileBlob) => {
-        setLoading(false);
-        takeImage(img, dataUri, fileBlob, { type: 'file', file });
-      },
-      () => setLoading(false)
-    );
-  };
+  const loadFile = (file) => loadFromSource({ type: 'file', file });
 
-  const [loadError, setLoadError] = useState('');
-  // done(ok): told when the picture has loaded or failed (a manual link box waiting on it)
+  const [loadError, setLoadErrorText] = useState('');
+  const [again, setAgain] = useState(null); // the link that failed: TRY AGAIN loads it once more
+  const setLoadError = (text, source = null) => { setLoadErrorText(text); setAgain(source); };
+
+  // Several pictures can be on their way at once (two links pasted one after the other): they are handed
+  // to the module in the order they were pasted, or a slow first one would replace the second.
+  const loads = useRef({ n: 0, shown: 0, busy: 0, list: [] });
+  const loadStarts = (kind) => { loads.current.busy++; setLoading(kind); };
+  const loadEnds = () => { if (--loads.current.busy <= 0) { loads.current.busy = 0; setLoading(false); } };
+
+  // done(ok, message): told when the picture has loaded or failed (a manual link box waiting on it)
   // remote: it came from the room (a teammate pasted it), so it isn't sent back
   const loadFromSource = (srcObj, done = null, remote = false, force = false) => {
+    const L = loads.current;
     // a pasted file goes through onFiles when the module takes several at once
     if (srcObj.type === 'file' && multiple && onFiles) {
       setLoadError('');
@@ -297,23 +297,58 @@ export function Dropzone({
       if (done) { if (remote) whenRead(result, () => done(true)); else done(true); }
       return;
     }
-    setLoading(srcObj.type === 'url' ? 'url' : true);
+    // the same link pasted again while it is still loading: a fresh try instead of the stuck one
+    if (!remote && srcObj.type === 'url') for (const l of L.list) if (l.url === srcObj.url) l.drop();
+    const me = { n: ++L.n, url: srcObj.type === 'url' ? srcObj.url : '' };
+    me.over = new Promise((resolve) => { me.end = resolve; });
+    const leave = () => { if (me.left) return; me.left = true; L.list = L.list.filter((l) => l !== me); me.end(); loadEnds(); };
+    if (!remote) L.list.push(me);
+    loadStarts(srcObj.type === 'url' ? 'url' : true);
     setLoadError('');
-    loadImageSource(
+
+    const cancel = loadImageSource(
       srcObj,
-      (img, dataUri, fileBlob) => {
-        setLoading(false);
+      async (img, dataUri, fileBlob) => {
+        if (!remote) {
+          const before = L.list.filter((l) => l.n < me.n).map((l) => l.over);
+          // (not for long: a dead link must not hold up the picture that did load)
+          if (before.length) await Promise.race([Promise.all(before), new Promise((r) => { setTimeout(r, 3000); })]);
+          if (me.left) return; // the same link was pasted again meanwhile
+          if (me.n < L.shown) {
+            leave();
+            const late = 'An earlier picture finished loading after a newer one, so it was left out. Paste it again if you need it.';
+            setLoadError(late);
+            if (done) done(false, late);
+            return;
+          }
+          L.shown = me.n;
+        }
+        leave();
         const result = takeImage(img, dataUri, fileBlob, srcObj, remote, force);
         // a teammate's picture: done once the module has read it (the card stops saying UPDATING)
         if (done) { if (remote) whenRead(result, () => done(true)); else done(true); }
+        // several links in one paste: the next one, for a module that takes several pictures
+        const more = (!remote && srcObj.more) || [];
+        if (more.length && multiple) latest.current.loadFromSource({ type: 'url', url: more[0], more: more.slice(1) });
+        else if (more.length) setBoardNote(`${more.length + 1} picture links pasted: only the first was used.`);
       },
-      () => {
-        setLoading(false);
-        if (srcObj.type === 'url') setLoadError('Could not load that link — it may have expired. Copy the image again.');
-        if (done) done(false);
+      (msg) => {
+        leave();
+        setLoadError(msg, srcObj.type === 'url' && !isMessageLink(srcObj.url) ? srcObj : null);
+        if (done) done(false, msg);
       }
     );
+    me.drop = () => { cancel(); leave(); if (done) done(false, ''); };
   };
+
+  // a slow download says so after a few seconds
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    setSlow(false);
+    if (loading !== 'url') return undefined;
+    const t = setTimeout(() => setSlow(true), 5000);
+    return () => clearTimeout(t);
+  }, [loading]);
 
   const giveText = (dt) => {
     if (!onText || !dt) return;
@@ -329,9 +364,8 @@ export function Dropzone({
       return;
     }
     const src = extractImageSource(dt);
-    if (src) {
-      loadFromSource(src);
-    }
+    if (src) loadFromSource(src);
+    else setLoadError('There was no picture in that drop. Copy the picture in Discord and press Ctrl+V instead.');
   };
 
   const handleDrop = (e) => {
@@ -391,7 +425,7 @@ export function Dropzone({
   const latest = useRef({});
   // In a module group every card is visible: only the selected card takes Ctrl+V, and drops are
   // handled per card (the card you drop on), not window-wide.
-  latest.current = { handleDataTransfer, loadFromSource, inst, giveText };
+  latest.current = { handleDataTransfer, loadFromSource, inst, giveText, setLoadError };
 
   // In a room: this box is one card's drop box (its module window + card number); the room's
   // pictures for it are loaded here, in order (room/roomCards.js)
@@ -485,21 +519,21 @@ export function Dropzone({
       if (!cd) return;
 
       const src = extractImageFromPaste(cd);
-      if (src) {
-        // If in text field, only take over if actual image file/blob was pasted
-        if (active && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA') && active.type !== 'file') {
-          if (src.type === 'file') {
-            e.preventDefault();
-            e.stopImmediatePropagation();
-            latest.current.loadFromSource(src);
-          }
-          return;
-        }
-        e.preventDefault();
-        e.stopImmediatePropagation();
-        latest.current.giveText(cd);
-        latest.current.loadFromSource(src);
+      const inField = active && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA') && active.type !== 'file';
+      if (!src) {
+        // nothing took it (a manual's text is taken before this) and nobody is typing: say so
+        if (!inField && !e.defaultPrevented && !(active && active.isContentEditable)) latest.current.setLoadError('No picture or picture link in what you pasted. In Discord, right-click the picture → Copy Image or Copy Link.');
+        return;
       }
+      // The cursor is still in a text box (SERIAL, the timer, a number …): a picture never belongs there,
+      // nor does a link to one. Any other link does (a room invite), and all of them in a dialog
+      if (inField && src.type === 'url') {
+        if (!src.lone || !(isPictureLink(src.url) || isMessageLink(src.url)) || active.closest('[role="dialog"], .report-note-input')) return;
+      }
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      if (!inField) latest.current.giveText(cd);
+      latest.current.loadFromSource(src);
     };
 
     // A manual pasted into a box instead of "in air" (airPaste.js): taken like a Ctrl+V with nothing
@@ -568,9 +602,14 @@ export function Dropzone({
         onDrop={handleDrop}
       >
         <div className="dz-icon">{loading ? '⏳' : icon}</div>
-        <div className="dz-title">{loading === 'url' ? 'Downloading image…' : loading ? 'Processing image…' : touch ? phoneTitle(title) : title}</div>
+        <div className="dz-title">{loading === 'url' ? (slow ? 'Still downloading… it’s slow to answer' : 'Downloading image…') : loading ? 'Processing image…' : touch ? phoneTitle(title) : title}</div>
         {touch && !loading && <div className="dz-touch">long-press the box → <b>Paste</b> · or tap here to pick a saved picture</div>}
-        {loadError && <div className="dz-error">{loadError}</div>}
+        {loadError && (
+          <div className="dz-error" role="alert">
+            {loadError}
+            {again && <>{' '}<button type="button" className="dz-anyway" onClick={(e) => { e.stopPropagation(); loadFromSource(again); }}>TRY AGAIN</button></>}
+          </div>
+        )}
         {refused && (
           <div className="dz-error" onClick={(e) => e.stopPropagation()}>
             That’s a <b>{refused.names.join(' / ').toUpperCase()}</b> picture, not {moduleTitle(where.module).toUpperCase()} — nothing was read.{' '}

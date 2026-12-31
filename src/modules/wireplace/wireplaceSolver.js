@@ -13,9 +13,10 @@ export const wireLabel = w => `${w.a}-${w.b} ${cap(w.color)}`;
 
 /**
  * table: { columns: [colour], rows: [{ color, cells: [code] }] }; wires: [{ color, a, b }].
+ * swapped (at 1 strike): the wires to leave are cut and the ones to cut are left.
  * → { ready, reason, c3, column, verdicts: [{ wire, cut, rows }], cut, copy }
  */
-export function solveWirePlacement(table, wires) {
+export function solveWirePlacement(table, wires, swapped = false) {
   const out = { ready: false, reason: '', c3: null, column: -1, verdicts: [], cut: [], copy: '' };
   // the C3 wire first: the board line shows it even before the table is in (it said "no wire on C3")
   const c3 = (wires || []).find(w => w.a === 'C3' || w.b === 'C3') || null;
@@ -32,7 +33,7 @@ export function solveWirePlacement(table, wires) {
       const code = row.cells[column];
       if (row.color === w.color && code && (code === w.a || code === w.b)) rows.push(r);
     });
-    return { wire: w, cut: rows.length > 0, rows };
+    return { wire: w, cut: (rows.length > 0) !== swapped, rows };
   });
   out.cut = out.verdicts.filter(v => v.cut).map(v => v.wire);
   out.copy = out.cut.length ? out.cut.map(wireLabel).join(', ') : 'NONE';

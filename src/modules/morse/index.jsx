@@ -2,6 +2,8 @@ import React, { useState, useRef } from 'react';
 import { decodeMorseBothWays } from './morseDecoder.js';
 import { parseGIFFrames, framesToRLE, lightIsRed } from '../../utils/gif.js';
 import { useAppState } from '../../core/AppStateContext.jsx';
+import { useStrikes } from '../../core/bombClock.js';
+import { addPerStrike } from '../../core/strikeRules.js';
 import { useToast } from '../../core/ToastContext.jsx';
 import { useClipboard } from '../../core/useClipboard.js';
 import { useInstance } from '../../core/InstanceContext.jsx';
@@ -9,6 +11,7 @@ import { Dropzone } from '../../core/Dropzone.jsx';
 import { ModuleLayout } from '../../core/components/ModuleLayout.jsx';
 import { ModuleInput } from '../../core/components/ModuleInput.jsx';
 import { AnswerPanel } from '../../core/components/AnswerPanel.jsx';
+import { StrikeNote } from '../../core/components/StrikeNote.jsx';
 import { CopyLines } from '../../core/components/CopyLines.jsx';
 import { WorkingPanel } from '../../core/components/WorkingPanel.jsx';
 import { MorseWorking } from './working.jsx';
@@ -32,6 +35,8 @@ export function MorseModule({ isActive = true }) {
   const { showToast } = useToast();
   const { copy } = useClipboard();
   const inst = useInstance();
+  const strikes = useStrikes();
+  const freqOf = (d) => (d && d.frequency ? addPerStrike(d.frequency, 0.001, strikes) : ''); // + 0.001 per strike
 
   const [rle, setRle] = useState([]);
   const [decoded, setDecoded] = useState(null);
@@ -136,7 +141,8 @@ export function MorseModule({ isActive = true }) {
   const copyItems = [];
   if (decoded) {
     for (const [k, name] of DIRS) {
-      const { word, frequency: freq } = decoded[k];
+      const { word } = decoded[k];
+      const freq = freqOf(decoded[k]);
       const side = MORSE_LIGHT_COLOURS ? `${name.split(' ')[1]} ` : '';
       if (word) copyItems.push({ label: `COPY ${side}WORD (${word})`, value: word });
       if (word && freq) copyItems.push({ label: `COPY ${side}BOTH (${word} - ${freq})`, value: `${word} ${freq}` });
@@ -155,7 +161,7 @@ export function MorseModule({ isActive = true }) {
         report={false}
         label={name}
         stats={d ? `${n} LETTERS · ${d.frequency ? 'IN WORD LIST' : d.valid ? 'NOT IN WORD LIST' : 'UNKNOWN LETTERS'}${k === 'swapped' && redLight ? ' · 🔴 RED LIGHT' : ''}` : (k === 'forward' ? `FRAMES: ${frameCount}` : null)}
-        answers={d && d.word ? [d.word, d.frequency].filter(Boolean) : []}
+        answers={d && d.word ? [d.word, freqOf(d)].filter(Boolean) : []}
         copyValue={(d && d.word) || null}
         placeholder="WAITING FOR MORSE GIF"
       />
@@ -211,7 +217,10 @@ export function MorseModule({ isActive = true }) {
         </ModuleInput>
       }
       answers={
-        <div className="morse-stamps">{DIRS.map(dirPanel)}</div>
+        <>
+          {decoded && <StrikeNote id="morse" />}
+          <div className="morse-stamps">{DIRS.map(dirPanel)}</div>
+        </>
       }
       copylines={<CopyLines items={copyItems} />}
       working={

@@ -99,3 +99,10 @@ export function solveCircuit(resistors, A, B, manual) {
   const a = idx.get(A);
   return { ok: true, values, ohms: formatOhms(div(M[a][N], M[a][a])) };
 }
+
+/** An exact answer ("7", "20/3") plus whole ohms, still exact: + 1 → "8", "23/3". */
+export function addOhms(exact, k) {
+  const [n, d = '1'] = String(exact).split('/').map((x) => x.trim());
+  const top = BigInt(n) + BigInt(k) * BigInt(d);
+  return d === '1' ? String(top) : `${top}/${d}`;
+}

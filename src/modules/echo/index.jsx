@@ -3,6 +3,7 @@ import { preWarmOCR } from '../search/searchOCR.js';
 import { SAMPLE_PAIRS, parseEchoPairs, lookupEcho } from './echoSolver.js';
 import { readEchoImage } from './echoVision.js';
 import { useAppState } from '../../core/AppStateContext.jsx';
+import { useStrikes } from '../../core/bombClock.js';
 import { useClipboard } from '../../core/useClipboard.js';
 import { useAnswerGate } from '../../core/useAnswerGate.js';
 import { useSharedSetting } from '../../core/sharedSetting.js';
@@ -13,6 +14,7 @@ import { useCardState } from '../../core/room/useCardState.js';
 import { ModuleLayout } from '../../core/components/ModuleLayout.jsx';
 import { ModuleInput } from '../../core/components/ModuleInput.jsx';
 import { AnswerPanel } from '../../core/components/AnswerPanel.jsx';
+import { StrikeNote } from '../../core/components/StrikeNote.jsx';
 import { CopyLines } from '../../core/components/CopyLines.jsx';
 import { WorkingPanel } from '../../core/components/WorkingPanel.jsx';
 
@@ -38,7 +40,8 @@ export function EchoModule({ isActive = true }) {
   const [previewUri, setPreviewUri] = useState('');
 
   const parsed = parseEchoPairs(list);
-  const hit = lookupEcho(parsed, word);
+  const strikes = useStrikes();
+  const hit = lookupEcho(parsed, word, strikes); // each strike: the right word one row lower
   const answer = hit && hit.to ? hit.to : '';
 
   useEffect(() => {
@@ -104,6 +107,7 @@ export function EchoModule({ isActive = true }) {
         >
           {status.text && <div className={`module-hint ${status.ok === false ? 'bad' : status.ok ? 'ok' : ''}`}>{status.text}</div>}
           <div className="btn-config">
+            {(!grouped || parsed.dupes.length > 0) && (
             <div className="search-config-row">
               <div className="btn-config-head">
                 {grouped ? <span className="search-config-label" style={{ margin: 0 }}>📖 MANUAL READ:</span>
@@ -115,6 +119,7 @@ export function EchoModule({ isActive = true }) {
                 placeholder={'COYLY → CHACE\nHABIT → PLONK\n…'} value={list} onChange={(e) => setList(e.target.value)} onPaste={manualBoxPaste()} />
               )}
             </div>
+            )}
             <div className="btn-pick-row">
               <label className="search-config-label" htmlFor={`${uid}-word`} style={{ margin: 0 }}>SHOWN WORD:</label>
               <input id={`${uid}-word`} list={`${uid}-words`} type="text" className="search-words-field btn-label-input"
@@ -125,13 +130,16 @@ export function EchoModule({ isActive = true }) {
         </ModuleInput>
       }
       answers={
+        <>
+        {answer && <StrikeNote id="echo" />}
         <AnswerPanel
           label={`ENTER — STAGE ${Math.min(10, Math.max(1, log.length))} OF 10`}
-          stats={hit && hit.to ? `${hit.from} → ${hit.to}${hit.exact ? '' : ' · CLOSEST MATCH'}` : `${parsed.pairs.length} PAIRS`}
+          stats={hit && hit.to ? `${hit.from} → ${hit.to}${hit.exact ? '' : ' · CLOSEST MATCH'}${strikes ? ` · ${strikes} ROW${strikes === 1 ? '' : 'S'} LOWER` : ''}` : `${parsed.pairs.length} PAIRS`}
           answers={answer ? [answer] : []}
           copyValue={answer}
           placeholder={placeholder}
         />
+        </>
       }
       copylines={<CopyLines items={answer ? [{ label: `COPY (${answer})`, value: answer }] : []} />}
       working={log.length ? (

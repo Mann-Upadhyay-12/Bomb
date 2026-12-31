@@ -3,6 +3,8 @@ import { readSkyMap, readDefuser, QUAD_NAMES } from './astrologyVision.js';
 import { CONSTELLATIONS, astroRefs, parseStarList, solveAstrology, looksLikeStarList } from './astrologySolver.js';
 import { imageToData } from '../../core/level/levelVision.js';
 import { useAppState } from '../../core/AppStateContext.jsx';
+import { useStrikes } from '../../core/bombClock.js';
+import { stepRing } from '../../core/strikeRules.js';
 import { useToast } from '../../core/ToastContext.jsx';
 import { useClipboard } from '../../core/useClipboard.js';
 import { useAnswerGate } from '../../core/useAnswerGate.js';
@@ -14,6 +16,7 @@ import { useTouchScreen } from '../../utils/touch.js';
 import { ModuleLayout } from '../../core/components/ModuleLayout.jsx';
 import { ModuleInput } from '../../core/components/ModuleInput.jsx';
 import { AnswerPanel } from '../../core/components/AnswerPanel.jsx';
+import { StrikeNote } from '../../core/components/StrikeNote.jsx';
 import { WorkingPanel } from '../../core/components/WorkingPanel.jsx';
 import { RefGlyph, QuadTag, AstroQuadGrid, StarCheck } from './working.jsx';
 
@@ -70,7 +73,11 @@ export function AstrologyModule({ isActive = true }) {
   if (solved && (!mapOk || !listOk)) {
     solved = { ...solved, answer: null, problem: `Paste this game's ${[!mapOk && 'sky map', !listOk && 'star list'].filter(Boolean).join(' and ')} first.` };
   }
-  const answer = solved && solved.answer ? String(solved.answer) : '';
+  // each strike: the button with the next number (after 4 comes 1)
+  const strikes = useStrikes();
+  const pressed = (n) => stepRing(n - 1, strikes, 4) + 1;
+  const press = solved && solved.answer ? pressed(solved.answer) : null;
+  const answer = press ? String(press) : '';
 
   // The star list is pasted, not typed: Ctrl+V with it anywhere on the page loads it (in a group of
   // several Astrology cards the group's manual bar does this instead)
@@ -120,7 +127,7 @@ export function AstrologyModule({ isActive = true }) {
     const d = imageToData(img);
     const r = readDefuser(d.data, d.width, d.height, astroRefs());
     const thumbs = r.buttons.map(b => (b ? cropUri(img, b.box) : ''));
-    setRead({ ...r, uri: dataUri, w: d.width, h: d.height, thumbs });
+    setRead({ ...r, uri: dataUri, w: d.width, h: d.height, thumbs, labelUri: r.label ? cropUri(img, r.label, 0) : '' });
     setStars(r.stars);
     setNames(r.buttons.map(b => (b ? b.name : null)));
     const weak = r.buttons.filter(b => !b || b.margin < 0.5).length;
@@ -212,12 +219,13 @@ export function AstrologyModule({ isActive = true }) {
       }
       answers={
         <>
+          {answer && <StrikeNote id="astrology" />}
           <AnswerPanel label="PRESS BUTTON" stats={stats} answers={answer} placeholder="— — —" />
           {solved && solved.problem && (
             <div className="astro-status warn astro-problem">
               ⚠ {solved.problem}
               {solved.alone.length === 1 && solved.rows.every(r => r.quad) && (
-                <> Hint: button {solved.alone[0]} is the only one alone in its quadrant, and the answer always is.</>
+                <> Hint: button {solved.alone[0]} is the only one alone in its quadrant, and the answer always is{strikes ? <> (with the strikes: press {pressed(solved.alone[0])})</> : null}.</>
               )}
             </div>
           )}
@@ -228,14 +236,16 @@ export function AstrologyModule({ isActive = true }) {
                 <button type="button" className="bg-btn" onClick={() => bumpStars(-1)}>−</button>
                 <input type="number" min="1" className="bg-hex" value={stars ?? ''} onChange={e => setStars(e.target.value === '' ? null : Math.max(1, parseInt(e.target.value, 10) || 1))} />
                 <button type="button" className="bg-btn" onClick={() => bumpStars(1)}>+</button>
-                <span className="astro-status">counted from the picture · the module shows its number now: fix it here if they differ</span>
+                {read && read.labelUri
+                  ? <span className="astro-status">counted · the module says <img src={read.labelUri} alt="its star count" style={{ height: 22, verticalAlign: 'middle', borderRadius: 4 }} /> — fix it here if they differ</span>
+                  : <span className="astro-status">counted from the picture · if the module shows a number, fix it here if they differ</span>}
               </div>
               <div className="astro-buttons">
                 {names.map((name, i) => {
                   const row = solved && solved.rows[i];
                   const b = read && read.buttons[i];
                   return (
-                    <div key={i} className={`astro-btn ${solved && solved.answer === i + 1 ? 'answer' : ''} ${b && b.margin < 0.5 ? 'unsure' : ''}`}>
+                    <div key={i} className={`astro-btn ${press === i + 1 ? 'answer' : ''} ${b && b.margin < 0.5 ? 'unsure' : ''}`}>
                       <div className="astro-btn-n">{i + 1}</div>
                       <div className="astro-btn-glyphs">
                         {read && read.thumbs[i] ? <img src={read.thumbs[i]} alt="" className="astro-thumb" /> : null}

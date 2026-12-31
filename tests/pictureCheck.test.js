@@ -156,3 +156,18 @@ test('more boards: Complex Wires, Maze (goal only), Wires read from their cards;
   assert.deepEqual(d.goalPos, { r: 3, c: 5 });
   assert.deepEqual(readWiresPixels(cards('bomb_overview_8.png').Wires).wires, ['black', 'yellow', 'blue', 'black']);
 });
+
+// Report 2026-12-28: a board pasted in air left Symbols' keypad empty (its card wasn't handed out).
+test('a board\'s Symbols card: the 2×2 keypad reads right from the crop, and is not taken for a helper grid', async () => {
+  const { BOARD_READS } = await import('../src/core/level/boardDrop.js');
+  const { syReadModule, syReadPanels } = await import('../src/modules/symbols/symbolsVision.js');
+  const info = look('bomb_overview_9c.png');
+  assert.equal(info.kind, 'board');
+  assert.equal(info.timer, null);
+  assert.deepEqual(info.titles.map((t) => t.name), ['Knobs', 'Wire Sequences', 'Wire Sequences', 'Bluescreen', 'Symbols', 'Piano', 'Wire Placement', 'Battleship', 'Limbo']);
+  assert.ok(BOARD_READS.has('symbols'));
+  const card = boardCards(info.data, info.titles).find((c) => c.name === 'Symbols').image;
+  assert.equal(otherModules(inspectData(card), 'symbols'), null);
+  assert.ok(syReadPanels(card).panels.every((p) => p.cells.filter(Boolean).length < 20));
+  assert.deepEqual(syReadModule(card), { buttons: ['OT', 'DOUBLE_CROSS', 'STAR_HOLLOW', 'YAT'], tiles: 4 });
+});

@@ -10,6 +10,8 @@ import { readKnobManual, knobManualText } from './knobManual.js';
 import { useSharedSetting } from '../../core/sharedSetting.js';
 import { useCardState } from '../../core/room/useCardState.js';
 import { useAppState } from '../../core/AppStateContext.jsx';
+import { useStrikes } from '../../core/bombClock.js';
+import { strikeFlips } from '../../core/strikeRules.js';
 import { useToast } from '../../core/ToastContext.jsx';
 import { useClipboard } from '../../core/useClipboard.js';
 import { useAnswerGate } from '../../core/useAnswerGate.js';
@@ -18,6 +20,7 @@ import { manualBoxPaste, useAirText } from '../../core/airPaste.js';
 import { ModuleLayout } from '../../core/components/ModuleLayout.jsx';
 import { ModuleInput } from '../../core/components/ModuleInput.jsx';
 import { AnswerPanel } from '../../core/components/AnswerPanel.jsx';
+import { StrikeNote } from '../../core/components/StrikeNote.jsx';
 import { CopyLines } from '../../core/components/CopyLines.jsx';
 import { WorkingPanel } from '../../core/components/WorkingPanel.jsx';
 import { KnobWorking } from './working.jsx';
@@ -59,6 +62,12 @@ export function KnobModule({ isActive = true }) {
   // the lights (read from the defuser's picture or tapped) are the card's: only the app that took the
   // picture reads it, the teammates get the lights (core/room/useCardState.js)
   const [knobState, setKnobState] = useCardState('lights', [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+  // at 1 strike odd and even are swapped, but only from the next change of the lights: each set of lights
+  // keeps the strikes it came on under
+  const strikes = useStrikes();
+  const [lightStrikes, setLightStrikes] = useCardState('lightStrikes', 0);
+  const swapped = strikeFlips(lightStrikes);
+  const lightsOn = knobState.some(Boolean);
   const [disarmedCount, setDisarmedCount] = useCardState('disarmed', 0);
   const [previewUri, setPreviewUri] = useState('');
   const [previewMeta, setPreviewMeta] = useState('');
@@ -66,9 +75,9 @@ export function KnobModule({ isActive = true }) {
   const topPat = knobState.slice(0, 6).map(v => (v ? 'X' : 'O')).join('');
   const botPat = knobState.slice(6, 12).map(v => (v ? 'X' : 'O')).join('');
 
-  const res = solveKnob(topPat, botPat, disarmedCount, rules);
-  const resOdd = solveKnob(topPat, botPat, 1, rules);
-  const resEven = solveKnob(topPat, botPat, 0, rules);
+  const res = solveKnob(topPat, botPat, disarmedCount + (swapped ? 1 : 0), rules);
+  const resOdd = solveKnob(topPat, botPat, swapped ? 0 : 1, rules);
+  const resEven = solveKnob(topPat, botPat, swapped ? 1 : 0, rules);
 
   const oddDir = resOdd.ok ? resOdd.direction : '—';
   const evenDir = resEven.ok ? resEven.direction : '—';
@@ -115,6 +124,7 @@ export function KnobModule({ isActive = true }) {
       const st = await detectKnobStateFromImage(img);
       if (st && st.length === 12) {
         setKnobState(st);
+        setLightStrikes(strikes);
         showToast('KNOB LEDS DETECTED ✓');
       } else {
         showToast('NO KNOB LAMPS FOUND — TAP THE LEDS BY HAND');
@@ -128,6 +138,7 @@ export function KnobModule({ isActive = true }) {
     const next = [...knobState];
     next[i] = next[i] ? 0 : 1;
     setKnobState(next);
+    setLightStrikes(strikes);
   };
 
   const handleSample = () => {
@@ -249,6 +260,14 @@ export function KnobModule({ isActive = true }) {
         </ModuleInput>
       }
       answers={
+        <>
+        {lightsOn && <StrikeNote id="knob" strikes={lightStrikes} />}
+        {lightsOn && strikeFlips(strikes) !== swapped && (
+          <div className="strike-pick">
+            <span>⚠ The strikes changed after these lights: they still go by the old rule. Did the lights change since?</span>
+            <button type="button" className="bg-btn" onClick={() => setLightStrikes(strikes)}>YES, USE {strikes} STRIKE{strikes === 1 ? '' : 'S'}</button>
+          </div>
+        )}
         <AnswerPanel
           label="KNOB ROTATION DIRECTION"
           stats={stampStats}
@@ -256,6 +275,7 @@ export function KnobModule({ isActive = true }) {
           copyValue={knobMsg}
           placeholder={!totRules ? 'PASTE THE KNOBS MANUAL PICTURE' : (res.msg || 'TOGGLE LEDS OR UPLOAD')}
         />
+        </>
       }
       copylines={<CopyLines items={copyItems} />}
       working={

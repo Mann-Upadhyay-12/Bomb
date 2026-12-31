@@ -4,6 +4,9 @@ export function swNorm(s) {
   return (s || '').toUpperCase().replace(/[^UD]/g, '').slice(0, 5).padEnd(5, 'U');
 }
 
+/** Every switch the other way ("UUDDU" → "DDUUD"). */
+export const swFlip = (s) => swNorm(s).split('').map((c) => (c === 'U' ? 'D' : 'U')).join('');
+
 export function swBFS(initial, goal, forbidden) {
   const forbidSet = new Set(forbidden);
   if (forbidSet.has(initial)) return null;

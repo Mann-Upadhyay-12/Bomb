@@ -5,6 +5,7 @@ import { ModeRouter } from './core/ModeRouter.jsx';
 import { MissionSidebar } from './core/components/MissionSidebar.jsx';
 import { NeedyTimer, playBeep } from './core/components/NeedyTimer.jsx';
 import { BombTimer } from './core/components/BombTimer.jsx';
+import { StrikeBar } from './core/components/StrikeBar.jsx';
 import { SerialBar } from './core/components/SerialBar.jsx';
 import { NewGameButton } from './core/components/NewGameButton.jsx';
 import { RoomBar } from './core/room/RoomBar.jsx';
@@ -438,7 +439,8 @@ export function App() {
 
       {/* Main view stays mounted (hidden) on other screens so module data survives */}
       <div className="view" id="mainView" style={{ display: view === 'main' ? undefined : 'none' }}>
-          {/* Top Controls Bar */}
+          {/* One header box: the bomb (level, timer, strikes, serial) on top, the module tabs under it */}
+          <div className="bomb-head">
           <div className="top-bar-controls">
             <div className="top-bar-left">
               <button
@@ -448,12 +450,14 @@ export function App() {
                 title="Open missions sidebar"
               >
                 <span className="toggle-icon">☰</span>
-                <span>{activeMission ? (activeMission.custom ? `LEVEL: ${activeMission.label}` : `MISSION: ${activeMission.id}`) : 'MISSION'}</span>
+                <span>{activeMission ? (activeMission.custom ? activeMission.label : `MISSION ${activeMission.id}`) : 'MISSION'}</span>
               </button>
               {/* The bomb's timer and the needy reminder run on one clock (core/bombClock.js): starting or
                   stopping either does both. It keeps running across levels; New game stops it. */}
               <BombTimer />
               <NeedyTimer />
+              {/* Mistakes on the bomb: kept with the clock, the modules' rules follow them */}
+              <StrikeBar />
               {/* Serial: same on every bomb in a game, so it lives here, not per module */}
               <SerialBar />
             </div>
@@ -474,11 +478,11 @@ export function App() {
             onSelectSlot={handleSelectSlot}
             onClearMission={handleSelectAll}
           />
+          </div>
 
           {/* Module Header */}
           <div className="module-head-bar">
             <h1 id="appTitle">{currentMeta.title}</h1>
-            <span className="eyebrow" id="appEyebrow">{currentMeta.eyebrow}</span>
           </div>
 
           {/* Active Module UI: In mission mode, render each slot independently so repeated modules are separate windows */}

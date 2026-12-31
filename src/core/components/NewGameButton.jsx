@@ -54,11 +54,11 @@ export function NewGameButton({ className = '' }) {
     setDone(true);
   };
 
-  const label = busy ? '🆕 STARTING…'
+  const label = busy ? 'STARTING…'
     : error ? 'COULDN’T START — TRY AGAIN'
     : armed ? `${tapWord(touch, true)} AGAIN TO CLEAR${room ? ' FOR THE ROOM' : ''}`
     : done ? `✓ NEW GAME STARTED${byNote ? ` (by ${byNote})` : ''}`
-    : '🆕 NEW GAME';
+    : 'NEW GAME';
 
   return (
     <button

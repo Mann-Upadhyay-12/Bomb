@@ -3,6 +3,8 @@ import { readPipes } from './pipesVision.js';
 import { solvePipes, pressText } from './pipesSolver.js';
 import { imageToData } from '../../core/level/levelVision.js';
 import { useAppState } from '../../core/AppStateContext.jsx';
+import { useStrikes } from '../../core/bombClock.js';
+import { strikeFlips } from '../../core/strikeRules.js';
 import { useToast } from '../../core/ToastContext.jsx';
 import { useClipboard } from '../../core/useClipboard.js';
 import { useAnswerGate } from '../../core/useAnswerGate.js';
@@ -11,6 +13,7 @@ import { Dropzone } from '../../core/Dropzone.jsx';
 import { ModuleLayout } from '../../core/components/ModuleLayout.jsx';
 import { ModuleInput } from '../../core/components/ModuleInput.jsx';
 import { AnswerPanel } from '../../core/components/AnswerPanel.jsx';
+import { StrikeNote } from '../../core/components/StrikeNote.jsx';
 import { WorkingPanel } from '../../core/components/WorkingPanel.jsx';
 import { PipesBoard, PIPE_SWATCH } from './working.jsx';
 
@@ -36,9 +39,13 @@ export function PipesModule({ isActive = true }) {
   const [focus, setFocus] = useState(null);     // colour to highlight on the boards
 
   // the same final board either way; only the press counts differ (1 one way = 3 the other)
-  const results = React.useMemo(() => (helper
-    ? { cw: solvePipes(helper.cells, helper.cols, helper.rows, 1), ccw: solvePipes(helper.cells, helper.cols, helper.rows, -1) }
-    : null), [helper]);
+  // cw / ccw = the way the bomb turns them without strikes: at 1 strike they really turn the other way
+  const flipped = strikeFlips(useStrikes());
+  const results = React.useMemo(() => {
+    if (!helper) return null;
+    const way = flipped ? -1 : 1;
+    return { cw: solvePipes(helper.cells, helper.cols, helper.rows, way), ccw: solvePipes(helper.cells, helper.cols, helper.rows, -way) };
+  }, [helper, flipped]);
   const result = results && results.cw;
   const colors = result ? ORDER.filter(c => result.colors.includes(c)).concat(result.colors.filter(c => !ORDER.includes(c))) : [];
   const best = result && result.solutions[0];
@@ -122,19 +129,20 @@ export function PipesModule({ isActive = true }) {
       }
       answers={
         <>
+          {best && <StrikeNote id="pipes" />}
           <div className="pipes-stamps">
             {TURNS.map(t => (
               <AnswerPanel
                 key={t.key}
                 report={false}
-                label={`${t.icon} ${t.name}`}
+                label={`${t.icon} ${t.name}${flipped ? ' WITHOUT STRIKES' : ''}`}
                 answers={answerOf[t.key]}
                 placeholder="— — —"
                 stats={bestOf[t.key] && bestOf[t.key].total ? `${bestOf[t.key].total} presses` : null}
               />
             ))}
           </div>
-          {best && !answer && <div className="pipes-status">Press each colour that many times, in any order — use the side that matches which way the bomb turns the pipes. Click it to copy.</div>}
+          {best && !answer && <div className="pipes-status">Press each colour that many times, in any order — use the side that matches which way the bomb turns the pipes{flipped ? ' without strikes (the strike is already counted in)' : ''}. Click it to copy.</div>}
           {helper && result && !best && (
             <div className="pipes-status warn">⚠ No combination of presses joins every pipe — a piece or a colour was misread. Tap a tile below to change its colour.</div>
           )}
@@ -160,8 +168,8 @@ export function PipesModule({ isActive = true }) {
           {helper && (
             <div className="pipes-boards">
               <PipesBoard cols={helper.cols} rows={helper.rows} masks={helper.cells.map(c => c.mask)} colors={helper.cells.map(c => c.color)} onTap={cycleColor} highlight={focus} label="now · tap a tile to fix its colour" />
-              {best && <PipesBoard cols={helper.cols} rows={helper.rows} masks={best.masks} colors={helper.cells.map(c => c.color)} highlight={focus} label={sameBoard(best, bestOf.ccw) ? 'after the presses (either way)' : 'after the ↻ presses'} />}
-              {best && bestOf.ccw && !sameBoard(best, bestOf.ccw) && <PipesBoard cols={helper.cols} rows={helper.rows} masks={bestOf.ccw.masks} colors={helper.cells.map(c => c.color)} highlight={focus} label="after the ↺ presses" />}
+              {best && <PipesBoard cols={helper.cols} rows={helper.rows} masks={best.masks} colors={helper.cells.map(c => c.color)} highlight={focus} label={sameBoard(best, bestOf.ccw) ? 'after the presses (either way)' : flipped ? 'after the presses on the ↻ side' : 'after the ↻ presses'} />}
+              {best && bestOf.ccw && !sameBoard(best, bestOf.ccw) && <PipesBoard cols={helper.cols} rows={helper.rows} masks={bestOf.ccw.masks} colors={helper.cells.map(c => c.color)} highlight={focus} label={flipped ? 'after the presses on the ↺ side' : 'after the ↺ presses'} />}
             </div>
           )}
         </>

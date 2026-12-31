@@ -806,24 +806,19 @@
 
   /* Mines mode config */
   .mines-config { display: flex; flex-direction: column; gap: 14px; margin-bottom: 20px; padding: 18px 20px; background: var(--paper-raised); border: 1px solid var(--line); border-radius: 16px; box-shadow: var(--shadow-out); }
-  .mines-stats-row { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
-  .mines-stat-pill { display: flex; flex-direction: column; gap: 3px; background: var(--paper); border: 1px solid var(--line); border-radius: 10px; padding: 8px 14px; min-width: 110px; }
-  .mines-stat-lbl { font-family: ui-monospace, 'Cascadia Code', Consolas, monospace; font-size: 10px; font-weight: 700; letter-spacing: .12em; color: var(--brass); }
-  .mines-stat-val { font-family: ui-monospace, 'Cascadia Code', Consolas, monospace; font-size: 16px; font-weight: 700; color: var(--ink); }
   .mines-history-wrap { background: var(--paper); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; display: flex; flex-direction: column; gap: 6px; }
   .mines-history-tags { display: flex; flex-wrap: wrap; gap: 6px; min-height: 24px; align-items: center; }
   .mines-empty-lbl { font-family: ui-monospace, 'Cascadia Code', Consolas, monospace; font-size: 11px; color: var(--ink-soft); opacity: 0.8; }
   .mines-tag { font-family: ui-monospace, 'Cascadia Code', Consolas, monospace; font-size: 11.5px; font-weight: 700; padding: 2px 8px; border-radius: 6px; display: inline-flex; align-items: center; gap: 3px; }
   .mines-tag.past { background: rgba(255,255,255,0.06); border: 1px solid var(--line); color: var(--ink-soft); }
   .mines-tag.new { background: rgba(72,187,120,0.22); border: 1px solid var(--select-green); color: #68D391; }
-  [data-theme="parchment"] .mines-stat-lbl { color: var(--brass-deep); }
   [data-theme="parchment"] .mines-tag.past { background: rgba(33,29,23,0.06); color: var(--ink-soft); }
   [data-theme="parchment"] .mines-tag.new { background: rgba(62,124,74,0.18); border-color: var(--select-green); color: var(--select-green-deep); }
 
   /* Search mode */
   .search-config { display: none; flex-direction: column; gap: 12px; margin-bottom: 20px; padding: 18px 20px; background: var(--paper-raised); border: 1px solid var(--line); border-radius: 16px; box-shadow: var(--shadow-out); }
   .search-config-row { display: flex; flex-direction: column; gap: 6px; }
-  .search-config-label { font-family: ui-monospace, 'Cascadia Code', Consolas, monospace; font-size: 11px; font-weight: 700; letter-spacing: .12em; color: var(--brass); }
+  .search-config-label { font-family: ui-monospace, 'Cascadia Code', Consolas, monospace; font-size: 11px; font-weight: 700; letter-spacing: .1em; color: var(--ink-soft); }
   .search-words-field { width: 100%; font-family: ui-monospace, 'Cascadia Code', Consolas, monospace; font-size: 13px; color: var(--ink); background: var(--paper); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; outline: none; transition: border-color .15s ease; }
   .search-words-field:focus { border-color: var(--brass); }
   .search-btn-row { display: flex; gap: 10px; flex-wrap: wrap; }
@@ -831,7 +826,6 @@
   .search-cell:focus { border-color: var(--brass); box-shadow: 0 0 0 3px var(--brass-glow); }
   .search-cell.highlighted { background: rgba(72,187,120,0.22) !important; border: 2px solid #48BB78 !important; color: #68D391 !important; box-shadow: 0 0 10px rgba(72,187,120,0.35) !important; }
   .search-cell.low-confidence { border: 2px solid var(--brass) !important; box-shadow: 0 0 8px var(--brass-glow) !important; background: rgba(var(--brass-rgb),0.12) !important; }
-  [data-theme="parchment"] .search-config-label { color: var(--brass-deep); }
   [data-theme="parchment"] .search-cell:focus { box-shadow: 0 0 0 3px rgba(var(--brass-rgb),0.2); }
   [data-theme="parchment"] .search-cell.highlighted { background: rgba(62,124,74,0.18) !important; border: 2px solid var(--select-green-deep) !important; color: var(--select-green-deep) !important; box-shadow: 0 0 10px rgba(62,124,74,0.3) !important; }
   [data-theme="parchment"] .search-cell.low-confidence { border: 2px solid var(--brass) !important; box-shadow: 0 0 8px rgba(var(--brass-rgb),0.3) !important; background: rgba(var(--brass-rgb),0.08) !important; }

@@ -2,6 +2,8 @@ import React, { useState, useEffect, useId } from 'react';
 import { WIRE_COLORS, WIRE_SWATCH, SAMPLE_MANUAL, parseWiresManual, solveWires, wiresCountFacts, wiresCounts } from './wiresSolver.js';
 import { readWiresImage } from './wiresVision.js';
 import { useAppState } from '../../core/AppStateContext.jsx';
+import { useStrikes } from '../../core/bombClock.js';
+import { stepRing } from '../../core/strikeRules.js';
 import { useClipboard } from '../../core/useClipboard.js';
 import { useAnswerGate } from '../../core/useAnswerGate.js';
 import { useSharedSetting } from '../../core/sharedSetting.js';
@@ -13,6 +15,7 @@ import { Dropzone } from '../../core/Dropzone.jsx';
 import { ModuleLayout } from '../../core/components/ModuleLayout.jsx';
 import { ModuleInput } from '../../core/components/ModuleInput.jsx';
 import { AnswerPanel } from '../../core/components/AnswerPanel.jsx';
+import { StrikeNote } from '../../core/components/StrikeNote.jsx';
 import { CopyLines } from '../../core/components/CopyLines.jsx';
 import { WorkingPanel } from '../../core/components/WorkingPanel.jsx';
 
@@ -30,7 +33,7 @@ export function WiresModule({ isActive = true }) {
   const inst = useInstance();
   const grouped = Boolean(inst && inst.grouped);
   const [manual, setManual] = useSharedSetting(KEY, '');
-  const [serial, setSerial] = useBombSerial();
+  const [serial] = useBombSerial();
   const [wires, setWires] = useState([]);
   const [status, setStatus] = useState({ text: '', ok: null });
   const [previewUri, setPreviewUri] = useState('');
@@ -43,7 +46,8 @@ export function WiresModule({ isActive = true }) {
   const countFacts = wiresCountFacts(parsed);
   const moduleCounts = wiresCounts(typedCounts, fromLevel);
   const r = solveWires(parsed, wires, serial, moduleCounts);
-  const cutIdx = r.cut;
+  const strikes = useStrikes();
+  const cutIdx = r.cut >= 0 ? stepRing(r.cut, strikes, wires.length) : -1; // each strike: one wire further right
   const answer = cutIdx >= 0 ? `Cut wire ${cutIdx + 1} (${wires[cutIdx]})` : '';
 
   useEffect(() => {
@@ -108,6 +112,7 @@ export function WiresModule({ isActive = true }) {
         >
           {status.text && <div className={`module-hint ${status.ok === false ? 'bad' : status.ok ? 'ok' : ''}`}>{status.text}</div>}
           <div className="btn-config">
+            {(!grouped || parsed.unclear.length > 0) && (
             <div className="search-config-row">
               <div className="btn-config-head">
                 {grouped ? <span className="search-config-label" style={{ margin: 0 }}>📖 MANUAL READ:</span>
@@ -122,23 +127,20 @@ export function WiresModule({ isActive = true }) {
                 value={manual} onChange={(e) => setManual(e.target.value)} onPaste={manualBoxPaste()} />
               )}
             </div>
-            <div className="btn-facts wires-facts">
-              <label className="btn-fact btn-fact-serial">
-                <span>SERIAL (all bombs)</span>
-                <input type="text" className="search-words-field" value={serial} placeholder="E1ZQGHV1" spellCheck="false" autoComplete="off" onChange={(e) => setSerial(e.target.value)} />
-              </label>
+            )}
+            {countFacts.length > 0 && <div className="btn-facts wires-facts">
               {countFacts.map(k => {
                 const auto = typedCounts[k] === '' && Number.isFinite(moduleCounts[k]);
                 return (
                   <label key={k} className="btn-fact" title={fromLevel && typedCounts[k] === '' ? 'From the open level: every card on the bomb counts, the ones this app can\'t solve too. Type a number to change it.' : 'Open the level, or type the number'}>
-                    <span>{COUNT_LABELS[k]}{auto && fromLevel ? ' · LEVEL' : ''}</span>
+                    <span>{COUNT_LABELS[k]}</span>
                     <input type="number" min="0" inputMode="numeric" className="search-words-field"
                       value={typedCounts[k]} placeholder={auto ? String(moduleCounts[k]) : '—'}
                       onChange={(e) => { const v = e.target.value; setTypedCounts(p => ({ ...p, [k]: v })); }} />
                   </label>
                 );
               })}
-            </div>
+            </div>}
             <div className="search-config-row">
               <span className="search-config-label" style={{ margin: 0 }}>WIRES LEFT → RIGHT ({wires.length}) — tap a colour to change it:</span>
               <div className="wires-row">
@@ -166,13 +168,16 @@ export function WiresModule({ isActive = true }) {
         </ModuleInput>
       }
       answers={
+        <>
+        {answer && <StrikeNote id="wires" />}
         <AnswerPanel
           label="CUT"
-          stats={r.match ? `${wires.length} WIRES · RULE ${r.match.n}` : `${wires.length} WIRES`}
+          stats={r.match ? `${wires.length} WIRES · RULE ${r.match.n}${cutIdx !== r.cut && cutIdx >= 0 ? ` SAYS THE ${ordinal(r.cut + 1).toUpperCase()}` : ''}` : `${wires.length} WIRES`}
           answers={answer ? [`✂ ${ordinal(cutIdx + 1)} WIRE (${wires[cutIdx].toUpperCase()})`] : []}
           copyValue={answer}
           placeholder={placeholder}
         />
+        </>
       }
       copylines={<CopyLines items={copyItems} />}
       working={r.section ? (

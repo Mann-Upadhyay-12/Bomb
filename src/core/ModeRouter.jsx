@@ -144,23 +144,6 @@ export const ModeRouter = React.memo(function ModeRouter({
 
   return (
     <div className="mode-toggle-wrapper">
-      {activeMission && (
-        <div className="active-mission-banner">
-          <span className="active-mission-title">
-            {activeMission.custom ? activeMission.label.toUpperCase() : `MISSION ${activeMission.id}`} ({activeMission.modules.length} MODULES)
-          </span>
-          {onClearMission && (
-            <button
-              type="button"
-              className="clear-mission-btn"
-              onClick={onClearMission}
-              title="Show all modules"
-            >
-              SHOW ALL (RESET) ✕
-            </button>
-          )}
-        </div>
-      )}
       {showFinder && (
         <div className="mode-finder-row">
           <div className="module-finder">
@@ -205,6 +188,7 @@ export const ModeRouter = React.memo(function ModeRouter({
           )}
         </div>
       )}
+      <div className="mode-tabs-row">
       {/* Phones: one dropdown instead of the wrapping row of tabs */}
       <select
         className="mode-select"
@@ -247,6 +231,12 @@ export const ModeRouter = React.memo(function ModeRouter({
           })}
         </div>
       )}
+      {activeMission && onClearMission && (
+        <button type="button" className="clear-mission-btn" onClick={onClearMission} title="Leave this level and show all modules">
+          ✕ LEAVE LEVEL
+        </button>
+      )}
+      </div>
     </div>
   );
 });

@@ -10,6 +10,8 @@ function tidyRows(text) {
 }
 import { readPasswordRow } from './passwordVision.js';
 import { useAppState } from '../../core/AppStateContext.jsx';
+import { useStrikes } from '../../core/bombClock.js';
+import { strikeFlips, reverseText } from '../../core/strikeRules.js';
 import { useToast } from '../../core/ToastContext.jsx';
 import { useClipboard } from '../../core/useClipboard.js';
 import { useAnswerGate } from '../../core/useAnswerGate.js';
@@ -20,6 +22,7 @@ import { useCardState } from '../../core/room/useCardState.js';
 import { ModuleLayout } from '../../core/components/ModuleLayout.jsx';
 import { ModuleInput } from '../../core/components/ModuleInput.jsx';
 import { AnswerPanel } from '../../core/components/AnswerPanel.jsx';
+import { StrikeNote } from '../../core/components/StrikeNote.jsx';
 import { CopyLines } from '../../core/components/CopyLines.jsx';
 import { WorkingPanel } from '../../core/components/WorkingPanel.jsx';
 import { PasswordWorking } from './working.jsx';
@@ -55,16 +58,20 @@ export function PasswordModule({ isActive = true }) {
   const rawRows = splitPasswordRows(rowsText);
   const { rows, masterSet, matches, cols } = filterPasswordCandidates(rawRows, masterText);
 
+  // at 1 strike the password is entered backwards
+  const backwards = strikeFlips(useStrikes());
+  const entered = backwards ? matches.map(reverseText) : matches;
+
   useEffect(() => {
-    const fresh = answerChanged(matches.join(' ')); // false when only isActive changed
+    const fresh = answerChanged(entered.join(' ')); // false when only isActive changed
     if (!isActive) return;
-    if (matches.length === 1) {
-      setLastCopyString(matches[0]);
-      if (copyOnDecode && fresh) copy(matches[0]);
+    if (entered.length === 1) {
+      setLastCopyString(entered[0]);
+      if (copyOnDecode && fresh) copy(entered[0]);
     } else {
-      setLastCopyString(matches.length > 1 ? matches.join(' ') : '');
+      setLastCopyString(entered.length > 1 ? entered.join(' ') : '');
     }
-  }, [matches.join(' '), isActive]); // re-run only when the result changes, not on every keystroke
+  }, [entered.join(' '), isActive]); // re-run only when the result changes, not on every keystroke
 
   // One screenshot = one row: the letter currently showing on each of the 5 columns
   const handleImage = async (img, dataUri, fileBlob) => {
@@ -115,10 +122,10 @@ export function PasswordModule({ isActive = true }) {
     showToast('SAMPLE ROWS LOADED ✓');
   };
 
-  const copyItems = matches.map(w => ({ label: `COPY "${w}"`, value: w }));
+  const copyItems = entered.map((w, i) => ({ label: `COPY "${w}"${backwards ? ` (${matches[i]})` : ''}`, value: w }));
 
-  const stampStats = `CANDIDATES: ${matches.length} / ${masterSet.length} | ROWS: ${rows.length}`;
-  const answerDisplay = matches.length === 1 ? `🔑 ${matches[0]}` : matches.length > 1 ? matches : [];
+  const stampStats = `CANDIDATES: ${matches.length} / ${masterSet.length} | ROWS: ${rows.length}${backwards && matches.length === 1 ? ` | ${matches[0]} BACKWARDS` : ''}`;
+  const answerDisplay = entered.length === 1 ? `🔑 ${entered[0]}` : entered.length > 1 ? entered : [];
 
   return (
     <ModuleLayout
@@ -192,13 +199,16 @@ export function PasswordModule({ isActive = true }) {
         </ModuleInput>
       }
       answers={
+        <>
+        {matches.length > 0 && <StrikeNote id="password" />}
         <AnswerPanel
           label="DECODED PASSWORD"
           stats={stampStats}
           answers={answerDisplay}
-          copyValue={matches.length === 1 ? matches[0] : matches.join(' ')}
+          copyValue={entered.join(' ')}
           placeholder={busy ? '📷 READING…' : rows.length === 0 ? 'PASTE A SCREENSHOT OR TYPE ROWS' : 'NO MATCHING PASSWORD'}
         />
+        </>
       }
       copylines={<CopyLines items={copyItems} />}
       working={

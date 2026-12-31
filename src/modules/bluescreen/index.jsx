@@ -5,6 +5,8 @@ import { readBluescreenImage } from './bluescreenVision.js';
 import { readBoard, imageToData } from '../../core/level/levelVision.js';
 import { loadImageSource } from '../../utils/image.js';
 import { useAppState } from '../../core/AppStateContext.jsx';
+import { useStrikes } from '../../core/bombClock.js';
+import { powerCycleSeconds } from '../../core/strikeRules.js';
 import { useClipboard } from '../../core/useClipboard.js';
 import { useAnswerGate } from '../../core/useAnswerGate.js';
 import { useBombSerial } from '../../core/bombSerial.js';
@@ -14,6 +16,7 @@ import { Dropzone } from '../../core/Dropzone.jsx';
 import { ModuleLayout } from '../../core/components/ModuleLayout.jsx';
 import { ModuleInput } from '../../core/components/ModuleInput.jsx';
 import { AnswerPanel } from '../../core/components/AnswerPanel.jsx';
+import { StrikeNote } from '../../core/components/StrikeNote.jsx';
 import { CopyLines } from '../../core/components/CopyLines.jsx';
 import { WorkingPanel } from '../../core/components/WorkingPanel.jsx';
 import { useAirText } from '../../core/airPaste.js';
@@ -25,6 +28,7 @@ export function BluescreenModule({ isActive = true }) {
   const { copyOnDecode, setLastCopyString, setLastImage } = useAppState();
   const { copy } = useClipboard();
   const answerChanged = useAnswerGate();
+  const strikes = useStrikes();
   const uid = useId();
   const boardFileRef = useRef(null);
 
@@ -263,10 +267,6 @@ export function BluescreenModule({ isActive = true }) {
               />
             </div>
             <div className="btn-facts bsod-facts">
-              <label className="btn-fact btn-fact-serial">
-                <span>SERIAL (all bombs)</span>
-                <input type="text" className="search-words-field" value={serial} placeholder="E1ZQGHV1" spellCheck="false" autoComplete="off" onChange={(e) => setSerial(e.target.value)} />
-              </label>
               {factField('error', 'ERROR NUMBER', '8136')}
               {factField('disarmed', 'DISARMED', tickD !== null ? String(tickD) : '—')}
               {factField('armed', 'ARMED', tickA !== null ? String(tickA) : '—')}
@@ -340,13 +340,16 @@ export function BluescreenModule({ isActive = true }) {
         </ModuleInput>
       }
       answers={
+        <>
+        <StrikeNote id="bluescreen" />
         <AnswerPanel
-          label="POWER CYCLE"
+          label={`POWER CYCLE — WITHIN ${powerCycleSeconds(strikes)} SECONDS`}
           stats={stats}
           answers={answer ? [named ? `🔌 ${moduleLabel(named)}` : `🔌 ${where.replace(/^the /, '').toUpperCase()}`] : []}
           copyValue={answer}
           placeholder={placeholder}
         />
+        </>
       }
       copylines={<CopyLines items={copyItems} />}
       working={
@@ -402,6 +405,6 @@ export const bluescreenModule = {
   tabLabel: '💻 BLUESCREEN',
   eyebrow: 'NEEDY · BLUESCREEN',
   title: 'Bluescreen',
-  sub: 'When the screen crashes: paste the bot\'s crash message (the error number and the disarmed / armed counts) or the crash picture. With the serial in the top bar it applies the rules and says <b>which disarmed module to power cycle</b>, within 60 seconds. In a level, tap the disarmed modules to get its name.',
+  sub: 'When the screen crashes: paste the bot\'s crash message (the error number and the disarmed / armed counts) or the crash picture. With the serial in the top bar it applies the rules and says <b>which disarmed module to power cycle</b>, within 60 seconds (50 with 1 strike, 40 with 2). In a level, tap the disarmed modules to get its name.',
   Component: BluescreenModule
 };

@@ -1,5 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useAppState } from '../../core/AppStateContext.jsx';
+import { useStrikes } from '../../core/bombClock.js';
+import { addPerStrike } from '../../core/strikeRules.js';
 import { useToast } from '../../core/ToastContext.jsx';
 import { useClipboard } from '../../core/useClipboard.js';
 import { useAnswerGate } from '../../core/useAnswerGate.js';
@@ -10,11 +12,12 @@ import { manualBoxPaste } from '../../core/airPaste.js';
 import { ModuleLayout } from '../../core/components/ModuleLayout.jsx';
 import { ModuleInput } from '../../core/components/ModuleInput.jsx';
 import { AnswerPanel } from '../../core/components/AnswerPanel.jsx';
+import { StrikeNote } from '../../core/components/StrikeNote.jsx';
 import { CopyLines } from '../../core/components/CopyLines.jsx';
 import { WorkingPanel } from '../../core/components/WorkingPanel.jsx';
 import { readCircuit } from './circuitVision.js';
 import { readLegend, legendToManual } from './circuitLegend.js';
-import { solveCircuit, parseCircuitManual, CIRCUIT_COLORS } from './circuitSolver.js';
+import { solveCircuit, parseCircuitManual, CIRCUIT_COLORS, addOhms } from './circuitSolver.js';
 import { encodeShape } from '../../utils/glyph.js';
 import { CircuitWorking, SWATCH } from './working.jsx';
 
@@ -69,7 +72,10 @@ export function CircuitModule({ isActive = true }) {
     const rs = circuit.resistors.map((r, i) => ({ ...r, color: colors[i] || r.color }));
     return solveCircuit(rs, circuit.A, circuit.B, manual);
   }, [circuit, colors, manual, manualCount]);
-  const answer = solved && solved.ok ? solved.ohms.decimal : '';
+  // each strike adds 1 Ω to the answer
+  const strikes = useStrikes();
+  const answer = solved && solved.ok ? addPerStrike(solved.ohms.decimal, 1, strikes) : '';
+  const exact = solved && solved.ok ? addOhms(solved.ohms.exact, strikes) : '';
 
   useEffect(() => {
     const fresh = answerChanged(answer); // false when only isActive changed
@@ -219,17 +225,20 @@ export function CircuitModule({ isActive = true }) {
         </ModuleInput>
       }
       answers={
+        <>
+        {answer && <StrikeNote id="circuit" />}
         <AnswerPanel
           label="TOTAL RESISTANCE (Ω)"
-          stats={solved && solved.ok ? `${circuit.resistors.length} RESISTORS${solved.ohms.isInteger ? '' : ` · EXACT ${solved.ohms.exact}`}` : 'BETWEEN THE TWO ORANGE TERMINALS'}
+          stats={solved && solved.ok ? `${circuit.resistors.length} RESISTORS${solved.ohms.isInteger ? '' : ` · EXACT ${exact}`}` : 'BETWEEN THE TWO ORANGE TERMINALS'}
           answers={answer ? [answer] : []}
           copyValue={answer}
           placeholder={placeholder}
         />
+        </>
       }
       copylines={<CopyLines items={answer ? [
         { label: `COPY ${answer}`, value: answer },
-        ...(solved.ohms.isInteger ? [] : [{ label: `EXACT ${solved.ohms.exact}`, value: solved.ohms.exact }])
+        ...(solved.ohms.isInteger ? [] : [{ label: `EXACT ${exact}`, value: exact }])
       ] : []} />}
       working={
         <WorkingPanel title="CIRCUIT — what was read (fix a colour if it's wrong)">

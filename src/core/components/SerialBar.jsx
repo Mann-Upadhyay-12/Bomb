@@ -11,11 +11,11 @@ export function SerialBar() {
       <input
         type="text"
         value={serial}
-        placeholder="type once per game"
+        placeholder="once per game"
         spellCheck="false"
         autoComplete="off"
         autoCapitalize="characters"
-        onChange={(e) => setSerial(e.target.value)}
+        onChange={(e) => { if (!/:\/\//.test(e.target.value)) setSerial(e.target.value); /* a pasted link isn't a serial */ }}
       />
       {serial && (
         <span className="serial-bar-facts">

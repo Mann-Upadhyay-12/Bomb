@@ -305,10 +305,6 @@ const handleText = (text) => {
                     onChange={(e) => setCounts(c => ({ ...c, [k]: e.target.value }))} />
                 </label>
               ))}
-              <label className="btn-fact btn-fact-serial">
-                <span>SERIAL (all bombs)</span>
-                <input type="text" className="search-words-field" value={serial} placeholder="LROOXIWG" spellCheck="false" autoComplete="off" onChange={(e) => setSerial(e.target.value)} />
-              </label>
               {thumb && <img className="bat-thumb" src={thumb} alt="module" />}
             </div>
           </div>

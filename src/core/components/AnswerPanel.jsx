@@ -79,7 +79,8 @@ export function AnswerPanel({
         <div className="stamp-label">{label}</div>
         <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
           {stats && <span className="stamp-stats">{stats}</span>}
-          <span className={`stamp-hint ${copyState || ''}`}>{updating ? 'WAIT' : shownHint}</span>
+          {/* nothing to copy yet: no hint */}
+          {(updating || (summary && !(Array.isArray(answers) && !answers.length)) || hint !== DEFAULT_HINT) && <span className={`stamp-hint ${copyState || ''}`}>{updating ? 'WAIT' : shownHint}</span>}
         </div>
       </div>
       <div className="stamp-word">

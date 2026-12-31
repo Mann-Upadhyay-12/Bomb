@@ -2,6 +2,8 @@ import React, { useState } from 'react';
 import { classifyWirePicture } from './wireplaceVision.js';
 import { solveWirePlacement, wireLabel, cap, CELLS, PICK_COLORS, SAMPLE_TABLE, SAMPLE_WIRES } from './wireplaceSolver.js';
 import { useAppState } from '../../core/AppStateContext.jsx';
+import { useStrikes } from '../../core/bombClock.js';
+import { strikeFlips } from '../../core/strikeRules.js';
 import { useClipboard } from '../../core/useClipboard.js';
 import { useAnswerGate } from '../../core/useAnswerGate.js';
 import { useInstance } from '../../core/InstanceContext.jsx';
@@ -9,6 +11,7 @@ import { Dropzone, ManualPasteBox } from '../../core/Dropzone.jsx';
 import { ModuleLayout } from '../../core/components/ModuleLayout.jsx';
 import { ModuleInput } from '../../core/components/ModuleInput.jsx';
 import { AnswerPanel } from '../../core/components/AnswerPanel.jsx';
+import { StrikeNote } from '../../core/components/StrikeNote.jsx';
 import { CopyLines } from '../../core/components/CopyLines.jsx';
 import { WorkingPanel } from '../../core/components/WorkingPanel.jsx';
 
@@ -74,7 +77,7 @@ export function WirePlacementModule({ isActive = true }) {
   const [thumbs, setThumbs] = useState({ table: '', board: '' });
   const [adding, setAdding] = useState({ a: 'A1', b: 'B1', color: 'yellow' });
 
-  const res = solveWirePlacement(table, wires);
+  const res = solveWirePlacement(table, wires, strikeFlips(useStrikes()));
   const answer = res.ready ? res.copy : '';
 
   React.useEffect(() => {
@@ -197,6 +200,7 @@ export function WirePlacementModule({ isActive = true }) {
       }
       answers={
         <>
+          {res.ready && <StrikeNote id="wireplace" />}
           <AnswerPanel label="CUT" stats={stats} answers={answers} copyValue={answer} placeholder={placeholder} />
           {wires.length > 0 && (
             <div className="wp-board-wrap">
@@ -206,7 +210,7 @@ export function WirePlacementModule({ isActive = true }) {
                   {res.verdicts.map((v, i) => (
                     <li key={i} className={v.cut ? 'cut' : ''}>
                       <span className="wp-dot" style={{ background: SWATCH[v.wire.color] }} />
-                      <b>{v.wire.a}-{v.wire.b}</b> {v.wire.color}: {v.cut ? `CUT (row ${v.rows.map(r => r + 1).join(', ')}: ${cap(v.wire.color)} ${table.rows[v.rows[0]].cells[res.column]})` : 'leave'}
+                      <b>{v.wire.a}-{v.wire.b}</b> {v.wire.color}: {v.cut ? 'CUT' : 'leave'}{v.rows.length ? ` (row ${v.rows.map(r => r + 1).join(', ')}: ${cap(v.wire.color)} ${table.rows[v.rows[0]].cells[res.column]})` : v.cut ? ' (no row matches)' : ''}
                     </li>
                   ))}
                 </ul>

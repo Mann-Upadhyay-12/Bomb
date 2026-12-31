@@ -7,6 +7,7 @@
 import { useEffect, useRef } from 'react';
 import { discordPlain } from '../utils/discordText.js';
 import { pictureInHtml } from '../utils/image.js';
+import { linkInText } from '../utils/links.js';
 
 const EVENT = 'bv-air-paste';
 export const AIR_PASTE_EVENT = EVENT;
@@ -14,7 +15,7 @@ export const AIR_PASTE_EVENT = EVENT;
 /**
  * Gives a picture source ({ type: 'file', file } or { type: 'url', url }) to the picture box on screen.
  * `card`: the card it was pasted in (its index), or null for the selected card (a manual bar above the
- * cards). `done(ok)` is called once the picture has loaded or failed.
+ * cards). `done(ok, message)` is called once the picture has loaded or failed.
  * → true when a picture box took it (false: none on screen).
  */
 export function pasteInAir(src, { card = null, done = null } = {}) {
@@ -24,7 +25,8 @@ export function pasteInAir(src, { card = null, done = null } = {}) {
   return detail.taken;
 }
 
-const LINK_RE = /^https?:\/\/\S+$/i;
+// the text is only a link (or links), however Discord wrapped it
+const loneLink = (text) => { const l = linkInText(text); return l && l.lone ? l : null; };
 
 /**
  * A paste into a manual's text box that is really a picture: an image, or a link alone (a copied
@@ -38,9 +40,8 @@ export function pictureInPaste(cd) {
       if (f) return { type: 'file', file: f };
     }
   }
-  const text = String(cd.getData('text/plain') || cd.getData('text') || '').trim();
-  if (LINK_RE.test(text) && !/discord(app)?\.com\/channels\//i.test(text)) return { type: 'url', url: text.replace(/&amp;/g, '&') };
-  return null;
+  const link = loneLink(cd.getData('text/plain') || cd.getData('text'));
+  return link ? { type: 'url', ...link } : null; // (a message link too: the picture box says what to copy)
 }
 
 /** onPaste for a manual's text box: a picture or a lone link loads as the picture; text is typed as usual. */
@@ -65,8 +66,9 @@ export function airText(e) {
   if (typeof document !== 'undefined' && isTextField(document.activeElement)) return null;
   const cd = e && e.clipboardData;
   if (!cd || Array.from(cd.items || []).some(it => it.kind === 'file')) return null;
-  const t = discordPlain(cd.getData('text/plain') || cd.getData('text') || '').trim();
-  if (!t || LINK_RE.test(t)) return null;
+  const raw = cd.getData('text/plain') || cd.getData('text') || '';
+  const t = discordPlain(raw).trim();
+  if (!t || loneLink(raw)) return null;
   return t;
 }
 

@@ -1,11 +1,13 @@
 import React from 'react';
 import { useTouchScreen } from '../../utils/touch.js';
+import { OPPOSITE_DIR } from '../../core/strikeRules.js';
 
 export function MazeWorking({
   wallsGrid = [],
   startPos = { r: 0, c: 0 },
   goalPos = { r: 0, c: 0 },
   foundPath = null,
+  reversed = false, // 1 strike: the arrow shows the way, the letter is the (opposite) key to press
   tapSets = 'start', // what a tap (left-click) sets; right-click always sets the goal
   onTapSets = null,
   onCellLeftClick = () => {},
@@ -81,7 +83,7 @@ export function MazeWorking({
                 {isStart && <span>🔴 S</span>}
                 {isGoal && <span>🟡 G</span>}
                 {!isStart && !isGoal && pathInfo && (
-                  <span>{arrow} {({ U: 'W', L: 'A', D: 'S', R: 'D' })[pathInfo.move]}</span>
+                  <span>{arrow} {({ U: 'W', L: 'A', D: 'S', R: 'D' })[reversed ? OPPOSITE_DIR[pathInfo.move] : pathInfo.move]}</span>
                 )}
               </div>
             );

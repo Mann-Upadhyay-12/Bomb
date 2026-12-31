@@ -3,10 +3,11 @@
 //
 // One screenshot / GIF = one stage. A GIF replays every flash so far; the LAST flash in it is the
 // new colour for this stage. The manual is a table picture that CHANGES EVERY GAME (there is no
-// built-in table): rows No vowel·Odd, No vowel·Even, Vowel·Odd, Vowel·Even; a column per flash
+// built-in table): rows No vowel · 0 / 1 / 2 strikes, Vowel · 0 / 1 / 2 strikes; a column per flash
 // colour (header text colour); each cell is filled with the colour to press. The row is picked by
-// whether the bomb SERIAL has a vowel and whether an ODD or EVEN number of modules is disarmed.
-// The serial is known (top bar), so both ODD and EVEN answers are shown.
+// whether the bomb SERIAL has a vowel and by the strikes, both in the top bar: one answer.
+// Until 2026-12-31 the rows were No vowel·Odd, No vowel·Even, Vowel·Odd, Vowel·Even (modules disarmed);
+// such a table is still read, and then both the ODD and the EVEN answer are shown.
 
 export const SINAMES = { R: 'Red', B: 'Blue', Y: 'Yellow', G: 'Green' };
 
@@ -15,6 +16,13 @@ export const SINAMES = { R: 'Red', B: 'Blue', Y: 'Yellow', G: 'Green' };
  * game's manual picture. Returns the { odd, even } maps for a serial with / without a vowel.
  */
 export const simonRules = (table, hasVowel) => (table ? table[hasVowel ? 'vowel' : 'noVowel'] : null);
+
+/**
+ * Since 2026-12-31 the table goes by strikes instead of odd / even: { byStrikes: true, noVowel: [0, 1, 2
+ * strikes], vowel: [0, 1, 2 strikes] } (each { flash: press }). → the { flash: press } map to use now.
+ */
+export const simonStrikeRules = (table, hasVowel, strikes) =>
+  (table && table.byStrikes ? table[hasVowel ? 'vowel' : 'noVowel'][strikes] : null);
 
 /** Flash colours → the presses for one serial / parity. */
 export const simonPresses = (table, flashes, hasVowel, parity) => flashes.map(c => simonRules(table, hasVowel)[parity][c]);
@@ -107,6 +115,8 @@ export function siLooksLikeSimon(rgb) {
 // column's flash colour in lighter text (e.g. red text 255,82,82 · blue 56,115,164).
 const CELL_TOL = 60;
 const MANUAL_ROWS = [['noVowel', 'odd'], ['noVowel', 'even'], ['vowel', 'odd'], ['vowel', 'even']];
+// the table with strikes: No vowel 0, 1, 2, then Vowel 0, 1, 2
+const STRIKE_ROWS = [['noVowel', 0], ['noVowel', 1], ['noVowel', 2], ['vowel', 0], ['vowel', 1], ['vowel', 2]];
 
 function hueClass(r, g, b) {
   const mx = Math.max(r, g, b), mn = Math.min(r, g, b);
@@ -124,7 +134,8 @@ function hueClass(r, g, b) {
 
 /**
  * Read the Simon manual table picture. data = RGBA of a W×H image.
- * Returns { noVowel: { odd, even }, vowel: { odd, even } } or null when it isn't the table.
+ * Returns the 6-row table with strikes (simonStrikeRules), the older 4-row one
+ * { noVowel: { odd, even }, vowel: { odd, even } }, or null when it isn't a table.
  */
 export function siReadManual(data, W, H) {
   // 1. pixels in one of the four cell colours
@@ -155,10 +166,10 @@ export function siReadManual(data, W, H) {
       cells.push({ c: keys[k], x0, x1, y0, y1, cx: (x0 + x1) / 2, cy: (y0 + y1) / 2 });
     }
   }
-  if (cells.length !== 16) return null;
-  // 3. 4 rows of 4, top to bottom / left to right; columns must line up
+  if (cells.length !== 16 && cells.length !== 24) return null;
+  // 3. 4 or 6 rows of 4, top to bottom / left to right; columns must line up
   cells.sort((a, b) => a.cy - b.cy);
-  const rows = [0, 1, 2, 3].map(r => cells.slice(r * 4, r * 4 + 4).sort((a, b) => a.cx - b.cx));
+  const rows = Array.from({ length: cells.length / 4 }, (_, r) => cells.slice(r * 4, r * 4 + 4).sort((a, b) => a.cx - b.cx));
   const rowH = rows[0][0].y1 - rows[0][0].y0;
   for (const row of rows) if (row[3].cy - row[0].cy > rowH * 0.5) return null;
   for (let c = 0; c < 4; c++) {
@@ -177,8 +188,10 @@ export function siReadManual(data, W, H) {
   });
   if (flashOf.some(f => !f) || new Set(flashOf).size !== 4) return null;
   // 5. rows in the manual's order
-  const table = { noVowel: { odd: {}, even: {} }, vowel: { odd: {}, even: {} } };
-  MANUAL_ROWS.forEach(([v, p], r) => rows[r].forEach((cell, c) => { table[v][p][flashOf[c]] = cell.c; }));
+  const strikes = rows.length === 6;
+  const table = strikes ? { byStrikes: true, noVowel: [{}, {}, {}], vowel: [{}, {}, {}] }
+    : { noVowel: { odd: {}, even: {} }, vowel: { odd: {}, even: {} } };
+  (strikes ? STRIKE_ROWS : MANUAL_ROWS).forEach(([v, p], r) => rows[r].forEach((cell, c) => { table[v][p][flashOf[c]] = cell.c; }));
   return table;
 }
 

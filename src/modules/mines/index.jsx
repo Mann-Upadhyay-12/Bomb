@@ -2,12 +2,15 @@ import React, { useState, useEffect, useRef } from 'react';
 import { MINES_ROWS, MINES_COLS, MINES_TOTAL, solveMinesGrid, finishCheck } from './minesSolver.js';
 import { parseMinesBoardFromImage } from './minesVision.js';
 import { useAppState } from '../../core/AppStateContext.jsx';
+import { useStrikes } from '../../core/bombClock.js';
+import { MAX_STRIKES } from '../../core/strikeRules.js';
 import { useToast } from '../../core/ToastContext.jsx';
 import { useClipboard } from '../../core/useClipboard.js';
 import { Dropzone } from '../../core/Dropzone.jsx';
 import { ModuleLayout } from '../../core/components/ModuleLayout.jsx';
 import { ModuleInput } from '../../core/components/ModuleInput.jsx';
 import { AnswerPanel } from '../../core/components/AnswerPanel.jsx';
+import { StrikeNote } from '../../core/components/StrikeNote.jsx';
 import { CopyLines } from '../../core/components/CopyLines.jsx';
 import { WorkingPanel } from '../../core/components/WorkingPanel.jsx';
 import { MinesWorking } from './working.jsx';
@@ -24,6 +27,11 @@ export function MinesModule({ isActive = true }) {
   const [countInfo, setCountInfo] = useState(null); // what the mine total decided: { countOk, byCount }
   const [previewUri, setPreviewUri] = useState('');
   const [previewMeta, setPreviewMeta] = useState('');
+
+  // Strikes make every number too high by that many. The picture keeps the count it was taken under:
+  // after a new strike the numbers on it are still the old ones, until a new picture comes.
+  const strikes = useStrikes();
+  const [tooHigh, setTooHigh] = useState(0);
 
   // Process image when supplied
   const handleImage = (img, dataUri, fileBlob) => {
@@ -43,13 +51,14 @@ export function MinesModule({ isActive = true }) {
     }
 
     const parsedGrid = parseMinesBoardFromImage(img);
-    runSolve(parsedGrid, nextPrev, nextIter);
+    setTooHigh(strikes);
+    runSolve(parsedGrid, nextPrev, nextIter, strikes);
   };
 
-  const runSolve = (grid, prevSet, currentIter) => {
+  const runSolve = (grid, prevSet, currentIter, high = tooHigh) => {
     if (!grid || !grid.length) return;
     // the game always hides the same number of mines: that settles end-of-board 50/50s the numbers can't
-    const { safeList, countOk, byCount } = solveMinesGrid(grid, { totalMines: MINES_TOTAL });
+    const { safeList, countOk, byCount } = solveMinesGrid(grid, { totalMines: MINES_TOTAL, tooHigh: high });
 
     const newSafeList = safeList.filter(n => !prevSet.has(n));
     newSafeList.sort((a, b) => {
@@ -72,6 +81,12 @@ export function MinesModule({ isActive = true }) {
         copy(copyString);
       }
     }
+  };
+
+  // the numbers on this picture are `n` too high after all (it was taken before / after the strike)
+  const changeTooHigh = (n) => {
+    setTooHigh(n);
+    runSolve(gridData.map(row => row.map(cell => ({ ...cell }))), prevSafeSet, iteration || 1, n);
   };
 
   // Reset actions
@@ -125,7 +140,8 @@ export function MinesModule({ isActive = true }) {
     sampleBoard[2][4].state = 0;
     sampleBoard[2][5].state = 1;
     setIteration(1);
-    runSolve(sampleBoard, new Set(), 1);
+    setTooHigh(0);
+    runSolve(sampleBoard, new Set(), 1, 0);
     showToast('SAMPLE MINES GRID LOADED ✓');
   };
 
@@ -233,7 +249,6 @@ export function MinesModule({ isActive = true }) {
               <button
                 className="reset-btn"
                 type="button"
-                style={{ borderColor: 'var(--brass)', color: 'var(--brass)', fontWeight: 600 }}
                 title="Reset Mines round history for new puzzle"
                 onClick={() => resetRound(false)}
               >
@@ -242,67 +257,40 @@ export function MinesModule({ isActive = true }) {
             </>
           }
         >
-          {/* Mines round config & history stats */}
-          <div className="mines-config">
-            <div className="mines-stats-row">
-              <div className="mines-stat-pill">
-                <span className="mines-stat-lbl">STAGE / ITERATION</span>
-                <span className="mines-stat-val">ROUND #{curRound}</span>
+          {/* the squares known so far, once there are any (the counts are on the answer) */}
+          {sortedAllKnown.length > 0 && (
+            <div className="mines-config">
+              <div className="mines-history-head">
+                <span className="search-config-label">KNOWN SAFE SO FAR</span>
+                <button type="button" className="bg-btn" title="Copy all guaranteed safe squares on current board" onClick={copyAllCurrentSafe}>
+                  COPY ALL CURRENT SAFE
+                </button>
               </div>
-              <div className="mines-stat-pill">
-                <span className="mines-stat-lbl">NEW SAFE (THIS STEP)</span>
-                <span className="mines-stat-val" style={{ color: '#81C784' }}>{newSafeArray.length}</span>
-              </div>
-              <div className="mines-stat-pill">
-                <span className="mines-stat-lbl">TOTAL VISITED / KNOWN</span>
-                <span className="mines-stat-val">{allKnownSet.size}</span>
-              </div>
-            </div>
-
-            <div className="mines-history-wrap">
-              <div className="search-config-label">SOLVED SQUARES HISTORY:</div>
               <div className="mines-history-tags">
-                {sortedAllKnown.length === 0 ? (
-                  <span className="mines-empty-lbl">No squares recorded yet — upload or paste screenshot</span>
-                ) : (
-                  sortedAllKnown.map(name => {
-                    const isNew = currentSafeSet.has(name);
-                    return (
-                      <span key={name} className={`mines-tag ${isNew ? 'new' : 'past'}`}>
-                        {name}{isNew ? ' ★' : ''}
-                      </span>
-                    );
-                  })
-                )}
+                {sortedAllKnown.map(name => {
+                  const isNew = currentSafeSet.has(name);
+                  return (
+                    <span key={name} className={`mines-tag ${isNew ? 'new' : 'past'}`}>
+                      {name}{isNew ? ' ★' : ''}
+                    </span>
+                  );
+                })}
               </div>
             </div>
-
-            <div className="search-btn-row">
-              <button
-                type="button"
-                className="bg-btn"
-                style={{ borderColor: 'var(--brass)', color: 'var(--brass)', fontWeight: 700 }}
-                onClick={() => resetRound(false)}
-              >
-                🔄 RESET ROUND (CLEAR HISTORY)
-              </button>
-              <button type="button" className="bg-btn" onClick={() => resetRound(true)} data-card-clear>
-                🗑️ CLEAR BOARD
-              </button>
-              <button
-                type="button"
-                className="bg-btn"
-                title="Copy all guaranteed safe squares on current board"
-                onClick={copyAllCurrentSafe}
-              >
-                📋 COPY ALL CURRENT SAFE
-              </button>
-            </div>
-          </div>
+          )}
         </ModuleInput>
       }
       answers={
         <>
+          {gridData.length > 0 && <StrikeNote id="mines" strikes={tooHigh} />}
+          {gridData.length > 0 && (strikes > 0 || tooHigh > 0) && (
+            <div className="strike-pick">
+              <span>{strikes !== tooHigh ? <>⚠ The bomb has <b>{strikes}</b> strike{strikes === 1 ? '' : 's'} now: paste a new picture, or say what this one shows. </> : null}NUMBERS ON THIS PICTURE:</span>
+              {Array.from({ length: MAX_STRIKES + 1 }, (_, n) => (
+                <button key={n} type="button" className={`bg-btn ${tooHigh === n ? 'active' : ''}`} aria-pressed={tooHigh === n} onClick={() => changeTooHigh(n)}>{n ? `${n} TOO HIGH` : 'NORMAL'}</button>
+              ))}
+            </div>
+          )}
           <AnswerPanel
             label={stampTitle}
             stats={stampStats}

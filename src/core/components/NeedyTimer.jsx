@@ -38,7 +38,7 @@ export function playBeep() {
 const hasNotifications = () => typeof window !== 'undefined' && 'Notification' in window;
 const notifyPermission = () => (hasNotifications() ? Notification.permission : 'unsupported');
 
-// Whichever ▶ starts the bomb's clock (this button, the top bar's timer, Batteries' ▶ 8:00) does what
+// Whichever ▶ starts the bomb's clock (the top bar's timer, Batteries' ▶ 8:00) does what
 // the browser only allows from a press: start the beep's audio and ask once for notifications.
 setNeedyArm((beep) => {
   if (beep) prepareBeep();
@@ -68,17 +68,17 @@ function showNotification(leadMs) {
 }
 
 /**
- * Play/stop button for the bomb's side (needy) modules: while running, a reminder pops up a few
+ * The countdown for the bomb's side (needy) modules: while the timer runs, a reminder pops up a few
  * seconds before every 30-second mark of the bomb (Settings; 5 s unless changed), as a system
  * notification (asked for on the first press), or as a toast in the page when notifications are
- * blocked or unsupported. It runs on the bomb's clock (bombClock.js): ▶ here starts the top bar's
- * timer at 8:00 too, ▶ there starts this, and ■ on either stops both. The 30-second marks count from
+ * blocked or unsupported. It runs on the bomb's clock (bombClock.js): the top bar's ▶ TIMER
+ * starts it and ■ stops it (its own button did exactly the same until 2026-12-31). The 30-second marks count from
  * the bomb's 8:00, so a timer re-synced mid-game ("6:42") moves the reminders with it. Time is
  * measured from the start, not by counting ticks, so a throttled background tab doesn't drift.
  */
 export function NeedyTimer() {
   const { showToast } = useToast();
-  const { clock, running, start, stop } = useBombClock();
+  const { clock, running } = useBombClock();
   const startedAt = bombStartedAt(clock);
   const now = useNow(running, 250);
   const [permission, setPermission] = useState(notifyPermission);
@@ -124,23 +124,16 @@ export function NeedyTimer() {
   const left = Math.ceil((INTERVAL_MS - (elapsed % INTERVAL_MS)) / 1000);
   const notifying = permission === 'granted';
 
-  const toggle = () => (running ? stop() : start());
-
-  const title = running
-    ? `Stop the needy reminder and the bomb timer${notifying ? '' : ' — notifications are off for this page, so the reminder shows here as a pop-up instead (allow notifications in the browser\'s site settings to get them over other windows)'}`
-    : `Press as the bomb starts: reminds you to check the needy modules ${leadMs / 1000} seconds before every 30-second mark (as a notification${beepSetting === 'on' ? ', with a beep' : ''}) and starts the bomb timer at 8:00`;
+  // the timer's ▶ / ■ next to it starts and stops both, so there is nothing to show until it runs
+  if (!running) return null;
 
   return (
-    <button
-      type="button"
-      className={`needy-timer-btn ${running ? 'running' : ''}`}
-      onClick={toggle}
-      aria-pressed={running}
-      title={title}
+    <span
+      className="needy-left"
+      title={`Reminds you to check the needy modules ${leadMs / 1000} seconds before every 30-second mark${notifying ? ' (as a notification)' : ' — notifications are off for this page, so the reminder shows here as a pop-up instead (allow notifications in the browser\'s site settings to get them over other windows)'}. ■ on the timer stops it too.`}
     >
-      <span className="needy-timer-icon" aria-hidden="true">{running ? '■' : '▶'}</span>
-      <span>{running ? `NEEDY 0:${String(left).padStart(2, '0')}` : 'NEEDY REMINDER'}</span>
-      {running && !notifying && <span aria-label="notifications off">🔕</span>}
-    </button>
+      NEEDY 0:{String(left).padStart(2, '0')}
+      {!notifying && <span aria-label="notifications off"> 🔕</span>}
+    </span>
   );
 }

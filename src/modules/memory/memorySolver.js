@@ -1,3 +1,5 @@
+import { stepRing, ruleStrikes } from '../../core/strikeRules.js';
+
 // Memory: 5 stages. Each stage shows a display number (1–4) and four buttons labelled 1–4 in some
 // order. The Helper's manual has one rule per stage and display; a rule names
 //   - a position ("the button in the second position", counted left → right),
@@ -130,4 +132,16 @@ export function stageAfterPicture(h, shown, key, lit) {
     return h;
   }
   return press && key !== shown.key ? [...h, press] : h;
+}
+
+/**
+ * solveMemoryStage's press after `strikes` strikes: that many buttons further to the right, after the 4th
+ * comes the 1st, with that button's own label. The rule's label alone isn't enough then: the four
+ * labels are needed to know where it is.
+ */
+export function movePress(r, labels, strikes = 0) {
+  if (!r || r.error || !ruleStrikes(strikes)) return r;
+  if (!r.pos) return { ...r, label: null, needLabels: true };
+  const pos = stepRing(r.pos - 1, strikes, 4) + 1;
+  return { ...r, pos, label: Array.isArray(labels) ? Number(labels[pos - 1]) : null };
 }

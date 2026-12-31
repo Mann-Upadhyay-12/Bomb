@@ -4,6 +4,57 @@ Newest first. Dates are when the work was committed. Both games also show a shor
 players under About → CHANGELOG: Heist's in `src/heist/heistMarkup.html` (its v1.27 is this
 session's), the bomb app's in `src/core/bombChangelog.js`. Add a line there when a change ships.
 
+## 2026-12-31 — Phones: the top bar with the ROOM button
+
+- On the website the ROOM button pushed the phone header into three uneven rows. Level, timer, New game and ROOM now share
+  the first row, strikes and serial (and the needy countdown) go below; the timer button is just ▶ there. `styles/page.css`.
+  **Needs a deploy.**
+
+## 2026-12-31 — Picture links: found in any paste, and a reason when one fails
+
+- `src/utils/links.js`: `linkInText` finds picture links in pasted text (alone, several, in markup, among words, without
+  https://); `linkProblem` works out why one failed. Discord answers 404 without a CORS header to expired and to deleted
+  files alike, so it goes by the link's own `ex=` time and a request to a public Discord picture.
+- A picture link pasted with the cursor in SERIAL, the timer, a number box … loads (it used to go into the box, silently).
+  Dialogs (Room, ⚑ report) keep theirs. A paste with nothing usable in it says so.
+- `Dropzone.jsx`: pictures reach the module in the order they were pasted (a slow first link used to replace the second);
+  the same link pasted again restarts it; TRY AGAIN; the second attempt has a time limit (it had none: "Downloading…" could stay).
+- Phones: 📋 paste in the manual bar no longer breaks links with `__` in them; keyboards that insert a link in pieces work.
+- Heist says the same reasons. `tests/links.test.js`. **Needs a deploy.**
+
+## 2026-12-31 — Bomb: Astrology's "23 stars" label isn't counted as stars
+
+- The module writes its star count in the sky's top-left corner; the letters added 7 stars (23 read as 30).
+  `starLabelBox` in `astrologyVision.js` finds the label's box and leaves it out. Pictures without it are read as before.
+- The label is shown next to the counted number. It is not read: only the digits 2 and 3 have been seen so far.
+- Real picture: `tests/fixtures/astrology_defuser_23_label.png`. **Needs a deploy.**
+
+## 2026-12-31 — Bomb: the page's look, decluttered to match Heist
+
+- Order is Heist's: header box, title, answer, buttons, drop box, details, folded extras. A single module now has
+  its answer above the drop box (`ModuleLayout.jsx`); several copies keep drop box left, answer right.
+- `src/styles/page.css` (loaded after the modules, before the skins) holds the shared look: one box per thing, the accent
+  only on the open tab, the answer and what needs doing. Page column 980px, also with several copies (was 1250).
+- `.bomb-head` (App.jsx) wraps the top bar and the tabs. The level banner became "✕ LEAVE LEVEL" next to the tabs.
+- Timer: the clock itself is the box to type in; ▶ also starts the needy reminder, whose own button is gone.
+- HOW MANY is a menu (was nine buttons) and shares the title's line with the manual.
+- Duplicates removed: serial fields in Button, Wires, Complex Wires, Bluescreen, Simon and Laundry (the top bar has it),
+  second clear / reset buttons in Chess, Cube, Search, Switches and Mines, Mines' counters, Wire Sequence's stage tabs.
+- Yuza, Dixie and Cyberpunk style the header box instead of each pill in it. Heist is unchanged. **Needs a deploy.**
+
+## 2026-12-31 — Bomb: strikes change the answers; Simon's table by strikes
+
+- STRIKES 0 / ✗ / ✗✗ in the top bar (`StrikeBar.jsx`) replaces the ✗ / ↶ buttons on the running timer. The count is
+  kept with the clock (`bombClock.js`, `useStrikes`), also while it is stopped, and rooms share it.
+- `src/core/strikeRules.js`: the game's rule for each module and the line shown above its answer (`StrikeNote.jsx`).
+  `STRIKE_RULES` in `gameRules.js` switches them all off.
+- A whole-bomb picture sets the count from the ✗ panel at its top (`src/core/level/strikeVision.js`); a picture
+  without the panel leaves it alone. Checked on a real picture with 0 strikes; 1 and 2 only on repainted ones.
+- Simon: the 6-row table (vowel × 0 / 1 / 2 strikes) is read and gives one answer. The 4-row odd / even one still works.
+- Blackjack: with the House drawing to 18 or 19, hit and stand are worked out instead of taken from basic strategy.
+- Limbo only shows the rule: the app gives a key there, not a frequency.
+- `tests/strikes.test.js`. **Needs a deploy.**
+
 ## 2026-12-31 — Bomb: the game's Paperfix patch
 
 - `src/core/gameRules.js` holds what changed as switches; the code for the old rules is kept (blunders, key signatures,
@@ -12,7 +63,7 @@ session's), the bomb app's in `src/core/bombChangelog.js`. Add a line there when
   → no answer. Mines: 10 mines. Word Search: rows and columns only. Morse: the word as sent, one panel.
   Piano: no key field, no key applied. Chess: no blunder search; auto-copy when only one side has a checkmate.
 - Laundry (`LEVEL_ONLY_MODULES`) is out of the picker and its settings, still in Generate Level and in levels.
-- Strikes: ✗ on the running timer takes 1:00, then 2:00 off; kept with the clock, so rooms and Batteries follow.
+- Strikes: the first takes 1:00 off the running timer, the second 2:00; kept with the clock, so rooms and Batteries follow.
 - No change needed: Pipes 4×4 (any grid is read), Limbo's 14 shuffles, Bluescreen's 50%.
 - Not checked on real pictures yet: 6×6 mazes, 4×4 Pipes, Astrology with its star count shown (white digits in the
   sky could be counted as stars). **Needs a deploy.**
@@ -22,11 +73,56 @@ session's), the bomb app's in `src/core/bombChangelog.js`. Add a line there when
 - Phone number keypads have no ":". The three timer boxes (top bar, Generate Level, Batteries) now put it in before the
   last two digits: 642 → 6:42 (`typeClock`, `parseClock` in `src/core/bombClock.js`). **Needs a deploy.**
 
+## 2026-12-28 — Bomb: Symbols reads its card from a whole-bomb picture
+
+- Symbols wasn't in `BOARD_READS` (`src/core/level/boardDrop.js`), so a board picture never gave it its card. The
+  keypad reader needed no change. Checked on a real board: `tests/fixtures/bomb_overview_9c.png`. **Needs a deploy.**
+
 ## 2026-12-27 — Heist: guards, wealth, time and lives on the buildings
 
 - The three building cards and the line above the map show what the picture's bars say (`readSelection`:
   `guards`, `wealth`, `minutes`, `difficulty`, `lives`). The numbers are measured from the bar lengths.
 - `tests/heistMap.test.js`: building picture, outlines, floor matching and merging, on real pictures.
+
+## 2026-12-27 — Heist auto-send 1.9: faster
+
+- The picture is downloaded from the moment Discord asks for it, not after Discord has it, and the connection to the
+  picture server stays open while puzzles keep coming. In the 1.7 logs the download was ~0.6 s, most of the wait.
+- Log: `ms.download` (time spent waiting for the picture) and `total` (from Discord showing it to the answer copied).
+
+## 2026-12-27 — Heist settings usable on phones
+
+- The row of tabs made the whole page 672 px wide on a 390 px phone, so buttons were off screen and taps missed.
+  Tabs are now a grid, switches and fields full width. **Needs a deploy.**
+
+## 2026-12-27 — Heist on phones: paste a link and it loads
+
+- A paste box on the page (`#pasteBox`), like the bomb app's: tap, paste, done. It replaces the paste window (box,
+  LOAD LINK, clipboard and gallery buttons). 📋 next to it reads the clipboard where the browser allows it.
+- A link pasted into the reading's text box loads as the picture. **Needs a deploy.**
+
+## 2026-12-27 — Heist auto-send 1.8: Caesar posted as sort / braille
+
+- Discord posts Caesar (and Chinese) puzzles as `vanguard-sort` / `vanguard-braille`. The file name decided which
+  instruction counted, so the Caesar shift was read and dropped, or never read. Now the app says which puzzle it is.
+- Chinese no longer waits ~2.5 s for an instruction it doesn't need.
+
+## 2026-12-27 — Heist auto-send 1.7: version in the popup
+
+- The toolbar popup shows the loaded version next to the name, to check that a refresh worked.
+
+## 2026-12-24 — Heist auto-send 1.6: Color Text and Caesar read reliably
+
+- Color Text's picture was never found on screen (its rows aren't mostly white), so the colour was only read when
+  the text happened to be in the lower half. Pictures are now followed by their white margins (`findPanels`).
+- The downloaded picture is compared with the ones on screen (`matchPanel`) and only the text above that one is
+  read, with up to 4 looks: a Caesar painted late no longer gets the previous puzzle's shift.
+- The instruction is read first and tells the app the puzzle type. Color Text is copied only when the number of
+  words matches "all 3 words". Shift `1` read as `|`, `!`, `[`, `]` is understood.
+- Log: skipped pictures are listed with the reason, a full storage no longer stops it, the popup says when it saved.
+- One reader for all browsers, `reader.js` (the Chromium build had its own copy).
+- App: pictures from the extension no longer auto-copy the page's own default answer (Caesar: left shift), which
+  could replace the right one on the next click in that tab. **Needs a deploy.**
 
 ## 2026-12-23 — Heist: screenshots find their floor, no old player dots
 

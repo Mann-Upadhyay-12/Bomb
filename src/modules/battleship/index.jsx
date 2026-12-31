@@ -1,11 +1,14 @@
 import React, { useMemo, useState } from 'react';
 import { analyzeBattleship, parseBattleshipText, cellName, colLetter, parseCell, SAMPLE_MANUAL } from './battleshipSolver.js';
 import { useAppState } from '../../core/AppStateContext.jsx';
+import { useStrikes } from '../../core/bombClock.js';
+import { strikeFlips } from '../../core/strikeRules.js';
 import { useClipboard } from '../../core/useClipboard.js';
 import { useAnswerGate } from '../../core/useAnswerGate.js';
 import { ModuleLayout } from '../../core/components/ModuleLayout.jsx';
 import { ModuleInput } from '../../core/components/ModuleInput.jsx';
 import { AnswerPanel } from '../../core/components/AnswerPanel.jsx';
+import { StrikeNote } from '../../core/components/StrikeNote.jsx';
 import { CopyLines } from '../../core/components/CopyLines.jsx';
 import { WorkingPanel } from '../../core/components/WorkingPanel.jsx';
 import { useCardState } from '../../core/room/useCardState.js';
@@ -18,6 +21,10 @@ const pct = p => (p >= 0.995 ? '100' : p < 0.005 ? '0' : String(Math.round(p * 1
 
 export function BattleshipModule({ isActive = true }) {
   const uid = React.useId();
+  // at 1 strike the module says Hit for a miss and Miss for a hit. The board keeps what is really there,
+  // turned around as it's reported, so marks made before a strike stay right
+  const lies = strikeFlips(useStrikes());
+  const really = (said) => (lies ? (said === 'hit' ? 'miss' : 'hit') : said);
   const { copyOnDecode, setLastCopyString } = useAppState();
   const { copy } = useClipboard();
   const answerChanged = useAnswerGate();
@@ -71,7 +78,8 @@ export function BattleshipModule({ isActive = true }) {
           const i = parseCell(s.cell, cols, rows);
           if (i < 0) continue;
           const at = next.findIndex(x => x.i === i);
-          if (at >= 0) next[at] = { i, result: s.result }; else next.push({ i, result: s.result });
+          // turned around now: a shot already on the board may be from before the strike, so it stays
+          if (at >= 0) { if (!lies) next[at] = { i, result: s.result }; } else next.push({ i, result: really(s.result) });
         }
         return next;
       });
@@ -166,15 +174,16 @@ export function BattleshipModule({ isActive = true }) {
       }
       answers={
         <>
+          {fleet.length > 0 && <StrikeNote id="battleship" />}
           <AnswerPanel label="FIRE AT" stats={stats} answers={answers} copyValue={answer && !res.done ? answer : null} placeholder={placeholder} />
           {/* the shot report and the board in one panel, like the other modules' boards */}
           {((res.ok && !res.done && target >= 0) || fleet.length > 0) && (
           <div className="btn-config bs-panel">
           {res.ok && !res.done && target >= 0 && (
             <div className="bs-report">
-              <span>{targetName} was a</span>
-              <button type="button" className="bs-hit-btn" onClick={() => mark(target, 'hit')}>💥 HIT</button>
-              <button type="button" className="bs-miss-btn" onClick={() => mark(target, 'miss')}>🌊 MISS</button>
+              <span>{lies ? `The module says ${targetName} was a` : `${targetName} was a`}</span>
+              <button type="button" className="bs-hit-btn" onClick={() => mark(target, really('hit'))}>💥 HIT</button>
+              <button type="button" className="bs-miss-btn" onClick={() => mark(target, really('miss'))}>🌊 MISS</button>
               <span className={`bs-wait ${waitLeft ? 'busy' : ''}`}>
                 {waitLeft ? `⏳ wait ${waitLeft}s before the next shot` : lastShotAt ? '✓ the defuser can fire' : ''}
               </span>
@@ -212,7 +221,7 @@ export function BattleshipModule({ isActive = true }) {
           )}
           {fleet.length > 0 && (
             <div className="bs-note">
-              Click a cell to mark it: once = <b>miss</b> •, twice = <b>hit</b> ✕, three times = clear. Numbers are each cell's chance (%) of holding a ship.
+              Click a cell to mark it: once = <b>miss</b> •, twice = <b>hit</b> ✕, three times = clear.{lies ? ' With 1 strike, mark what is really there: the opposite of what the module says.' : ''} Numbers are each cell's chance (%) of holding a ship.
               {' '}{shots.length} shot{shots.length === 1 ? '' : 's'} · {hits} hit{hits === 1 ? '' : 's'} of {fleetCells} ship cells.
             </div>
           )}

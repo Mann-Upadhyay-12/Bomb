@@ -12,6 +12,8 @@ import {
 import { Dropzone } from '../../core/Dropzone.jsx';
 import { manualBoxPaste } from '../../core/airPaste.js';
 import { useAppState } from '../../core/AppStateContext.jsx';
+import { useStrikes } from '../../core/bombClock.js';
+import { strikeFlips } from '../../core/strikeRules.js';
 import { useToast } from '../../core/ToastContext.jsx';
 import { useClipboard } from '../../core/useClipboard.js';
 import { useAnswerGate } from '../../core/useAnswerGate.js';
@@ -20,6 +22,7 @@ import { useInstance } from '../../core/InstanceContext.jsx';
 import { WireseqWorking } from './working.jsx';
 import { readWireManual, wireManualText, isWireManual } from './wireseqManual.js';
 import { ReportButton } from '../../core/components/ReportButton.jsx';
+import { StrikeNote } from '../../core/components/StrikeNote.jsx';
 
 const STAMP = '# read from the manual picture';
 
@@ -56,7 +59,7 @@ export function WireseqModule({ isActive = true }) {
   const [rulesText, setRulesText] = useSharedSetting('bombvision_wireseq_rules_v4', WS_DEFAULT_MANUAL);
   const rules = React.useMemo(() => wsParseManual(rulesText), [rulesText]);
 
-  const perStage = wsSolveAll(stages, rules);
+  const perStage = wsSolveAll(stages, rules, strikeFlips(useStrikes()));
   const results = perStage[active];
   const panel = stages[active];
   const panelNo = active + 1;
@@ -270,20 +273,9 @@ export function WireseqModule({ isActive = true }) {
   const upto = wsCountsBefore(stages, active + 1); // occurrences up to and including this stage
   const preview = previews[active] || thumbs[active];
 
-  // Same layout as the standalone wireseq.html: stage tabs, screenshot, CUT THESE, chips, counts
+  // Same layout as the standalone wireseq.html: screenshot, stage strip, CUT THESE, chips, counts
   return (
     <div className={`wsq ${inst && inst.multi ? 'compact' : ''}`}>
-      <div className="wsq-head">
-        <span className="wsq-badge">STAGE {panelNo} / {WS_STAGES}</span>
-        <div className="wsq-tabs">
-          {perStage.map((rs, i) => (
-            <button key={i} type="button"
-              className={`wsq-tab ${i === active ? 'on' : ''} ${stages[i].some(w => w.c && w.d) ? 'has' : ''}`}
-              onClick={() => goTo(i)}>Stage {i + 1}</button>
-          ))}
-        </div>
-      </div>
-
       <div className="wsq-body">
         <div className="wsq-left">
           <Dropzone
@@ -316,6 +308,7 @@ export function WireseqModule({ isActive = true }) {
         </div>
 
         <div className="wsq-right">
+          {filled && <StrikeNote id="wireseq" />}
           <div className="wsq-stamp" role="button" tabIndex={0} title="Click to copy"
             onClick={() => { if (copyFormatted) { copy(copyFormatted); showToast(`COPIED: ${copyFormatted}`); } }}>
             <div className="wsq-stamp-lbl">CUT THESE</div>

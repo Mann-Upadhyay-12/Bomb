@@ -1,20 +1,13 @@
 import React, { useEffect, useRef } from 'react';
 import { useAppState } from '../../core/AppStateContext.jsx';
 import { PasteBox } from '../../core/Dropzone.jsx';
+import { StrikeNote } from '../../core/components/StrikeNote.jsx';
 import { mountChess63 } from './chess63Core.js';
 
-// Markup of public/chess63.html (the original script fills and updates it)
+// Markup of public/chess63.html (the original script fills and updates it),
+// without its title and tab: the page has both already
 const MARKUP = `
 <div class="page">
-  <div class="header-nav">
-    <div class="eyebrow">HEIST BOMB SOLVER — CHESS BATCH</div>
-    <div class="toggle">
-      <span class="tbtn active">♔♚ CHESS BATCH (5-IN-1)</span>
-    </div>
-  </div>
-
-  <h1 class="c63-h1">Chess Solver (5-Bomb Batch)</h1>
-
   <!-- Step 1: Batch Upload Section -->
   <div class="card">
     <div class="title">
@@ -119,6 +112,7 @@ export const Chess63Module = React.memo(function Chess63Module() {
 
   return (
     <div className="c63-wrap">
+      <StrikeNote id="chess" />
       <div className="c63-phone">
         <PasteBox onSource={src => api.current && api.current.loadSource(src)} />
       </div>

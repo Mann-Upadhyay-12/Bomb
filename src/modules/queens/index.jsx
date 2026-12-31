@@ -1,13 +1,17 @@
 import React, { useState } from 'react';
-import { solveQueensPuzzle } from './queensSolver.js';
+import { solveQueensPuzzle, queenSquare } from './queensSolver.js';
 import { parseQueensRegionsFromImage } from './queensVision.js';
 import { useAppState } from '../../core/AppStateContext.jsx';
+import { useStrikes } from '../../core/bombClock.js';
+import { useAnswerGate } from '../../core/useAnswerGate.js';
+import { strikeFlips } from '../../core/strikeRules.js';
 import { useToast } from '../../core/ToastContext.jsx';
 import { useClipboard } from '../../core/useClipboard.js';
 import { Dropzone } from '../../core/Dropzone.jsx';
 import { ModuleLayout } from '../../core/components/ModuleLayout.jsx';
 import { ModuleInput } from '../../core/components/ModuleInput.jsx';
 import { AnswerPanel } from '../../core/components/AnswerPanel.jsx';
+import { StrikeNote } from '../../core/components/StrikeNote.jsx';
 import { CopyLines } from '../../core/components/CopyLines.jsx';
 import { WorkingPanel } from '../../core/components/WorkingPanel.jsx';
 import { QueensWorking } from './working.jsx';
@@ -21,6 +25,25 @@ export function QueensModule({ isActive = true }) {
   const [queensMap, setQueensMap] = useState([]);
   const [previewUri, setPreviewUri] = useState('');
   const [previewMeta, setPreviewMeta] = useState('');
+  const answerChanged = useAnswerGate();
+
+  // at 1 strike rows count from bottom to top: only the squares' names change, not the solution
+  const upward = strikeFlips(useStrikes());
+  const coords = [];
+  if (queensMap.length) {
+    for (let c = 0; c < 8; c++) {
+      for (let r = 0; r < 8; r++) {
+        if (queensMap[r][c]) coords.push(queenSquare(r, c, upward));
+      }
+    }
+  }
+  const answer = coords.join(' ');
+  React.useEffect(() => {
+    const fresh = answerChanged(answer); // false when only isActive changed
+    if (!isActive) return;
+    setLastCopyString(answer);
+    if (copyOnDecode && fresh && coords.length === 8) copy(answer);
+  }, [answer, isActive]);
 
   const handleImage = (img, dataUri, fileBlob) => {
     setPreviewUri(dataUri);
@@ -39,22 +62,6 @@ export function QueensModule({ isActive = true }) {
       }
     }
     setQueensMap(newMap);
-
-    const coords = [];
-    for (let c = 0; c < 8; c++) {
-      for (let r = 0; r < 8; r++) {
-        if (newMap[r][c]) coords.push(String.fromCharCode(65 + c) + (r + 1));
-      }
-    }
-    const lastCopy = coords.join(' ');
-
-    if (isActive) {
-      setLastCopyString(lastCopy);
-
-      if (copyOnDecode && coords.length === 8) {
-        copy(lastCopy);
-      }
-    }
   };
 
   const handleSample = () => {
@@ -79,15 +86,6 @@ export function QueensModule({ isActive = true }) {
       }
     }
     setQueensMap(newMap);
-    const resolvedCoords = [];
-    for (let c = 0; c < 8; c++) {
-      for (let r = 0; r < 8; r++) {
-        if (newMap[r][c]) resolvedCoords.push(String.fromCharCode(65 + c) + (r + 1));
-      }
-    }
-    const lastCopy = resolvedCoords.join(' ');
-    setLastCopyString(lastCopy);
-    if (copyOnDecode && resolvedCoords.length === 8) copy(lastCopy);
     showToast('SAMPLE QUEENS BOARD LOADED ✓');
   };
 
@@ -106,25 +104,7 @@ export function QueensModule({ isActive = true }) {
       row.map((cell, ci) => (ri === r && ci === c ? !cell : cell))
     );
     setQueensMap(updatedMap);
-
-    const coords = [];
-    for (let col = 0; col < 8; col++) {
-      for (let row = 0; row < 8; row++) {
-        if (updatedMap[row][col]) coords.push(String.fromCharCode(65 + col) + (row + 1));
-      }
-    }
-    const lastCopy = coords.join(' ');
-    setLastCopyString(lastCopy);
   };
-
-  const coords = [];
-  if (queensMap.length) {
-    for (let c = 0; c < 8; c++) {
-      for (let r = 0; r < 8; r++) {
-        if (queensMap[r][c]) coords.push(String.fromCharCode(65 + c) + (r + 1));
-      }
-    }
-  }
 
   const copyItems = [];
   if (coords.length > 0) {
@@ -169,6 +149,8 @@ export function QueensModule({ isActive = true }) {
         />
       }
       answers={
+        <>
+        {coords.length > 0 && <StrikeNote id="queens" />}
         <AnswerPanel
           label="SOLVED QUEEN COORDINATES"
           stats={stampStats}
@@ -176,6 +158,7 @@ export function QueensModule({ isActive = true }) {
           copyValue={coords.join(' ')}
           placeholder={regionGrid.length ? 'NO VALID SOLUTION — CHECK REGIONS' : '— — —'}
         />
+        </>
       }
       copylines={<CopyLines items={copyItems} />}
       working={
@@ -186,6 +169,7 @@ export function QueensModule({ isActive = true }) {
             regionGrid={regionGrid}
             queensMap={queensMap}
             onCellToggle={handleCellToggle}
+            upward={upward}
           />
         </WorkingPanel>
       }

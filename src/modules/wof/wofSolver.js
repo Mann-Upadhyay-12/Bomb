@@ -1,6 +1,7 @@
 // Pure Who's on First manual parser, fuzzy word matcher, and solving logic
 
 import { discordPlain } from '../../utils/discordText.js';
+import { stepRing } from '../../core/strikeRules.js';
 export const DEFAULT_RULES = `Step 1. The display word tells you which button label to ask for:
 
     top left: NOTHING, READ, IDK, NOT, THEY'RE, YOU, YOUR
@@ -116,10 +117,12 @@ export function mergeWofManual(prevText, pasted) {
   return rulesText(one ? P : O, two ? P : O);
 }
 
-export function solveCore(R, disp, btns) {
+/** strikes: each one moves the Step 1 position one further (after bottom right comes top left). */
+export function solveCore(R, disp, btns, strikes = 0) {
   if (!disp) return { ok: false, msg: 'SET THE DISPLAY WORD' };
-  const look = R.posOfWord[disp];
-  if (look === undefined) return { ok: false, msg: 'DISPLAY WORD NOT IN RULES' };
+  const said = R.posOfWord[disp];
+  if (said === undefined) return { ok: false, msg: 'DISPLAY WORD NOT IN RULES' };
+  const look = stepRing(said, strikes, POS_NAMES.length);
   if (btns.some(b => !b)) return { ok: false, look, msg: 'FILL IN ALL 6 BUTTONS' };
   const label = btns[look];
   const list = R.step2[label];

@@ -1,0 +1,240 @@
+/* The bomb page's shared look: the Heist page's order and calm (2026-12-31).
+   One narrow column: header box, title, answer, buttons, drop box, details, folded extras.
+   - One box per thing: no card around the module, no shadows on the boxes inside it.
+   - The accent colour marks the open tab, the answer and what still needs doing; labels are quiet.
+   - Nothing is said twice (the level, the serial, the manual).
+   Loaded after the modules' CSS (it evens out their panels) and before the skins (their colours win). */
+
+:root { color-scheme: dark; }
+[data-theme="parchment"] { color-scheme: light; }
+.page { max-width: min(980px, calc(100vw - 36px)); }
+
+/* ── Header: the bomb on the first line, the modules under it ── */
+.bomb-head {
+  background: var(--paper-raised); border: 1px solid var(--line); border-radius: 18px;
+  box-shadow: var(--shadow-out); padding: 6px; margin-bottom: 22px;
+}
+.top-bar-controls { margin: 0; gap: 4px 8px; padding: 2px 4px; }
+.top-bar-left, .top-bar-right { gap: 4px 6px; }
+.sidebar-toggle-btn, .newgame-btn, .room-bar-btn {
+  border-color: transparent; background: transparent; box-shadow: none; color: var(--ink-soft); padding: 7px 12px;
+}
+.sidebar-toggle-btn { color: var(--ink); max-width: 230px; text-transform: uppercase; }
+.sidebar-toggle-btn > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sidebar-toggle-btn.has-mission { background: transparent; border-color: transparent; color: var(--ink); }
+.sidebar-toggle-btn:hover, .newgame-btn:hover, .room-bar-btn:hover { border-color: var(--line); color: var(--ink); }
+
+.bomb-timer, .strike-bar, .serial-bar {
+  display: inline-flex; align-items: center; gap: 6px; min-width: 0; height: 32px; padding: 0 10px;
+  border-left: 1px solid var(--line);
+  font-family: ui-monospace, 'Cascadia Code', Consolas, monospace; font-size: 11.5px; font-weight: 700;
+  letter-spacing: .06em; color: var(--ink-soft); font-variant-numeric: tabular-nums;
+}
+.bomb-timer-btn {
+  display: inline-flex; align-items: center; gap: 7px; border: 0; background: none; color: var(--ink-soft);
+  cursor: pointer; font: inherit; letter-spacing: inherit; padding: 6px 2px;
+}
+.bomb-timer-btn:hover, .bomb-timer.running .bomb-timer-btn { color: var(--brass); }
+.needy-timer-icon { font-size: 10px; }
+.bomb-timer .bomb-timer-clock, .serial-bar input {
+  min-width: 0; border: 0; border-bottom: 1px solid transparent; outline: 0; border-radius: 0; background: transparent;
+  color: var(--ink); font: inherit; font-size: 14px; letter-spacing: .06em; padding: 3px 0 2px;
+}
+.bomb-timer .bomb-timer-clock { width: 5ch; text-align: center; cursor: text; }
+.bomb-timer .bomb-timer-clock:hover, .serial-bar input:hover { border-bottom-color: var(--line); }
+.bomb-timer .bomb-timer-clock:focus, .serial-bar input:focus { border-bottom-color: var(--brass); }
+.bomb-timer.running .bomb-timer-clock { color: var(--brass); }
+.bomb-timer-wait { font-size: 10.5px; color: var(--brass); }
+.needy-left {
+  font-family: ui-monospace, 'Cascadia Code', Consolas, monospace; font-size: 11px; font-weight: 700; letter-spacing: .06em;
+  color: var(--ink-soft); font-variant-numeric: tabular-nums; margin: 0 6px 0 -4px; white-space: nowrap;
+}
+.strike-bar { gap: 1px; }
+.strike-bar-label { margin-right: 5px; }
+.strike-bar.on .strike-bar-label { color: #E5534B; }
+.strike-bar-btn {
+  font: inherit; font-size: 12px; letter-spacing: 0; cursor: pointer; min-width: 26px; height: 24px; padding: 0 6px;
+  border: 0; border-radius: 999px; background: none; color: var(--ink-soft); opacity: .75;
+}
+.strike-bar-btn:hover { color: #E5534B; opacity: 1; }
+.strike-bar-btn.sel { color: var(--ink); background: var(--line); opacity: 1; }
+.strike-bar.on .strike-bar-btn.sel { color: #fff; background: #C73E37; }
+.serial-bar input { width: 12ch; letter-spacing: .08em; }
+.serial-bar input::placeholder { color: var(--ink-soft); opacity: .7; font-size: 11px; font-weight: 500; letter-spacing: .02em; }
+.serial-bar-facts { font-size: 10px; font-weight: 600; white-space: nowrap; opacity: .85; }
+.serial-bar-clear { border: 0; background: none; color: var(--ink-soft); cursor: pointer; width: 22px; height: 24px; font-size: 11px; padding: 0; }
+.serial-bar-clear:hover { color: var(--ink); }
+
+/* the tabs: Heist's row of pills, in the same box */
+.mode-toggle-wrapper { margin: 6px 0 0; padding-top: 6px; border-top: 1px solid var(--line); gap: 6px; }
+.mode-toggle-main { background: none; border: 0; border-radius: 0; box-shadow: none; padding: 0; flex: 1; min-width: 0; }
+.mode-btn-main { padding: 8px 14px; }
+.mode-toggle-wrapper > :empty { display: none; }
+.mode-tabs-row { display: flex; align-items: center; gap: 8px; }
+.mode-tabs-row:empty { display: none; }
+.clear-mission-btn {
+  flex: none; align-self: flex-start; border: 0; background: none; cursor: pointer; padding: 9px 10px; white-space: nowrap;
+  font: 600 10.5px ui-monospace, 'Cascadia Code', Consolas, monospace; letter-spacing: .06em; color: var(--ink-soft);
+}
+.clear-mission-btn:hover { color: var(--ink); }
+.module-finder, .mode-all-toggle { background: none; border-color: transparent; }
+.mode-all-toggle:hover, .mode-all-toggle.on { border-color: transparent; color: var(--ink); }
+
+/* ── Title, and the manual on the line under it ── */
+.module-head-bar { margin: 0 0 12px; }
+.module-head-bar h1 { font-size: 30px; letter-spacing: -.01em; }
+.mgroup { gap: 12px; }
+.mgroup-bar { display: flex; align-items: flex-start; gap: 6px 18px; flex-wrap: wrap; }
+.mgroup-bar:empty { display: none; }
+.mgroup-manual-bar { flex: 1 1 320px; min-width: 0; border: 0; border-radius: 0; background: none; padding: 0; }
+.mgroup-manual-line { min-height: 30px; font-size: 11.5px; }
+.mgroup-manual-name { color: var(--ink-soft); font-weight: 700; }
+.mgroup-manual-status { border: 0; padding: 0; font-weight: 700; }
+.mgroup-manual-debug { margin-left: 0; border-color: transparent; text-decoration: underline; text-underline-offset: 3px; padding: 2px 4px; }
+.mgroup-manual-debug:hover { border-color: transparent; }
+.mgroup-count {
+  margin-left: auto; border: 0; border-radius: 0; background: none; padding: 0; min-height: 30px;
+  font: 700 11px ui-monospace, 'Cascadia Code', Consolas, monospace; letter-spacing: .1em; color: var(--ink-soft);
+}
+.mgroup-count-select {
+  display: block; min-width: 0; padding: 4px 8px; font-size: 12.5px; border: 1px solid var(--line); border-radius: 8px;
+  color: var(--ink); background: var(--paper-raised);
+}
+/* manual line and HOW MANY share a row; the opened text box, walls and phone paste box go under it, full width */
+.mgroup-manual-bar { display: contents; }
+.mgroup-manual-bar > .mgroup-manual-line { flex: 1 1 0; }
+.mgroup-manual-bar > :not(.mgroup-manual-line) { order: 3; flex: 1 0 100%; min-width: 0; }
+.mgroup-count { order: 2; }
+/* a computer: that row sits at the right end of the title */
+@media (min-width: 900px) {
+  .mgroup-bar { margin-top: -44px; min-height: 30px; justify-content: flex-end; align-items: center; pointer-events: none; }
+  .mgroup-bar *, .mgroup-manual-line { pointer-events: auto; }
+  .mgroup-manual-bar { pointer-events: none; }
+  .mgroup-manual-bar > .mgroup-manual-line { flex: 0 1 auto; flex-wrap: nowrap; }
+  .mgroup-count { margin-left: 0; }
+}
+@media (min-width: 900px) { .mgroup-bar .mgroup-manual-tip { display: none; } } /* the drop box below says it too */
+/* one module: no card around it, the page is the card */
+.mgroup-single .mgroup-card { border: 0; border-radius: 0; padding: 0; background: none; box-shadow: none; }
+.mgroup-single .mgroup-card.drag { background: none; }
+.mgroup-cards .mgroup-card { border-width: 1px; }
+
+/* ── The answer: the one raised box ── */
+.stamp { padding: 20px 24px; margin-bottom: 14px; }
+.stamp-label, [data-theme="parchment"] .stamp-label { color: var(--ink-soft); }
+.stamp-word { min-height: 46px; }
+#mainView .stamp-word .ph { color: var(--ink-soft); opacity: .55; font-size: 17px; letter-spacing: .1em; }
+#mainView .stamp-word .ph.stamp-updating, #mainView .stamp-word .ph.bad { opacity: 1; }
+.stamp-hint { border: 0; background: none; padding: 0; opacity: .9; }
+.stamp-hint.copied, .stamp-hint.failed { border: 0; background: none; }
+.copy-lines-row { margin: 0 0 16px; }
+.copy-line-btn { background: none; border-radius: 999px; padding: 7px 14px; font-size: 12px; color: var(--ink-soft); }
+.copy-line-btn:hover { transform: none; background: none; color: var(--ink); }
+
+/* answers side by side, and rows the module puts under its answer */
+.chess-stamps, .pipes-stamps, .morse-stamps { margin-bottom: 14px; }
+.hm-outcomes, .hm-words { margin-bottom: 14px; }
+/* Simon and Wire Sequence draw their own answer box: same look as the stamp */
+.simon-ans-col, .simon-ans-col.auto, .wsq-stamp {
+  border: 1px solid var(--line); border-radius: 20px; padding: 16px 24px;
+  background: var(--paper-raised); box-shadow: var(--shadow-out);
+}
+.simon-ans-col.auto:not(:only-child) { border-color: var(--brass); } /* EVEN / ODD: the one that is copied */
+.simon-ans-head { flex-direction: row; justify-content: space-between; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.simon-ans-label, .wsq-stamp-lbl { font-size: 11px; font-weight: 700; letter-spacing: .16em; color: var(--ink-soft); }
+.wsq-stamp { text-align: left; }
+.wsq-stamp-main { justify-content: flex-start; }
+.wsq-stamp-main .ph { color: var(--ink-soft); opacity: .55; }
+.wsq-chips, .wsq-counts, .wsq-tools { justify-content: flex-start; }
+.wsq-strip-card { border-radius: 10px; }
+
+/* ── Buttons, drop box and the last picture ── */
+.controls { gap: 10px; margin-bottom: 2px; }
+.module-input-wrap { margin-bottom: 14px; }
+.copy-btn { border-width: 1px; }
+.dz-row { display: flex; gap: 12px; align-items: stretch; min-width: 0; }
+.dz-row > .dropzone { flex: 1; min-width: 0; }
+.dropzone { min-height: 118px; }
+.dz-row.has-preview .dropzone { min-height: 84px; }
+.dz-row.has-preview .dz-icon, .dz-row.has-preview .dz-sub { display: none; }
+.dz-row .preview-row.show { position: relative; flex: none; margin: 0; gap: 8px; align-items: center; }
+.dz-row .preview-row img { max-height: 84px; max-width: 160px; border-radius: 12px; display: block; }
+.dz-row .preview-row > span { display: none; } /* it named the picture that is right there */
+.dz-row .preview-clear-btn {
+  position: absolute; top: -7px; right: -7px; width: 22px; height: 22px; padding: 0; margin: 0; border-radius: 50%;
+  background: var(--paper-raised); border: 1px solid var(--line); color: var(--ink-soft); font-size: 10px; line-height: 1;
+}
+.dz-row .preview-clear-btn:hover { background: #EF5350; border-color: #EF5350; color: #fff; }
+
+/* what was read from it: a line, not a box */
+.module-hint { border: 0; background: none; border-radius: 0; padding: 0 2px; margin: 0; color: var(--ink-soft); }
+.module-hint.ok { color: var(--ink-soft); }
+.module-hint.bad { color: #F08A8A; }
+[data-theme="parchment"] .module-hint.bad { color: #B04A3A; }
+
+/* ── The modules' own panels: one flat box ── */
+[class$="-config"], [class*="-config "], .bat-timer, .board-container {
+  box-shadow: none;
+}
+.btn-config, .bal-config, .bat-config, .bs-config, .ld-config, .mines-config, .maze-config, .search-config, .password-config,
+.diagram-config, .switches-config, .piano-config, .knob-config, .logic-config, .complexwires-config, .wof-config {
+  border-radius: 14px; padding: 14px 16px; margin: 0;
+}
+.mines-config { gap: 10px; }
+.mines-history-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.btn-facts { display: flex; flex-wrap: wrap; gap: 8px 18px; }
+.btn-fact { flex-direction: row; align-items: center; gap: 8px; }
+.bj-q, .seg-label, .simon-lbl { color: var(--ink-soft); }
+.btn-fact > span { color: var(--ink-soft); font-size: 11px; letter-spacing: .1em; }
+.btn-facts .btn-fact input { width: 58px; padding: 6px 8px; text-align: center; }
+input[type="number"] { appearance: textfield; -moz-appearance: textfield; }
+input[type="number"]::-webkit-inner-spin-button, input[type="number"]::-webkit-outer-spin-button { appearance: none; margin: 0; }
+
+/* ── Folded extras: Heist's "▸ …" rows ── */
+.working-panel { box-shadow: none; margin: 0 0 12px; }
+.working-panel-header { background: none; border-bottom: 0; padding: 13px 18px; }
+.working-panel.expanded .working-panel-header { border-bottom: 1px solid var(--line); }
+.working-panel-toggle { color: var(--ink-soft); }
+.working-panel-title { font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; font-size: 13.5px; font-weight: 600; letter-spacing: 0; color: var(--ink); }
+.working-panel.collapsed .working-panel-legend { display: none; } /* the legend of a board that is folded away */
+.report-row { margin: 0 0 8px; }
+
+/* ── Phones ── */
+@media (max-width: 700px) {
+  .bomb-head { border-radius: 14px; margin-bottom: 16px; }
+  .top-bar-controls { padding: 0; }
+  .top-bar-left { display: contents; } /* MISSION, timer and New game on one line; strikes and serial on the next */
+  .top-bar-right { margin-left: auto; }
+  .needy-left, .strike-bar, .serial-bar { order: 2; }
+  .needy-left { margin: 0 0 0 8px; }
+  .strike-bar, .serial-bar { padding: 0 6px; }
+  .sidebar-toggle-btn, .newgame-btn, .room-bar-btn { padding: 7px 6px; }
+  .bomb-timer { padding: 0 4px; }
+  /* ▶ 8:00 says it: without the word, MISSION, the timer, NEW GAME and ROOM fit on one line */
+  .bomb-timer-btn > span:not(.needy-timer-icon) { display: none; }
+  .bomb-timer-btn { padding: 6px 4px; }
+  .top-bar-right { flex-wrap: nowrap; gap: 2px; }
+  .sidebar-toggle-btn { max-width: 130px; }
+  .top-bar-controls { gap: 4px; }
+  .bomb-timer, .strike-bar, .serial-bar { border-left: 0; }
+  .mode-select { flex: 1; min-width: 0; width: auto; border-width: 1px; border-color: var(--line); padding: 10px 12px; }
+  .clear-mission-btn { align-self: center; }
+  .mode-finder-row { display: none; } /* the dropdown is the picker here */
+  .stamp { padding: 16px; }
+  .module-head-bar h1 { font-size: 26px; }
+  .dz-row .preview-row img { max-width: 96px; }
+}
+
+.switches-config .password-rows-field { height: 66px; min-height: 0; }
+
+/* ── Several copies: only the paste target is lit ── */
+.mgroup-cards .controls { justify-content: flex-start; }
+.mgroup-cards .password-rows-field { height: 84px; min-height: 0; }
+.mgroup-cards .simon-ans-col, .mgroup-cards .wsq-stamp { padding: 10px 14px; border-radius: 16px; }
+.mgroup-cards .mgroup-card-n { color: var(--ink-soft); }
+.mgroup-cards .mgroup-card.selected .mgroup-card-n { color: var(--brass); }
+.module-layout-right .module-layout-controls .controls, .module-layout-flank-foot .module-layout-controls .controls { justify-content: flex-start; }
+
+/* the 5-chess window is part of the page, not a page of its own */
+.c63 { background: none; padding: 0; border-radius: 0; }
+.c63 .page { padding: 0; margin: 0; }

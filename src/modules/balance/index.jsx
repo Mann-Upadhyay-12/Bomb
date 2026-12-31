@@ -3,6 +3,7 @@ import { preWarmOCR } from '../search/searchOCR.js';
 import { balanceEquation, SAMPLE_EQUATION } from './balanceSolver.js';
 import { readEquationImage } from './balanceVision.js';
 import { useAppState } from '../../core/AppStateContext.jsx';
+import { useStrikes } from '../../core/bombClock.js';
 import { useToast } from '../../core/ToastContext.jsx';
 import { useClipboard } from '../../core/useClipboard.js';
 import { useAnswerGate } from '../../core/useAnswerGate.js';
@@ -11,6 +12,7 @@ import { useCardState } from '../../core/room/useCardState.js';
 import { ModuleLayout } from '../../core/components/ModuleLayout.jsx';
 import { ModuleInput } from '../../core/components/ModuleInput.jsx';
 import { AnswerPanel } from '../../core/components/AnswerPanel.jsx';
+import { StrikeNote } from '../../core/components/StrikeNote.jsx';
 import { CopyLines } from '../../core/components/CopyLines.jsx';
 import { WorkingPanel } from '../../core/components/WorkingPanel.jsx';
 import { BalanceWorking } from './working.jsx';
@@ -32,7 +34,10 @@ export function BalanceModule({ isActive = true }) {
   const [previewUri, setPreviewUri] = useState('');
 
   const result = equation.trim() ? balanceEquation(equation) : null;
-  const answer = result && result.ok ? result.answer : '';
+  // each strike adds 1 to every coefficient
+  const strikes = useStrikes();
+  const entered = result && result.ok ? result.coefficients.map((c) => String(Number(c) + strikes)) : [];
+  const answer = !entered.length ? '' : strikes ? entered.join(' ') : result.answer;
 
   useEffect(() => {
     const fresh = answerChanged(answer); // false when only isActive changed
@@ -89,7 +94,7 @@ export function BalanceModule({ isActive = true }) {
   }
 
   const stampStats = result && result.ok
-    ? `${result.species.length} SPECIES · ${result.elements.length} ELEMENTS${result.ambiguous ? ' · ⚠ MULTIPLE SOLUTIONS' : ''}`
+    ? `${strikes ? `REAL: ${result.answer} · ` : ''}${result.species.length} SPECIES · ${result.elements.length} ELEMENTS${result.ambiguous ? ' · ⚠ MULTIPLE SOLUTIONS' : ''}`
     : 'LEFT → RIGHT, INCLUDING 1';
 
   const placeholder = busy ? '📷 READING…'
@@ -147,13 +152,16 @@ export function BalanceModule({ isActive = true }) {
         </ModuleInput>
       }
       answers={
+        <>
+        {answer && <StrikeNote id="balance" />}
         <AnswerPanel
           label="COEFFICIENTS (LEFT TO RIGHT)"
           stats={stampStats}
-          answers={answer ? result.coefficients.map(String) : []}
+          answers={entered}
           copyValue={answer}
           placeholder={placeholder}
         />
+        </>
       }
       copylines={<CopyLines items={copyItems} />}
       working={

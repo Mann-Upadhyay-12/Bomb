@@ -76,10 +76,6 @@
   font-family: ui-monospace, Consolas, monospace; font-size: 11px; color: var(--ink-soft); }
 .mgroup-count { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; border: 1px solid var(--line); border-radius: 12px;
   padding: 8px 12px; background: var(--paper-raised); }
-.mgroup-count-btn { width: 32px; height: 30px; border-radius: 7px; border: 1px solid var(--line); background: transparent; color: var(--ink);
-  font-family: ui-monospace, Consolas, monospace; font-weight: 700; cursor: pointer; }
-.mgroup-count-btn:hover { border-color: var(--brass); }
-.mgroup-count-btn.on { background: var(--brass); color: #121419; border-color: var(--brass); }
 .mgroup-card { border: 1.5px solid var(--line); border-radius: 16px; padding: 14px; transition: border-color .12s, box-shadow .12s; }
 .mgroup-card.selected { border-color: var(--brass); box-shadow: 0 0 0 3px rgba(var(--brass-rgb),.25); }
 .mgroup-card.drag { background: rgba(var(--brass-rgb),.08); border-color: var(--brass); border-style: dashed; }
@@ -94,15 +90,8 @@
 .mgroup-card .dropzone.compact .dz-title { font-size: 15px; }
 .mgroup-card .dropzone.compact .dz-sub { display: none; }
 
-/* Several copies: stacked one over the other (one full-width card per copy, like public/wireseq.html),
-   breaking out of the 880px page column a little so each card has room for its own side-by-side layout. */
-.mgroup.multi {
-  --mg-w: min(1250px, calc(100vw - 56px));
-  width: var(--mg-w);
-  position: relative;
-  left: 50%;
-  margin-left: calc(var(--mg-w) / -2);
-}
+/* Several copies: stacked one over the other, one full-width card per copy, in the page's own column
+   (they used to break out to 1250px: the title and tabs no longer lined up with them) */
 .mgroup-cards {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -115,8 +104,6 @@
 .mgroup-cards .stamp-word { font-size: 26px; min-height: 0; }
 .mgroup-cards .working-panel-header { padding: 8px 10px; }
 .mgroup-cards .working-panel-title { font-size: 11px; }
-
-@media (max-width: 780px) { .mgroup.multi { --mg-w: calc(100vw - 24px); } }
 
 /* compact cards: smaller chrome so the answer is visible without zooming out */
 .mgroup-cards .mgroup-card { padding: 10px; border-radius: 12px; }

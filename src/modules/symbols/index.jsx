@@ -2,6 +2,8 @@ import React, { useState } from 'react';
 import { SY } from './symbolsConstants.js';
 import { syReadPanels, syReadModule } from './symbolsVision.js';
 import { useAppState } from '../../core/AppStateContext.jsx';
+import { useStrikes } from '../../core/bombClock.js';
+import { strikeFlips } from '../../core/strikeRules.js';
 import { useToast } from '../../core/ToastContext.jsx';
 import { useClipboard } from '../../core/useClipboard.js';
 import { useAnswerGate } from '../../core/useAnswerGate.js';
@@ -9,10 +11,12 @@ import { Dropzone, ManualPasteBox } from '../../core/Dropzone.jsx';
 import { ModuleLayout } from '../../core/components/ModuleLayout.jsx';
 import { ModuleInput } from '../../core/components/ModuleInput.jsx';
 import { AnswerPanel } from '../../core/components/AnswerPanel.jsx';
+import { StrikeNote } from '../../core/components/StrikeNote.jsx';
 import { CopyLines } from '../../core/components/CopyLines.jsx';
 import { WorkingPanel } from '../../core/components/WorkingPanel.jsx';
 import { SymbolsWorking } from './working.jsx';
 import { stripStore, useStrip, addGrids } from './stripStore.js';
+import { pressOrder } from './pressOrder.js';
 
 const MAX_GRIDS = 18; // 1–3 helper images, each a single grid or a strip with one grid per Symbols module
 const EMPTY_BUTTONS = [null, null, null, null];
@@ -43,6 +47,7 @@ export function SymbolsModule({ isActive = true, instance = 0, instanceCount = 1
   const { showToast } = useToast();
   const { copy } = useClipboard();
   const answerChanged = useAnswerGate();
+  const lowFirst = strikeFlips(useStrikes());
 
   // The strip is shared by every Symbols window. Its grids are split into puzzles: the grids in the
   // top section (under the first header / in the top row) are puzzle #1, the next section #2 …
@@ -76,13 +81,13 @@ export function SymbolsModule({ isActive = true, instance = 0, instanceCount = 1
   const counts = { ...rawCounts };
   for (const [k, d] of Object.entries(adj)) counts[k] = Math.max(0, (rawCounts[k] || 0) + d);
 
-  // Press order: highest occurrence count first, ties by button number. With no grid for this
+  // Press order: highest occurrence count first (at 1 strike lowest first), ties by button number. With no grid for this
   // puzzle (and no counts typed by hand) every count is 0, so there is no order to give: "1 2 3 4"
   // would just be the button numbers.
   const validButtons = buttons.map((k, i) => (k ? { n: i + 1, k, c: counts[k] || 0 } : null)).filter(Boolean);
   const hasCounts = countedGrids.length > 0 || Object.values(adj).some(d => d);
   const order = validButtons.length === 4 && hasCounts
-    ? [...validButtons].sort((a, b) => (b.c !== a.c ? b.c - a.c : a.n - b.n))
+    ? pressOrder(validButtons, lowFirst)
     : [];
   const copyFormatted = order.length === 4 ? order.map(r => r.n).join(' ') : '';
 
@@ -245,6 +250,8 @@ export function SymbolsModule({ isActive = true, instance = 0, instanceCount = 1
         </ModuleInput>
       }
       answers={
+        <>
+        {order.length === 4 && <StrikeNote id="symbols" />}
         <AnswerPanel
           label={instanceCount > 1 ? `SYMBOLS #${instance + 1} — BUTTON PRESS ORDER` : 'SYMBOLS BUTTON PRESS ORDER'}
           stats={stampStats}
@@ -254,6 +261,7 @@ export function SymbolsModule({ isActive = true, instance = 0, instanceCount = 1
             : grids.length ? `NO GRID FOR PUZZLE #${gridIdx + 1} YET`
             : validButtons.length === 4 ? 'PASTE THE HELPER GRID(S)' : 'PASTE GRID STRIP + KEYPAD'}
         />
+        </>
       }
       copylines={<CopyLines items={copyItems} />}
       working={
@@ -268,6 +276,7 @@ export function SymbolsModule({ isActive = true, instance = 0, instanceCount = 1
             buttons={buttons}
             counts={counts}
             order={order}
+            lowFirst={lowFirst}
             warnings={warnings}
             onButtonSelect={(i, k) => setButtons(prev => prev.map((x, j) => (j === i ? k : x)))}
             onClearButtons={() => { setButtons(EMPTY_BUTTONS); setKeypadThumb(''); }}

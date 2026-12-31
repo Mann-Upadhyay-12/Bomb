@@ -18,6 +18,8 @@ import {
   detectBoardColor
 } from './chessVision.js';
 import { useAppState } from '../../core/AppStateContext.jsx';
+import { useStrikes } from '../../core/bombClock.js';
+import { strikeFlips } from '../../core/strikeRules.js';
 import { useToast } from '../../core/ToastContext.jsx';
 import { useClipboard } from '../../core/useClipboard.js';
 import { useInstance } from '../../core/InstanceContext.jsx';
@@ -25,6 +27,7 @@ import { Dropzone } from '../../core/Dropzone.jsx';
 import { ModuleLayout } from '../../core/components/ModuleLayout.jsx';
 import { ModuleInput } from '../../core/components/ModuleInput.jsx';
 import { AnswerPanel } from '../../core/components/AnswerPanel.jsx';
+import { StrikeNote } from '../../core/components/StrikeNote.jsx';
 import { CopyLines } from '../../core/components/CopyLines.jsx';
 import { WorkingPanel } from '../../core/components/WorkingPanel.jsx';
 import { ChessWorking } from './working.jsx';
@@ -80,6 +83,10 @@ export function ChessModule({ isActive = true }) {
   // Not since 2026-12-31 (gameRules.js CHESS_BLUNDERS): the module only asks for the checkmate
   const [blunders, setBlunders] = useState({}); // { w: { san, uci, also, what, bestWhat, count } | { bad, impossible? }, b: … }
   const inst = useInstance();
+  // each strike switches the side to move, so with 1 the module means the other side than it says
+  const switched = strikeFlips(useStrikes());
+  const switchedRef = React.useRef(switched); // read by the search when it ends
+  switchedRef.current = switched;
   const engineOwner = React.useId(); // this window's searches only replace each other
   // the engine answers asynchronously, so read the latest tab state rather than the one captured at call time
   const activeRef = React.useRef(isActive);
@@ -142,7 +149,8 @@ export function ChessModule({ isActive = true }) {
     // Copied straight away only when one side can be the one to move, or only one side has a checkmate
     // (the module asks for that); otherwise click the side asked for
     const possible = sides.filter(s => !out[s].impossible);
-    const mating = CHESS_BLUNDERS ? [] : possible.filter(s => /#$/.test(out[s].san || ''));
+    // (not with 1 strike: the checkmate is then the side the module says, and the other one is asked for)
+    const mating = CHESS_BLUNDERS || switchedRef.current ? [] : possible.filter(s => /#$/.test(out[s].san || ''));
     const one = possible.length === 1 ? possible[0] : mating.length === 1 ? mating[0] : null;
     const move = one && out[one].uci ? out[one].uci : '';
     const ready = move ? `Ready ✓ — ${possible.length === 1 ? `only ${SIDE_NAME[one]} can be to move` : `only ${SIDE_NAME[one]} has a checkmate`}` : one ? `⚠️ ${out[one].bad}` : 'Ready ✓ — click the answer the module asks for to copy it';
@@ -302,7 +310,7 @@ export function ChessModule({ isActive = true }) {
     return (
       <AnswerPanel
         report={false}
-        label={`${SIDE_ICON[s]} ${SIDE_NAME[s].toUpperCase()} TO MOVE`}
+        label={`${SIDE_ICON[s]} ${SIDE_NAME[s].toUpperCase()} TO MOVE${switched ? ` — THE MODULE SAYS ${SIDE_NAME[s === 'w' ? 'b' : 'w'].toUpperCase()}` : ''}`}
         answers={m && m.uci ? [m.uci] : []}
         copyValue={m && m.uci ? m.uci : null}
         placeholder={!m ? (merged.some(Boolean) ? '…' : '— — —') : m.impossible ? 'NOT POSSIBLE' : '—'}
@@ -380,14 +388,12 @@ export function ChessModule({ isActive = true }) {
             >
               NEXT PICTURE GOES TO: {activeTarget.toUpperCase()} BOARD
             </button>
-            <button type="button" className="bg-btn" onClick={handleClear} data-card-clear>
-              🗑️ CLEAR BOARD
-            </button>
           </div>
         </ModuleInput>
       }
       answers={
         <>
+          <StrikeNote id="chess" />
           <div className="chess-stamps">
             {sidePanel('w')}
             {sidePanel('b')}

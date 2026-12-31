@@ -1,3 +1,6 @@
+// the version the browser has loaded (not the one on disk), so a refresh that didn't take is visible
+document.getElementById('version').textContent = 'v' + browser.runtime.getManifest().version;
+
 const power = document.getElementById('power');
 const box = document.getElementById('blackout');
 let enabled = true;
@@ -29,15 +32,18 @@ if (openLink) {
 // picture for the ones that weren't. "Save log" downloads it as a .json file to send along with a bug.
 const logInfo = document.getElementById('logInfo');
 const showLog = async () => {
-  const { log = [] } = await browser.storage.local.get('log');
+  const { log = [], skipped = [] } = await browser.storage.local.get(['log', 'skipped']);
   const missed = log.filter(e => !e.copied).length;
-  logInfo.textContent = log.length ? `Log: ${log.length} runs, ${missed} not copied` : 'Log: empty';
+  logInfo.textContent = (log.length ? `Log: ${log.length} runs, ${missed} not copied` : 'Log: no puzzles handled yet')
+    + (skipped.length ? ` · ${skipped.length} skipped (last: ${skipped[skipped.length - 1].name}, ${skipped[skipped.length - 1].why})` : '');
 };
 showLog();
 document.getElementById('saveLog').addEventListener('click', () => {
-  browser.runtime.sendMessage({ type: 'save-log' }).catch(e => { logInfo.textContent = 'Save failed: ' + e.message; });
+  browser.runtime.sendMessage({ type: 'save-log' })
+    .then(r => { if (!r || !r.ok) throw new Error((r && r.error) || 'no answer'); logInfo.textContent = 'Saved to your Downloads folder'; })
+    .catch(e => { logInfo.textContent = 'Save failed: ' + e.message; });
 });
 document.getElementById('clearLog').addEventListener('click', async () => {
-  await browser.storage.local.set({ log: [] });
+  await browser.storage.local.set({ log: [], skipped: [] });
   showLog();
 });

@@ -3,10 +3,11 @@
 // Watches the images the browser downloads from Discord's CDN (it does not read or change Discord pages).
 // When a NEW attachment with a Heist file name shows up:
 //   1. screenshots the Discord tab (pixels only, like Print Screen),
-//   2. downloads the original image and hands it to the open Heist app tab (content.js → heistCore.js),
+//   2. downloads the original image,
 //   3. for Glass / Guard (digits → words), Caesar and Sort, reads the instruction above the picture with OCR
-//      (rules.js) to pick the right answer: odd/even digits, direction, shift amount, sort order,
-//   4. copies the answer (whoever the puzzle is for — carrying others is fine), or only notifies when unsure.
+//      (reader.js, rules.js) to pick the right answer: odd/even digits, direction, shift amount, sort order,
+//   4. hands the picture to the open Heist app tab (content.js → heistCore.js),
+//   5. copies the answer (whoever the puzzle is for — carrying others is fine), or only notifies when unsure.
 
 // ---- settings --------------------------------------------------------------------------------------
 // File names the Heist game posts, without the extension (.png, .webp … all match). Ignored Discord
@@ -15,7 +16,8 @@
 const HEIST_NAMES = ['locksmith-captcha', 'locksmith-morse', 'locksmith-binary', 'locksmith-a1z26', 'vanguard-braille', 'vanguard-sort', 'gunner-shoot'];
 // Map screenshots: only sent when "Blackout" is ticked in the extension's toolbar popup.
 const MAP_NAMES = ['heist-map'];
-// The app reads these in their own mode instead of guessing in All (fewer "check the app").
+// The app tries these in their own mode before guessing in All (fewer "check the app"). Only a hint: Discord also
+// posts Caesar and Chinese puzzles as vanguard-sort / vanguard-braille, so what the app finds decides.
 // Names not listed (gunner-shoot …) are auto-detected.
 const NAME_MODE = {
   'locksmith-morse': 'morse', 'locksmith-binary': 'binary', 'locksmith-a1z26': 'a1z26', 'vanguard-braille': 'braille',
@@ -70,6 +72,36 @@ function parseAttachment(url) {
   orig.hostname = 'cdn.discordapp.com';
   for (const k of ['width', 'height', 'format', 'quality']) orig.searchParams.delete(k);
   return { id, name, created, original: orig.toString() };
+}
+
+// The original picture, downloaded once: started when Discord ASKS for the picture (onBeforeRequest below), so it
+// is usually here by the time Discord has shown it.
+const downloads = new Map(); // attachment id → promise of the picture
+function download(att) {
+  let p = downloads.get(att.id);
+  if (!p) {
+    p = fetch(att.original, { credentials: 'omit' }).then(res => {
+      if (!res.ok) throw new Error(`download failed (HTTP ${res.status})`);
+      return res.blob();
+    });
+    p.catch(() => { downloads.delete(att.id); }); // the next one to ask tries again
+    downloads.set(att.id, p);
+    if (downloads.size > 12) downloads.delete(downloads.keys().next().value);
+    keepWarm();
+  }
+  return p;
+}
+// A new connection to Discord's picture server costs ~0.2 s more than an open one. While puzzles keep coming (up to
+// 10 minutes after the last) a tiny public picture is asked for now and then, so the connection stays open.
+const WARM_EVERY_MS = 60 * 1000, WARM_FOR_MS = 10 * 60 * 1000;
+let warmTimer = null, lastPuzzle = 0;
+function keepWarm() {
+  lastPuzzle = Date.now();
+  if (warmTimer) return;
+  warmTimer = setInterval(() => {
+    if (!settings.enabled || Date.now() - lastPuzzle > WARM_FOR_MS) { clearInterval(warmTimer); warmTimer = null; return; }
+    fetch('https://cdn.discordapp.com/embed/avatars/0.png', { method: 'HEAD', credentials: 'omit', cache: 'no-store' }).catch(() => {});
+  }, WARM_EVERY_MS);
 }
 
 const baseName = name => name.replace(/\.[a-z0-9]+$/, '');
@@ -172,13 +204,13 @@ async function findOrOpenAppTab() {
   return null;
 }
 
-async function sendToApp(att, buf, mime, slot = null) {
+async function sendToApp(att, buf, mime, slot = null, mode = '') {
   const isSw = typeof document === 'undefined';
   const payload = {
     type: 'image',
     id: att.id,
     name: att.name,
-    mode: NAME_MODE[baseName(att.name)] || '',
+    mode,
     ...(isSw ? { bufBytes: Array.from(new Uint8Array(buf)) } : { buf }),
     mime,
     slot: slot || 0
@@ -238,74 +270,41 @@ function ocr() {
   return ocrWorker;
 }
 
-/** Screenshot of the Discord tab as a canvas (or { dataUrl, tabWidth } in MV3 SW), or null if not on screen. */
+/** Screenshot of the Discord tab: { dataUrl, tabWidth }, or null if that tab isn't the one on screen. */
 async function screenshot(tabId) {
   const tab = await browser.tabs.get(tabId);
   if (!tab.active) { console.log('Discord tab is not the one on screen — no screenshot'); return null; }
-  const url = await browser.tabs.captureVisibleTab(tab.windowId, { format: 'png' });
-  if (typeof document === 'undefined') return { dataUrl: url, tabWidth: tab.width || 0 };
-  const img = new Image();
-  img.src = url;
-  await img.decode();
-  const c = document.createElement('canvas');
-  c.width = img.naturalWidth; c.height = img.naturalHeight;
-  c.getContext('2d', { willReadFrequently: true }).drawImage(img, 0, 0);
-  c.scale = img.naturalWidth / (tab.width || img.naturalWidth); // device pixels per CSS pixel
-  return c;
+  const dataUrl = await browser.tabs.captureVisibleTab(tab.windowId, { format: 'png' });
+  return { dataUrl, tabWidth: tab.width || 0 };
 }
 
-/** OCR a part of the screenshot; dark-theme text is inverted to dark-on-white first. */
-async function readRect(shot, r, k = 1) {
-  // k > 1 enlarges the strip first: Discord's ~15 px text is where Tesseract slips ("2" → "z", ORANGE → 0RANGE)
-  const o = document.createElement('canvas');
-  o.width = Math.round(r.w * k); o.height = Math.round(r.h * k);
-  const g = o.getContext('2d', { willReadFrequently: true });
-  g.imageSmoothingQuality = 'high';
-  g.drawImage(shot, r.x, r.y, r.w, r.h, 0, 0, o.width, o.height);
-  const id = g.getImageData(0, 0, o.width, o.height), d = id.data;
-  let sum = 0;
-  for (let i = 0; i < d.length; i += 4) sum += 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
-  const dark = sum / (d.length / 4) < 128;
-  for (let i = 0; i < d.length; i += 4) {
-    const v = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
-    d[i] = d[i + 1] = d[i + 2] = dark ? 255 - v : v;
-  }
-  g.putImageData(id, 0, 0);
-  const w = await ocr();
-  return (await w.recognize(o)).data.text;
-}
-
-/** The instruction (or map floor) of the newest image on screen: { text, rule, mention, floor, how } or null. */
-async function readInstruction(shot, { map = false, want = '' } = {}) {
+/** reader.js on the screenshot — here in Firefox, in offscreen.html in Chromium (a service worker has no canvas). */
+async function readInstruction(shot, opts) {
   if (!shot) return null;
-  if (typeof document === 'undefined' && shot.dataUrl) {
-    await ensureOffscreen();
-    return browser.runtime.sendMessage({ target: 'offscreen', type: 'readInstruction', dataUrl: shot.dataUrl, tabWidth: shot.tabWidth, map, want });
+  if (typeof document !== 'undefined') return readShot(shot, opts, ocr);
+  await ensureOffscreen();
+  const res = await browser.runtime.sendMessage({ target: 'offscreen', type: 'readInstruction', shot, opts });
+  if (res && res.error) throw new Error(res.error);
+  return res;
+}
+
+// When to look at the screen (ms after the previous look). The picture is often not painted yet, or Discord
+// hasn't scrolled to it, on the first one — so look again until the puzzle's own picture is there and read.
+const LOOKS_MS = [300, 500, 900];
+async function findInstruction(look, first, picUrl, want = '') {
+  let ins = null, shot = await first, read = 0;
+  for (let i = 0; ; i++) {
+    try {
+      const r = await readInstruction(shot, { want, picUrl });
+      if (r) ins = { ...r, looks: i + 1 };
+      if (r && r.rule) break;
+      if (r && r.found && ++read >= 2) break; // the picture is there, but no instruction we know above it
+    } catch (e) { console.log('instruction OCR failed:', e); }
+    if (i >= LOOKS_MS.length) break;
+    await new Promise(r => setTimeout(r, LOOKS_MS[i]));
+    shot = await look();
   }
-  const g = shot.getContext('2d', { willReadFrequently: true });
-  const px = g.getImageData(0, 0, shot.width, shot.height).data;
-  const minW = Math.round(250 * shot.scale);
-  const panel = map ? findMapPanel(px, shot.width, shot.height, minW) : findPanel(px, shot.width, shot.height, minW);
-  const zoom = shot.scale >= 2 ? 1 : 2;
-  let text, how;
-  if (panel) {
-    text = await readRect(shot, instructionRect(panel, shot.width, shot.scale), zoom);
-    how = map ? 'text above the map picture' : 'text above the puzzle picture';
-  }
-  // the panel can be an OLDER puzzle (e.g. Color Text's picture isn't pure white, so the white Camera one
-  // above it is found): only text with the instruction the app needs counts, else read lower on the screen
-  if (!panel || !instructionFits(text, { map, want })) {
-    const y = Math.round(shot.height * 0.45);
-    text = await readRect(shot, { x: 0, y, w: shot.width, h: shot.height - y });
-    how = 'lower half of the screen';
-  }
-  if (!map && want && !instructionFits(text, { want })) {
-    // last try: the newest messages (bottom quarter), enlarged
-    const y = Math.round(shot.height * 0.75);
-    const t2 = await readRect(shot, { x: 0, y, w: shot.width, h: shot.height - y }, zoom);
-    if (instructionFits(t2, { want })) { text = t2; how = 'bottom of the screen, enlarged'; }
-  }
-  return { text, rule: parseInstruction(text), mention: mentionOf(text), floor: parseMapFloor(text), how };
+  return { ins, shot };
 }
 
 // ---- saved log ------------------------------------------------------------------------------------
@@ -330,13 +329,29 @@ function addLog(entry, blob) {
     while (log.length > LOG_MAX) log.shift();
     let pics = 0; // keep only the newest LOG_IMAGES pictures
     for (let i = log.length - 1; i >= 0; i--) if (log[i].image && ++pics > LOG_IMAGES) delete log[i].image;
-    await browser.storage.local.set({ log });
+    try { await browser.storage.local.set({ log }); }
+    catch (_) { // storage full: the text matters more than the pictures
+      for (const x of log) delete x.image;
+      await browser.storage.local.set({ log });
+    }
+  }).catch(err => console.log('saving the log failed:', err));
+}
+
+// Pictures seen but not handled (posted too long ago, a name that isn't in the list), so an empty log explains itself
+const SKIP_MAX = 40;
+function addSkip(att, why) {
+  logChain = logChain.then(async () => {
+    const { skipped = [] } = await browser.storage.local.get('skipped');
+    if (skipped.some(e => e.id === att.id)) return;
+    skipped.push({ at: new Date().toISOString(), id: att.id, name: att.name, why });
+    await browser.storage.local.set({ skipped: skipped.slice(-SKIP_MAX) });
   }).catch(err => console.log('saving the log failed:', err));
 }
 
 async function saveLog() {
-  const { log = [] } = await browser.storage.local.get('log');
-  const json = JSON.stringify(log, null, 1);
+  await logChain;
+  const { log = [], skipped = [] } = await browser.storage.local.get(['log', 'skipped']);
+  const json = JSON.stringify({ version: browser.runtime.getManifest().version, saved: new Date().toISOString(), settings, runs: log, skipped }, null, 1);
   // a Chromium service worker has no URL.createObjectURL: a data: URL there
   const url = URL.createObjectURL ? URL.createObjectURL(new Blob([json], { type: 'application/json' }))
     : 'data:application/json;base64,' + btoa(unescape(encodeURIComponent(json)));
@@ -347,25 +362,27 @@ async function saveLog() {
 
 // what the OCR saw, shortened, for "could not read" notifications (so a miss shows why)
 const readBack = ins => {
+  if (!ins) return '\nNo screenshot: the Discord tab was not on screen';
+  if (ins.other) return '\nThis puzzle was not on screen, only a different one';
   const t = ins && String(ins.text || '').replace(/\s+/g, ' ').trim();
   return t ? `\nOCR read: "…${t.slice(-90)}"` : '\nOCR read nothing';
 };
 
 // ---- one image --------------------------------------------------------------------------------------
-async function handle(att, shotP) {
+async function handle(att, shotP, look, seenAt) {
   const t0 = performance.now();
   const entry = { at: new Date().toISOString(), name: att.name, url: att.original };
   let blob = null;
   // every way out of here goes through finish(): it notifies AND writes the run to the saved log
   const finish = (title, message, extra = {}) => {
-    Object.assign(entry, { result: title, message: message || '', ...extra });
+    Object.assign(entry, { result: title, message: message || '', total: Math.round(performance.now() - seenAt), ...extra });
     addLog(entry, blob);
     return notify(title, message);
   };
 
-  const res = await fetch(att.original, { credentials: 'omit' });
-  if (!res.ok) throw new Error(`download failed (HTTP ${res.status})`);
-  blob = await res.blob();
+  blob = await download(att).catch(() => download(att)); // started early; one more try if that failed
+  downloads.delete(att.id);
+  const tPic = performance.now();
 
   const isMap = settings.blackout && MAP_NAMES.includes(baseName(att.name));
   let mapSlot = null;
@@ -377,25 +394,34 @@ async function handle(att, shotP) {
     } catch (e) { console.log('map floor OCR failed:', e); }
   }
 
-  const answer = await sendToApp(att, await blob.arrayBuffer(), blob.type || 'image/png', mapSlot);
+  // gunner-shoot can be Glass, Caesar or Color Text: the instruction first, it tells the app which one.
+  // Other names: the app first (fast), then the instruction only if the puzzle it found has one. Morse, Braille,
+  // Chinese … don't, so they aren't kept waiting for it.
+  const named = NAME_MODE[baseName(att.name)] || '';
+  let ins = null, lastShot = null;
+  if (!isMap && !named) ({ ins, shot: lastShot } = await findInstruction(look, shotP, await blobToDataUrl(blob)));
   const t1 = performance.now();
+  const mode = named || (ins && ins.rule && ins.rule.kind) || '';
+  const answer = await sendToApp(att, await blob.arrayBuffer(), blob.type || 'image/png', mapSlot, mode);
   if (!answer) return finish('Heist: app not open', `Open ${HEIST_APP_URL} to solve ${att.name}`);
   if (!answer.ok) return finish(`Heist: could not solve ${att.name}`, answer.error);
   if (answer.map) return finish('Heist: map screenshot added', mapSlot ? `Slot ${mapSlot} — check the map in the app` : 'Check the map in the app');
 
-  const needsText = answer.kind === 'words' || answer.kind === 'caesar' || answer.kind === 'sort' || answer.kind === 'colortext';
-  let ins = null;
-  if (needsText) {
-    try { ins = await readInstruction(await shotP, { want: answer.kind }); }
+  const t2 = performance.now();
+  const needsText = ['words', 'caesar', 'sort', 'colortext'].includes(answer.kind);
+  if (needsText && named) ({ ins, shot: lastShot } = await findInstruction(look, shotP, await blobToDataUrl(blob), answer.kind));
+  if (needsText && !(ins && (ins.rule || ins.found || ins.other))) {
+    // no puzzle picture could be made out at all (light theme, something over it): the lowest instruction on screen
+    try { ins = (await readInstruction(lastShot, { want: answer.kind, anywhere: true })) || ins; }
     catch (e) { console.log('instruction OCR failed:', e); }
   }
-  const t2 = performance.now();
-  console.log(`${att.name}: app ${Math.round(t1 - t0)} ms, instruction ${Math.round(t2 - t1)} ms`, answer, ins);
+  const ms = { download: Math.round(tPic - t0), instruction: Math.round(t1 - tPic + performance.now() - t2), app: Math.round(t2 - t1) };
+  console.log(`${att.name}: waited ${ms.download} ms for the picture, instruction ${ms.instruction} ms, app ${ms.app} ms`, answer, ins);
   Object.assign(entry, {
-    ms: { app: Math.round(t1 - t0), instruction: Math.round(t2 - t1) },
+    ms,
     app: { kind: answer.kind, text: answer.text, needsReview: answer.needsReview, debug: answer.debug, firstTry: answer.firstTry,
       words: answer.words, colors: answer.colors, sorted: answer.sorted, letters: answer.letters },
-    instruction: ins ? { how: ins.how, text: ins.text, rule: ins.rule, mention: ins.mention } : null
+    instruction: ins ? { how: ins.how, looks: ins.looks, score: ins.score, text: ins.text, rule: ins.rule, mention: ins.mention } : null
   });
 
   let text = answer.text, why = '';
@@ -427,6 +453,10 @@ async function handle(att, shotP) {
     }
     text = (answer.colors || {})[ins.rule.color] || '';
     why = ` (${ins.rule.color})`;
+    const n = text ? text.split(' ').length : 0;
+    if (ins.rule.count && n !== ins.rule.count) {
+      return finish('Heist: check the app', `Read ${n} ${ins.rule.color} word${n === 1 ? '' : 's'} (${text || 'none'}), the puzzle asks for ${ins.rule.count} — not copied`);
+    }
   }
   if (ins && ins.mention) why += ` · for @${ins.mention}`;
   if (answer.needsReview || !text) {
@@ -448,7 +478,16 @@ async function writeClipboard(text) {
   if (!res || !res.ok) throw new Error((res && res.error) || 'clipboard copy failed');
 }
 
+const DISCORD_PICTURES = { urls: ['*://cdn.discordapp.com/attachments/*', '*://media.discordapp.net/attachments/*'] };
+browser.webRequest.onBeforeRequest.addListener(details => {
+  if (!settings.enabled || details.tabId === -1) return;
+  let att;
+  try { att = parseAttachment(details.url); } catch (e) { return; }
+  if (att && !seen.has(att.id) && isHeistName(att.name) && Date.now() - att.created <= MAX_AGE_MS) download(att);
+}, DISCORD_PICTURES);
+
 browser.webRequest.onCompleted.addListener(details => {
+  const seenAt = performance.now();
   if (!settings.enabled) return;     // switched off in the popup
   if (details.tabId === -1) return; // our own download of the original
   let att;
@@ -456,25 +495,29 @@ browser.webRequest.onCompleted.addListener(details => {
   if (!att || seen.has(att.id)) return;
   if (!isHeistName(att.name)) {
     console.log(MAP_NAMES.includes(baseName(att.name)) ? `map ${att.name} ignored (Blackout is off)` : `ignored attachment: ${att.name}`);
+    if (/^(locksmith|vanguard|gunner|scout|hacker|heist)-/.test(att.name)) addSkip(att, MAP_NAMES.includes(baseName(att.name)) ? 'map, Blackout is off' : 'file name not in HEIST_NAMES');
     return;
   }
   seen.add(att.id);
   const age = Date.now() - att.created;
-  if (age > MAX_AGE_MS) { console.log(`old ${att.name} (${Math.round(age / 1000)} s) — skipped`); return; }
+  if (age > MAX_AGE_MS) { console.log(`old ${att.name} (${Math.round(age / 1000)} s) — skipped`); addSkip(att, `posted ${Math.round(age / 1000)} s ago (limit ${MAX_AGE_MS / 1000} s)`); return; }
   console.log('heist image:', att.name, att.original);
   // the screenshot right away, while the new message is surely on screen (even if an earlier image is
   // still being solved); a short wait lets Discord paint it
-  const shotP = new Promise(r => setTimeout(r, 120)).then(() => screenshot(details.tabId))
-    .catch(e => { console.log('screenshot failed:', e); return null; });
-  chain = chain.then(() => handle(att, shotP)).catch(e => {
+  const look = () => screenshot(details.tabId).catch(e => { console.log('screenshot failed:', e); return null; });
+  const shotP = new Promise(r => setTimeout(r, 120)).then(look);
+  chain = chain.then(() => handle(att, shotP, look, seenAt)).catch(e => {
     console.log(`${att.name}: error`, e);
     addLog({ at: new Date().toISOString(), name: att.name, url: att.original, result: 'Heist: error', message: String(e.message || e) });
     notify('Heist: error', String(e.message || e));
   });
-}, { urls: ['*://cdn.discordapp.com/attachments/*', '*://media.discordapp.net/attachments/*'] });
+}, DISCORD_PICTURES);
 
-browser.runtime.onMessage.addListener((msg, sender) => {
-  if (msg && msg.type === 'save-log' && !sender.tab) return saveLog(); // toolbar popup → "Save log"
+browser.runtime.onMessage.addListener((msg, sender, sendResponse) => {
+  if (msg && msg.type === 'save-log' && !sender.tab) { // toolbar popup → "Save log"
+    saveLog().then(() => sendResponse({ ok: true }), e => sendResponse({ error: String((e && e.message) || e) }));
+    return true; // answered later
+  }
   if (!sender.tab) return;
   if (msg.type === 'app-ready') appTabs.set(sender.tab.id, Date.now());
   if (msg.type === 'app-gone') appTabs.delete(sender.tab.id);

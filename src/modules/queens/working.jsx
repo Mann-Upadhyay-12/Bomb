@@ -1,10 +1,12 @@
 import React from 'react';
 import { QUEENS_PALETTE } from './queensConstants.js';
+import { queenSquare } from './queensSolver.js';
 
 export function QueensWorking({
   regionGrid = [],
   queensMap = [],
-  onCellToggle = () => {}
+  onCellToggle = () => {},
+  upward = false // rows named from the bottom (1 strike)
 }) {
   if (!regionGrid || regionGrid.length === 0) {
     return (
@@ -29,7 +31,7 @@ export function QueensWorking({
             const regId = (regionGrid[r] && regionGrid[r][c]) || 1;
             const colorHex = QUEENS_PALETTE[(regId - 1) % QUEENS_PALETTE.length];
             const hasQ = queensMap[r] && queensMap[r][c];
-            const cellName = String.fromCharCode(65 + c) + (r + 1);
+            const cellName = queenSquare(r, c, upward);
 
             return (
               <div

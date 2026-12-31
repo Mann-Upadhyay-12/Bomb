@@ -8,6 +8,7 @@ export { MINES_TOTAL } from '../../core/gameRules.js'; // 10 since 2026-12-31 (1
  * Marks every covered square that is certainly safe (isSafe) or a mine (isMine).
  * opts.totalMines: how many mines the board hides. With it, the count settles what the numbers
  * can't: a 50/50 like "J7, or else J5 and J8" (16 vs 17 mines), and squares no number touches.
+ * opts.tooHigh: how much too high the numbers are (the strikes), 0 without.
  * → { safeList, mineList, countOk: does the board fit the total (null without one),
  *     byCount: { safe, mines } squares only the total decided }
  */
@@ -36,6 +37,8 @@ export function solveMinesGrid(gridData, opts = {}) {
     return list;
   }
 
+  // after a strike every number shown is too high by one more (gridData keeps them as shown)
+  const tooHigh = opts.tooHigh || 0;
   const constraints = [];
   for (let r = 0; r < MINES_ROWS; r++) {
     for (let c = 0; c < MINES_COLS; c++) {
@@ -48,7 +51,7 @@ export function solveMinesGrid(gridData, opts = {}) {
           if (n.state === 'F') flags++;
           else if (n.state === '#') coveredNeighs.push(n);
         });
-        constraints.push({ cell, reqMines: cell.state - flags, covered: coveredNeighs });
+        constraints.push({ cell, reqMines: Math.max(0, cell.state - tooHigh) - flags, covered: coveredNeighs });
       }
     }
   }

@@ -57,6 +57,7 @@ const BOMB_CSS_ORDER = [
   './styles/modules/bluescreen.css',
   './styles/modules/wires.css',
   './styles/modules/memory.css',
+  './styles/page.css', // the page's shared look (the Heist page's): after the modules, before the skins
   './styles/skins/cyberpunk.css', // the Cyberpunk 2077 theme (only while <html data-skin="cyberpunk">)
   './styles/skins/friends.css', // the Yuza and Dixie themes (data-skin="yuza" / "dixie"); Heist uses it too
   './styles/components/touch.css' // last: phone sizes override the modules' own

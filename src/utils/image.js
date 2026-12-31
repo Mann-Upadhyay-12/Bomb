@@ -1,4 +1,6 @@
 // Image source extraction and async loading utilities
+import { linkInText, linkProblem, isMessageLink, MESSAGE_LINK_HELP } from './links.js';
+import { isTouchScreen } from './touch.js';
 
 // A dropped or pasted Discord link has to open a connection to Discord's CDN before the download
 // starts (DNS + TCP + TLS + first response: ~0.7 s median on a slow line, measured). Sending a tiny
@@ -53,17 +55,6 @@ export const dragHasLink = dt => {
   return !types.includes('Files') && !types.includes(INTERNAL_DRAG_TYPE) && types.some(t => t === 'text/uri-list' || t === 'text/html' || t === 'text/plain');
 };
 
-// fetch with a time limit: a stalled download must not leave "Downloading image…" up forever
-async function fetchImageBlob(url, ms = 15000) {
-  const ctl = typeof AbortController === 'function' ? new AbortController() : null;
-  const timer = ctl ? setTimeout(() => ctl.abort(), ms) : null;
-  try {
-    const res = await fetch(url, { credentials: 'omit', referrerPolicy: 'no-referrer', signal: ctl ? ctl.signal : undefined });
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    return await res.blob();
-  } finally { clearTimeout(timer); }
-}
-
 export function extractImageSource(dt) {
   if (!dt) return null;
   // 1. Local file or blob
@@ -81,26 +72,28 @@ export function extractImageSource(dt) {
       }
     }
   }
-  // 2. URL from uri-list or text
+  // 2. a link: the drag's own address, else as in a paste
   const uriList = dt.getData('text/uri-list');
   if (uriList) {
     const urls = uriList.split(/[\r\n]+/).map(s => s.trim()).filter(s => s && !s.startsWith('#'));
-    if (urls.length > 0) return { type: 'url', url: urls[0] };
+    // (a picture inside a message link: the picture is in the HTML)
+    if (urls.length > 0 && !(isMessageLink(urls[0]) && pictureInHtml(dt.getData('text/html')))) return { type: 'url', url: urls[0] };
   }
-  const text = dt.getData('text/plain') || dt.getData('text');
-  if (text) {
-    const trimmed = text.trim();
-    if (/^https?:\/\//i.test(trimmed)) return { type: 'url', url: trimmed };
-  }
-  // 3. HTML img tag or link
-  const html = dt.getData('text/html');
-  if (html) {
-    const pic = pictureInHtml(html);
-    if (pic) return { type: 'url', url: pic };
-    const aMatch = html.match(/<a[^>]+href=["']([^"']+)["']/i);
-    if (aMatch && aMatch[1] && /^https?:\/\//i.test(aMatch[1])) return { type: 'url', url: aMatch[1] };
-  }
+  const src = linkSource(dt);
+  if (src) return src;
+  const aMatch = (dt.getData('text/html') || '').match(/<a[^>]+href=["']([^"']+)["']/i);
+  if (aMatch && /^https?:\/\//i.test(aMatch[1])) return { type: 'url', url: aMatch[1].replace(/&amp;/g, '&') };
   return null;
+}
+
+// Pasted / dropped text and HTML → its picture link: the text when it is just a link, else the picture in
+// the HTML (a Discord message copied with its picture), else a picture link among the words.
+function linkSource(dt) {
+  const link = linkInText(dt.getData('text/plain') || dt.getData('text'));
+  if (link && link.lone && !(isMessageLink(link.url) && pictureInHtml(dt.getData('text/html')))) return { type: 'url', ...link };
+  const url = pictureInHtml(dt.getData('text/html'));
+  if (url) return { type: 'url', url };
+  return link ? { type: 'url', ...link } : null;
 }
 
 /**
@@ -135,14 +128,7 @@ export function extractImageFromPaste(cd) {
     }
   }
   if (cd.files && cd.files.length > 0) return { type: 'file', file: cd.files[0] };
-  const text = cd.getData('text/plain') || cd.getData('text');
-  if (text) {
-    const trimmed = text.trim();
-    if (/^https?:\/\//i.test(trimmed)) return { type: 'url', url: trimmed };
-  }
-  // a Discord message copied with its picture (words + image): the picture is an <img> in the HTML
-  const url = pictureInHtml(cd.getData('text/html'));
-  return url ? { type: 'url', url } : null;
+  return linkSource(cd);
 }
 
 /** The picture in copied / dragged HTML: an attachment first, never an emoji or an avatar. */
@@ -153,62 +139,66 @@ export function pictureInHtml(html) {
   return srcs.find(u => /\/attachments\//i.test(u)) || srcs[0] || '';
 }
 
+const FETCH_MS = 15000, IMG_MS = 8000; // a stalled download must not leave "Downloading image…" up forever
+
+/**
+ * Loads a picture: onLoaded(img, dataUri, blob) or onError(message for the player).
+ * A link is fetched, and tried once more as a plain <img>; the message says what was wrong with it
+ * (links.js). → cancel(): neither is called any more.
+ */
 export function loadImageSource(srcObj, onLoaded, onError) {
-  if (!srcObj) return;
+  if (!srcObj) return () => {};
   const hint = typeof document !== 'undefined' ? document.getElementById('hint') : null;
+  let over = false;
+  const ctl = new AbortController();
+  const finish = (fn) => { if (over) return; over = true; fn(); };
+  const loaded = (img, uri, blob) => finish(() => { if (hint) hint.textContent = ''; onLoaded(img, uri, blob); });
+  const failed = (msg) => finish(() => { if (hint) hint.textContent = msg; if (onError) onError(msg); });
+  const cancel = () => { over = true; ctl.abort(); };
+
+  // a file or a downloaded blob → an <img>
+  const open = (blob, bad) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => loaded(img, reader.result, blob);
+      img.onerror = bad;
+      img.src = reader.result;
+    };
+    reader.onerror = bad;
+    reader.readAsDataURL(blob);
+  };
 
   if (srcObj.type === 'file') {
-    const reader = new FileReader();
-    reader.onload = ev => {
-      const img = new Image();
-      img.onload = () => onLoaded(img, ev.target.result, srcObj.file);
-      img.onerror = () => {
-        const msg = "That file doesn't look like a readable image.";
-        if (hint) hint.textContent = msg;
-        if (onError) onError(msg);
-      };
-      img.src = ev.target.result;
-    };
-    reader.onerror = () => {
-      const msg = "Could not read image file.";
-      if (hint) hint.textContent = msg;
-      if (onError) onError(msg);
-    };
-    reader.readAsDataURL(srcObj.file);
-  } else if (srcObj.type === 'url') {
-    if (hint) hint.textContent = 'Fetching image from URL…';
-    fetchImageBlob(srcObj.url)
-      .then(blob => {
-        const reader = new FileReader();
-        reader.onload = ev => {
-          const img = new Image();
-          img.onload = () => {
-            if (hint) hint.textContent = '';
-            onLoaded(img, ev.target.result, blob);
-          };
-          img.onerror = () => {
-            const msg = "Could not parse image from URL.";
-            if (hint) hint.textContent = msg;
-            if (onError) onError(msg);
-          };
-          img.src = ev.target.result;
-        };
-        reader.readAsDataURL(blob);
-      })
-      .catch(() => {
-        // Fallback: crossOrigin anonymous Image loading
-        const img = new Image();
-        img.crossOrigin = 'anonymous';
-        img.onload = () => {
-          if (hint) hint.textContent = '';
-          onLoaded(img, srcObj.url, null);
-        };
-        img.onerror = () => {
-          const msg = '⚠️ Could not load image from URL (blocked by CORS or link expired). Tip: In Discord, right-click image → Copy Image → Ctrl+V here.';
-          if (hint) hint.textContent = msg;
-          if (onError) onError(msg);
-        };
-        img.src = srcObj.url;
-      });
+    open(srcObj.file, () => failed("That file doesn't look like a readable image."));
+    return cancel;
   }
+  if (srcObj.type !== 'url') return cancel;
+
+  const touch = isTouchScreen();
+  // an http:// picture is refused on an https:// page
+  const url = typeof location !== 'undefined' && location.protocol === 'https:' ? srcObj.url.replace(/^http:/i, 'https:') : srcObj.url;
+  if (isMessageLink(url)) { Promise.resolve().then(() => failed(MESSAGE_LINK_HELP(touch))); return cancel; }
+  if (hint) hint.textContent = 'Fetching image from URL…';
+  const explain = (why) => { if (!over) linkProblem(url, { why, touch }).then(failed, () => failed('Couldn’t load that link. Copy the picture itself instead.')); };
+
+  (async () => {
+    let timedOut = false;
+    const timer = setTimeout(() => { timedOut = true; ctl.abort(); }, FETCH_MS);
+    try {
+      const res = await fetch(url, { credentials: 'omit', referrerPolicy: 'no-referrer', signal: ctl.signal });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const blob = await res.blob();
+      open(blob, () => explain('page'));
+      return;
+    } catch (e) { /* tried once more below */ } finally { clearTimeout(timer); }
+    if (over) return;
+    const img = new Image();
+    const stop = setTimeout(() => { img.onload = img.onerror = null; img.src = ''; explain('timeout'); }, IMG_MS);
+    img.crossOrigin = 'anonymous';
+    img.onload = () => { clearTimeout(stop); loaded(img, url, null); };
+    img.onerror = () => { clearTimeout(stop); explain(timedOut ? 'timeout' : ''); };
+    img.src = url;
+  })();
+  return cancel;
 }

@@ -246,9 +246,33 @@ export function readSkyMap(data, W, H, refs) {
 }
 
 /**
+ * The "23 stars" label the module draws in the sky's top-left corner (since the end of December 2026), so its
+ * letters aren't counted as stars. Older pictures have no label and can have real stars there, so it is
+ * found by its box: one flat patch a little brighter than the sky, wide and low, in that corner.
+ * (sx0, sy0, sw, sh) = the sky panel. Returns { x0, y0, x1, y1 } in image pixels, or null.
+ */
+function starLabelBox(data, W, sx0, sy0, sw, sh) {
+  const lum = (x, y) => { const p = (y * W + x) * 4; return (data[p] + data[p + 1] + data[p + 2]) / 3; };
+  const hist = new Uint32Array(256);
+  for (let y = 0; y < sh; y++) for (let x = 0; x < sw; x++) hist[Math.round(lum(sx0 + x, sy0 + y))]++;
+  let sky = 0;
+  for (let v = 1; v < 256; v++) if (hist[v] > hist[sky]) sky = v; // most of the panel is plain sky
+  const w = Math.round(sw * 0.55), h = Math.round(sh * 0.35), flat = new Uint8Array(w * h);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const d = lum(sx0 + x, sy0 + y) - sky; // the box is ~11 brighter; a star's glow passes this too, as a thin ring
+    if (d > 5 && d < 20) flat[y * w + x] = 1;
+  }
+  const b = glyphBoxes(flat, w, h, 0, Math.round(sw * sh * 0.01)).sort((a, c) => c.n - a.n)[0];
+  if (!b) return null;
+  const bw = b.x1 - b.x0, bh = b.y1 - b.y0;
+  const isBox = bw > bh * 1.8 && bw > sw * 0.15 && b.n > bw * bh * 0.4 && b.x0 < sw * 0.08 && b.y0 < sh * 0.1;
+  return isBox ? { x0: sx0 + b.x0, y0: sy0 + b.y0, x1: sx0 + b.x1, y1: sy0 + b.y1 } : null;
+}
+
+/**
  * Read the defuser's screenshot: count the stars in the sky panel and cut out the 4 button glyphs.
  * Layout fractions are from the 440×440 module image (same for any size).
- * Returns { stars, starBlobs, bigBlobs, buttons: [{ glyph, box, name, cost, second, margin } | null] }.
+ * Returns { stars, starBlobs, bigBlobs, label (the "23 stars" box or null), buttons: [{ glyph, box, name, cost, second, margin } | null] }.
  */
 export function readDefuser(data, W, H, refs, inkMin = 190) {
   // Stars: pure white cores in the sky panel (the joining lines and the glow are dimmer)
@@ -259,6 +283,8 @@ export function readDefuser(data, W, H, refs, inkMin = 190) {
     const p = ((y + sy0) * W + x + sx0) * 4;
     if (Math.min(data[p], data[p + 1], data[p + 2]) > 200) star[y * sw + x] = 1;
   }
+  const label = starLabelBox(data, W, sx0, sy0, sw, sh);
+  if (label) for (let y = label.y0; y < label.y1; y++) star.fill(0, (y - sy0) * sw + label.x0 - sx0, (y - sy0) * sw + label.x1 - sx0);
   const blobs = glyphBoxes(star, sw, sh, 0, Math.max(3, Math.round(W * H * 0.00004)));
   const sizes = blobs.map(b => b.n).sort((a, b) => a - b);
   const med = sizes.length ? sizes[sizes.length >> 1] : 0;
@@ -296,5 +322,5 @@ export function readDefuser(data, W, H, refs, inkMin = 190) {
     const glyph = normGlyph(ink, w, b);
     buttons.push({ glyph, box: { x0: b.x0 + x0, y0: b.y0 + by0, x1: b.x1 + x0, y1: b.y1 + by0 }, ...nameGlyph(glyph, refs) });
   }
-  return { stars: blobs.length, starBlobs, bigBlobs, buttons };
+  return { stars: blobs.length, starBlobs, bigBlobs, label, buttons };
 }

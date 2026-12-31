@@ -4,6 +4,8 @@ import { detectMazeDots, isDotsImage } from './mazeVision.js';
 import { loadMazeManual, mazeManualStore, useMazeManual } from './mazeStrip.js';
 import { useInstance } from '../../core/InstanceContext.jsx';
 import { useAppState } from '../../core/AppStateContext.jsx';
+import { useStrikes } from '../../core/bombClock.js';
+import { strikeFlips, OPPOSITE_DIR } from '../../core/strikeRules.js';
 import { useToast } from '../../core/ToastContext.jsx';
 import { useClipboard } from '../../core/useClipboard.js';
 import { useAnswerGate } from '../../core/useAnswerGate.js';
@@ -11,6 +13,7 @@ import { Dropzone } from '../../core/Dropzone.jsx';
 import { ModuleLayout } from '../../core/components/ModuleLayout.jsx';
 import { ModuleInput } from '../../core/components/ModuleInput.jsx';
 import { AnswerPanel } from '../../core/components/AnswerPanel.jsx';
+import { StrikeNote } from '../../core/components/StrikeNote.jsx';
 import { CopyLines } from '../../core/components/CopyLines.jsx';
 import { WorkingPanel } from '../../core/components/WorkingPanel.jsx';
 import { MazeWorking } from './working.jsx';
@@ -64,7 +67,9 @@ export function MazeModule({ isActive = true }) {
   const ready = wallsLoaded && dotsLoaded && !sizesDiffer && !offBoard;
   const rawPath = ready ? solveMazeBFS(wallsGrid, startPos, goalPos) : null;
   const path = rawPath || [];
-  const moves = path.map(p => p.move).join('');
+  // at 1 strike every direction is reversed: the way through stays, the keys pressed for it change
+  const reversed = strikeFlips(useStrikes());
+  const moves = path.map(p => (reversed ? OPPOSITE_DIR[p.move] : p.move)).join('');
   // The game is played with W A S D, so that is the answer that gets copied
   const WASD = { U: 'W', L: 'A', D: 'S', R: 'D' };
   const wasd = moves.split('').map(m => WASD[m] || m).join('');
@@ -200,6 +205,8 @@ export function MazeModule({ isActive = true }) {
         </ModuleInput>
       }
       answers={
+        <>
+        {wasd && <StrikeNote id="maze" />}
         <AnswerPanel
           label="SOLVED MAZE (WASD)"
           stats={stampStats}
@@ -207,6 +214,7 @@ export function MazeModule({ isActive = true }) {
           copyValue={wasd}
           placeholder={placeholder}
         />
+        </>
       }
       copylines={<CopyLines items={copyItems} />}
       working={
@@ -218,6 +226,7 @@ export function MazeModule({ isActive = true }) {
             startPos={startPos}
             goalPos={goalPos}
             foundPath={path}
+            reversed={reversed}
             tapSets={tapSets}
             onTapSets={setTapSets}
             onCellLeftClick={(r, c) => { (tapSets === 'goal' ? setGoalPos : setStartPos)({ r, c }); setSeen(tapSets === 'goal' ? (v) => ({ ...v, goal: true }) : (v) => ({ ...v, start: true })); }}

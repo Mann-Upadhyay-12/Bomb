@@ -30,7 +30,9 @@
     justify-content:center;
     padding:36px 18px 60px;
   }
-  .page{width:100%; max-width:760px;}
+  /* min-width 0: the page never gets wider than the screen because of what's in it (the settings tabs did that) */
+  #root{flex:1 1 auto; min-width:0; display:flex; justify-content:center;}
+  .page{width:100%; max-width:760px; min-width:0;}
 
   /* header */
   .eyebrow{
@@ -1449,6 +1451,30 @@
 }
 .settings-pane { display: none; padding-top: 18px; }
 .settings-pane.active { display: block; }
+.settings-view select { max-width: 100%; }
+
+/* Phones: every tab in view (no sideways scrolling), and everything big enough to tap */
+@media (max-width: 640px) {
+  .settings-nav { display: grid; grid-template-columns: 1fr 1fr; overflow: visible; margin-top: 12px; padding-bottom: 12px; }
+  .settings-tab-btn { white-space: normal; text-align: left; font-size: 11.5px; letter-spacing: 0; padding: 8px 10px; min-height: 44px; border: 1px solid var(--line); border-radius: 10px; }
+  .settings-tab-btn.active { margin-bottom: 0; border-color: var(--brass); }
+  .settings-tab-btn:first-child { grid-column: 1 / -1; }
+  .settings-pane { padding-top: 14px; }
+  .settings-card { padding: 14px; margin-bottom: 12px; border-radius: 12px; }
+  .settings-card-title { font-size: 16px; flex-wrap: wrap; }
+  .settings-card .mode-switch-group { display: flex; width: 100%; box-sizing: border-box; }
+  .settings-card .mode-switch-btn { flex: 1; min-height: 40px; font-size: 12px; }
+  .settings-actions-bar > span { width: 100%; }
+  .settings-actions-bar > button { flex: 1; min-height: 42px; }
+  .settings-view .theme-preset-btn, .settings-view .bg-btn { min-height: 40px; }
+  .settings-view .bg-label { width: 100%; }
+  .settings-view .bg-url { flex: 1 1 100%; min-width: 0; box-sizing: border-box; }
+  /* 16px: iOS zooms the page in on anything smaller (the sizes are inline in the markup) */
+  .settings-view select, .settings-view input[type="text"] { font-size: 16px !important; min-height: 42px; }
+  .settings-view select { width: 100%; }
+  .settings-view input[type="text"] { min-width: 0; }
+  #tabBackup .upload-btn, #tabBackup .reset-btn { width: 100%; min-height: 44px; }
+}
 
 /* Settings Cards */
 .settings-card {
@@ -1779,226 +1805,26 @@
   .colortext-actions-bar { flex-direction: column; align-items: flex-start; }
 }
 
-  /* Mobile vs Desktop Dropzone Hints */
-  .dz-mobile-hint { display: none !important; }
-  .dz-desktop-hint { display: inline !important; }
-  @media(max-width:640px){
-    .dz-desktop-hint { display: none !important; }
-    .dz-mobile-hint { display: inline !important; }
+  /* Phones (no mouse): the paste box. Same test as the bomb app's (utils/touch.js) */
+  .paste-row { display: none; gap: 6px; margin-bottom: 10px; }
+  .paste-box {
+    flex: 1; min-width: 0; height: 46px; box-sizing: border-box; padding: 11px 12px;
+    overflow: hidden; white-space: nowrap; text-align: left; cursor: text;
+    border: 1.5px solid var(--brass); border-radius: 10px; background: var(--paper-raised); color: var(--ink);
+    font-family: ui-monospace, 'Cascadia Code', Consolas, monospace; font-size: 16px; /* iOS zooms in on anything smaller */
+    -webkit-user-select: text; user-select: text;
   }
-  .mobile-paste-overlay {
-    position: fixed;
-    inset: 0;
-    background: rgba(18, 15, 12, 0.72);
-    backdrop-filter: blur(4px);
-    -webkit-backdrop-filter: blur(4px);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    z-index: 99999;
-    padding: 16px;
-    box-sizing: border-box;
-  }
-  .mobile-paste-overlay[hidden] {
-    display: none !important;
-  }
-  .mobile-paste-card {
-    background: var(--paper-raised);
-    color: var(--ink);
-    border: 2px solid var(--brass);
-    border-radius: 18px;
-    padding: 22px;
-    max-width: 440px;
-    width: 100%;
-    max-height: 90vh;
-    overflow-y: auto;
-    box-shadow: 0 14px 40px rgba(0, 0, 0, 0.45);
-    display: flex;
-    flex-direction: column;
-    gap: 14px;
-    font-family: ui-monospace, 'Cascadia Code', Consolas, monospace;
-    box-sizing: border-box;
-    animation: mpFadeIn .16s ease-out;
-  }
-  @keyframes mpFadeIn {
-    from { opacity: 0; transform: scale(0.96); }
-    to { opacity: 1; transform: scale(1); }
-  }
-  .mp-header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-  }
-  .mp-title {
-    font-size: 15px;
-    font-weight: 700;
-    letter-spacing: .03em;
-    color: var(--ink);
-    display: flex;
-    align-items: center;
-    gap: 8px;
-  }
-  .mp-close-btn {
-    background: transparent;
-    border: none;
-    font-size: 24px;
-    line-height: 1;
-    color: var(--ink-soft);
-    cursor: pointer;
-    padding: 4px 8px;
-    border-radius: 6px;
-  }
-  .mp-close-btn:hover {
-    color: var(--ink);
-    background: var(--line);
-  }
-  .mp-tip {
-    font-size: 12px;
-    color: var(--ink-soft);
-    line-height: 1.45;
-  }
-  .mp-target-wrap {
-    position: relative;
-  }
-  .mp-target {
-    min-height: 120px;
-    border: 2px dashed var(--brass);
-    border-radius: 14px;
-    background: var(--paper);
-    padding: 16px;
-    font-size: 13px;
-    text-align: center;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    outline: none;
-    cursor: pointer;
-    transition: border-color .15s ease, background .15s ease, box-shadow .15s ease;
-    user-select: text;
-    -webkit-user-select: text;
-    overflow-wrap: break-word;
-    word-break: break-all;
-  }
-  .mp-target:focus, .mp-target.active {
-    border-color: var(--ink);
-    border-style: solid;
-    background: var(--paper-raised);
-    box-shadow: 0 0 0 3px rgba(173, 122, 46, 0.25);
-  }
-  .mp-target:empty::before {
-    content: attr(data-placeholder);
-    color: var(--ink-soft);
-    display: block;
-    pointer-events: none;
-    line-height: 1.5;
-    font-size: 12.5px;
-  }
-  .mp-divider {
-    display: flex;
-    align-items: center;
-    text-align: center;
-    color: var(--ink-soft);
-    font-size: 11px;
-    letter-spacing: .08em;
-  }
-  .mp-divider::before, .mp-divider::after {
-    content: '';
-    flex: 1;
-    border-bottom: 1px solid var(--line);
-  }
-  .mp-divider span {
-    padding: 0 10px;
-  }
-  .mp-gallery-btn {
-    font-family: inherit;
-    font-size: 12.5px;
-    font-weight: 600;
-    letter-spacing: .03em;
-    background: var(--ink);
-    color: var(--paper-raised);
-    border: none;
-    border-radius: 999px;
-    padding: 12px 18px;
-    cursor: pointer;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 8px;
-    transition: transform .12s ease, background .12s ease;
-  }
-  .mp-gallery-btn:hover {
-    background: var(--brass-deep);
-  }
-  .mp-gallery-btn:active {
-    transform: scale(0.98);
-  }
-  .mp-link-row {
-    display: flex;
-    gap: 8px;
-    width: 100%;
-  }
-  .mp-link-input {
-    flex: 1;
-    font-family: inherit;
-    font-size: 13px;
-    padding: 10px 12px;
-    border: 1px solid var(--line);
-    border-radius: 8px;
-    background: var(--paper-raised);
-    color: var(--ink);
-    outline: none;
-    transition: border-color .15s ease, box-shadow .15s ease;
-  }
-  .mp-link-input:focus {
-    border-color: var(--brass-deep);
-    box-shadow: 0 0 0 2px rgba(173, 122, 46, 0.25);
-  }
-  .mp-link-btn {
-    font-family: inherit;
-    font-size: 11.5px;
-    font-weight: 700;
-    letter-spacing: .05em;
-    background: var(--brass-deep);
-    color: #fff;
-    border: none;
-    border-radius: 8px;
-    padding: 10px 14px;
-    cursor: pointer;
-    white-space: nowrap;
-    transition: opacity .15s ease, transform .12s ease;
-  }
-  .mp-link-btn:hover { opacity: 0.9; }
-  .mp-link-btn:active { transform: scale(0.97); }
-  .mp-action-btn {
-    font-family: inherit;
-    font-size: 13px;
-    font-weight: 600;
-    letter-spacing: .03em;
-    background: var(--paper-raised);
-    color: var(--ink);
-    border: 1.5px solid var(--line);
-    border-radius: 999px;
-    padding: 11px 18px;
-    cursor: pointer;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 8px;
-    transition: transform .12s ease, border-color .12s ease, background .12s ease;
-  }
-  .mp-action-btn:hover {
-    border-color: var(--brass-deep);
-    background: var(--paper);
-  }
-  .mp-action-btn:active {
-    transform: scale(0.98);
-  }
-  .mp-clip-btn {
-    background: linear-gradient(135deg, rgba(173, 122, 46, 0.12), rgba(173, 122, 46, 0.04));
-    border-color: var(--brass);
-    color: var(--ink);
-    font-weight: 700;
+  .paste-box:focus { outline: 2px solid var(--brass-deep); outline-offset: 1px; }
+  .paste-box:empty::before { content: attr(data-placeholder); color: var(--ink-soft); pointer-events: none; }
+  .paste-box img { display: none; }
+  .paste-box-btn { flex: none; width: 50px; border: 1.5px solid var(--brass); border-radius: 10px; background: transparent; font-size: 19px; cursor: pointer; }
+  .dz-mobile-hint { display: none; }
+  @media not all and (hover: hover) and (pointer: fine) {
+    .paste-row { display: flex; }
+    .controls #pasteBtn { display: none; }
+    .controls .upload-btn[for="fileInput"] { grid-column: 1 / -1; }
+    .dz-desktop-hint { display: none; }
+    .dz-mobile-hint { display: inline; }
   }
 
 

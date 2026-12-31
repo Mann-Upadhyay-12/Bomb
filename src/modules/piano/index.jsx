@@ -3,6 +3,8 @@ import { PN_DEFAULT_CODES, pnNote, pnDrawnName, PN_NATURAL, pnParseCodes, PN_KEY
 import { useAirText } from '../../core/airPaste.js';
 import { pnAnalyze } from './pianoVision.js';
 import { useAppState } from '../../core/AppStateContext.jsx';
+import { useStrikes } from '../../core/bombClock.js';
+import { addPerStrike } from '../../core/strikeRules.js';
 import { useToast } from '../../core/ToastContext.jsx';
 import { useClipboard } from '../../core/useClipboard.js';
 import { useAnswerGate } from '../../core/useAnswerGate.js';
@@ -12,6 +14,7 @@ import { Dropzone } from '../../core/Dropzone.jsx';
 import { ModuleLayout } from '../../core/components/ModuleLayout.jsx';
 import { ModuleInput } from '../../core/components/ModuleInput.jsx';
 import { AnswerPanel } from '../../core/components/AnswerPanel.jsx';
+import { StrikeNote } from '../../core/components/StrikeNote.jsx';
 import { CopyLines } from '../../core/components/CopyLines.jsx';
 import { WorkingPanel } from '../../core/components/WorkingPanel.jsx';
 import { PianoWorking } from './working.jsx';
@@ -64,6 +67,7 @@ export function PianoModule({ isActive = true }) {
   // The interval → code table is the same for every Piano module, so all windows share it
   const [codesText, setCodesText] = useSharedSetting(PN_KEY, PN_DEFAULT_CODES);
   const inst = useInstance();
+  const strikes = useStrikes();
   const grouped = Boolean(inst && inst.grouped);
   useAirText(isActive && (!inst || !inst.multi || inst.selected), takeKeyMessage, { passPictures: true });
 
@@ -86,7 +90,7 @@ export function PianoModule({ isActive = true }) {
   // (the built-in table is an old game's)
   const parsedCodes = pnParseCodes(codesText);
   const defaultCodes = codesText.replace(/\s+/g, ' ').trim() === PN_DEFAULT_CODES.replace(/\s+/g, ' ').trim();
-  const code = touched && !defaultCodes ? parsedCodes[iv.name.toLowerCase()] || '' : '';
+  const code = touched && !defaultCodes ? addPerStrike(parsedCodes[iv.name.toLowerCase()] || '', 0.01, strikes) : ''; // + 0.01 per strike
   const copyVal = name ? (code ? `${name} ${code}` : name) : '';
 
   useEffect(() => {
@@ -329,6 +333,8 @@ export function PianoModule({ isActive = true }) {
         </ModuleInput>
       }
       answers={
+        <>
+        {code && <StrikeNote id="piano" />}
         <AnswerPanel
           report={false}
           label="INTERVAL"
@@ -337,6 +343,7 @@ export function PianoModule({ isActive = true }) {
           copyValue={copyVal || null}
           placeholder="PASTE THE STAFF OR TAP BOTH NOTES"
         />
+        </>
       }
       copylines={<CopyLines items={copyItems} />}
       working={

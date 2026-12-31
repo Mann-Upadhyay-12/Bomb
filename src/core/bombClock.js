@@ -6,12 +6,16 @@
 // `at` can be a little ahead: Generate Level's ▶ START LEVEL starts it 3 s later, at the board's own
 // timer ({ at: now + 3000, sec: 360 }); until then the timer shows 6:00 and waits.
 // A mistake takes time off the timer (strike): `strikes` counts them, and `sec` drops by as much.
+// The strikes are kept with a stopped clock too ({ strikes }, { set, strikes }): the modules' rules follow
+// them (strikeRules.js) whether or not anyone runs the timer. A new bomb starts from 0: ▶ from 8:00,
+// START LEVEL, a selection-screen picture and New game; ■, a typed time and ▶ from one keep them.
 // The key is Batteries' old one (it had the first timer): rooms share it and New game clears it
 // (roomKeys.js ROOM_MEMORY, newGame.js GAME_MEMORY), so a teammate's ▶ starts everyone's clock.
 import { useEffect, useState } from 'react';
-import { useSharedState } from './sharedSetting.js';
+import { useSharedState, setSharedState, peekSharedState } from './sharedSetting.js';
 import { readSetting } from './settings.js';
 import { STRIKE_SECONDS } from './gameRules.js';
+import { strikeCount, ruleStrikes } from './strikeRules.js';
 import { BOMB_START, fmtClock } from '../modules/batteries/batteriesSolver.js';
 
 export { BOMB_START, fmtClock };
@@ -24,8 +28,8 @@ export const bombSecondsLeft = (clock, now) =>
 /** Whole seconds until a clock set to start later starts counting (0 once it runs, or with no clock). */
 export const bombStartsIn = (clock, now) => (clock && clock.at > now ? Math.ceil((clock.at - now) / 1000) : 0);
 
-/** Mistakes made so far on a running clock. */
-export const strikesOf = (clock) => (clock && Number(clock.strikes)) || 0;
+/** Mistakes made so far (0–2), on a running or a stopped clock. */
+export const strikesOf = (clock) => strikeCount(clock && clock.strikes);
 
 /** Seconds the next mistake takes off, or null when the next one ends the bomb. */
 export const nextStrike = (clock) => STRIKE_SECONDS[strikesOf(clock)] ?? null;
@@ -40,6 +44,31 @@ export function addStrike(clock) {
 export function undoStrike(clock) {
   const n = strikesOf(clock);
   return !n ? clock : { ...clock, sec: clock.sec + STRIKE_SECONDS[n - 1], strikes: n - 1 };
+}
+
+/**
+ * The stored value (running, waiting for ▶, or null) with the strikes set to n. On a running clock each
+ * one added takes its time off the timer, and each one taken away gives it back; a stopped clock only
+ * keeps the number (a typed time is what the bomb shows, so it already has the time taken off).
+ */
+export function withStrikes(raw, n) {
+  const want = strikeCount(n);
+  if (raw && Number.isFinite(raw.at) && Number.isFinite(raw.sec)) {
+    let c = raw;
+    while (strikesOf(c) < want) c = addStrike(c);
+    while (strikesOf(c) > want) c = undoStrike(c);
+    return c;
+  }
+  const set = raw && Number.isFinite(raw.set) ? { set: raw.set } : null;
+  return want ? { ...set, strikes: want } : set;
+}
+
+/** Sets the strikes from outside React (a picture of the whole bomb shows them). → did it change? */
+export function setBombStrikes(n) {
+  const raw = peekSharedState(BOMB_CLOCK_KEY) || null;
+  if (strikesOf(raw) === strikeCount(n)) return false;
+  setSharedState(BOMB_CLOCK_KEY, withStrikes(raw, n));
+  return true;
 }
 
 /** When the bomb's timer showed 8:00 (ms) — the needy modules' 30-second cycles count from here. */
@@ -76,22 +105,33 @@ export function useBombClock() {
   const running = Boolean(raw && Number.isFinite(raw.at) && Number.isFinite(raw.sec));
   const clock = running ? raw : null;
   const preset = !running && raw && Number.isFinite(raw.set) ? raw.set : null;
+  const strikes = strikesOf(raw);
+  const kept = strikes ? { strikes } : {};
   // delayMs: the countdown starts that long after the press (START LEVEL: 3 s). With no time given, ▶
   // starts from a typed time if there is one, else from 8:00
   const start = (sec, delayMs = 0) => {
     try { armHook(readSetting('needyBeep') === 'on'); } catch (e) { /* no notifications / audio */ }
-    setClock({ at: Date.now() + delayMs, sec: sec != null ? sec : preset != null ? preset : BOMB_START });
+    const from = sec != null ? sec : preset != null ? preset : BOMB_START;
+    // from a typed time it's the same bomb going on; anything else is a new one, with no strikes yet
+    const same = !delayMs && preset != null && from === preset;
+    setClock({ at: Date.now() + delayMs, sec: from, ...(same ? kept : {}) });
   };
-  const stop = () => setClock(null);
+  const stop = () => setClock(strikes ? { strikes } : null);
   // a typed time: corrects a running clock; a stopped one only shows it and waits for ▶ (2026-12-13)
   const setTime = (sec) => {
     if (sec == null) return;
-    if (running) setClock({ at: Date.now(), sec, ...(strikesOf(clock) ? { strikes: strikesOf(clock) } : {}) });
-    else setClock({ set: sec });
+    setClock(running ? { at: Date.now(), sec, ...kept } : { set: sec, ...kept });
   };
   const strike = () => { if (running) setClock(addStrike(clock)); };
   const unstrike = () => { if (running) setClock(undoStrike(clock)); };
-  return { clock, running, preset, start, stop, setTime, strike, unstrike };
+  const setStrikes = (n) => setClock((now) => withStrikes(now, n));
+  return { clock, running, preset, strikes, start, stop, setTime, strike, unstrike, setStrikes };
+}
+
+/** The strikes the modules' rules go by now (0–2): shared by every card, and by the room. */
+export function useStrikes() {
+  const [raw] = useSharedState(BOMB_CLOCK_KEY, null);
+  return ruleStrikes(strikesOf(raw));
 }
 
 /** Date.now(), refreshed every `ms` while `on`. */

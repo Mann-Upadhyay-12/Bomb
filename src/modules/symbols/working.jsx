@@ -7,6 +7,7 @@ export function SymbolsWorking({
   buttons = [null, null, null, null],
   counts = {},
   order = [],
+  lowFirst = false,
   warnings = [],
   gridIdx = 0,
   onUseGrid = () => {},
@@ -202,7 +203,7 @@ export function SymbolsWorking({
 
       {/* ── 4. Press order ── */}
       <section className="sy-section">
-        <span className="search-config-label">PRESS ORDER (HIGHEST COUNT FIRST)</span>
+        <span className="search-config-label">PRESS ORDER ({lowFirst ? 'LOWEST' : 'HIGHEST'} COUNT FIRST)</span>
         {order.length === 4 ? (
           <div className="sy-seq">
             {order.map((r, i) => (

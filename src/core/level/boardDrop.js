@@ -6,17 +6,20 @@
 //   - the bomb during the game (no timer under it): its cards show the real puzzles. Each card is cut
 //     out at a module picture's size (boardCards.js) and goes to that module's card as if it had been
 //     pasted there; the level is made from the board first when the open one doesn't have its modules.
+//     The ✗ panel on top of the bomb sets the strikes.
 // Only modules whose reader is checked on a board's card get one (BOARD_READS); the rest stay as they
 // are (Rubik's Cube and Pipes are grey on the defuser's side, Simon / Limbo / Morse are GIFs).
 import { useEffect, useRef, useSyncExternalStore } from 'react';
 import { KNOWN_MODULE_NAMES } from '../sectionsData.js';
 import { boardCards } from './boardCards.js';
+import { setBombStrikes } from '../bombClock.js';
 
 /** Modules that read their card from a board picture (each checked on a real in-game board's card). */
 export const BOARD_READS = new Set([
   'button', 'circuit', 'knob', 'switches', 'password', 'piano', 'echo', // board of 2026-12-13
   'balance', 'wires', 'astrology', 'wireplace', // board of 2026-12-14
   'hangman', 'complexwires', 'blackjack', 'memory', 'maze', 'diagram', 'bluescreen', // boards of 2026-12-14
+  'symbols', // board of 2026-12-28 (the 2×2 keypad)
 ]);
 // Not given a card, though their title is read: Mines (the bomb view shows the opened squares without
 // their numbers), Who's on First (its card is blank there), Rubik's Cube and Pipes (grey on the defuser's
@@ -106,7 +109,7 @@ function toFile(image, name) {
  * module's picture box (what happened), or '' when nothing could be done with it.
  */
 export async function takeBoardPicture(info) {
-  const { titles, timer, red, data } = info;
+  const { titles, timer, red, data, strikes = null } = info;
   const names = titles.map((t) => t.name).filter(isSolvable);
   if (!names.length) return 'That’s a picture of the whole bomb, but none of its modules has a solver here.';
   if (timer) {
@@ -116,6 +119,9 @@ export async function takeBoardPicture(info) {
     presetTimer(timer.sec);
     return `Level made from the board (${level.modules.length} modules) · timer set to ${timer.text}: press ▶ when the bomb starts.`;
   }
+  // the ✗ panel over the modules (strikeVision.js): the top bar's strikes follow it, up or down. Before
+  // the cards go out, so each module answers by the right rules at once
+  const said = strikes != null && setBombStrikes(strikes) ? ` Strikes set to ${strikes}.` : '';
   // the bomb during the game: the level (if the open one isn't this bomb), then each card's picture
   if (!levelCovers(currentLevel(), names) && openLevel) openLevel(levelFromBoard(titles, { red }));
   const cards = boardCards(data, titles).filter((c) => isSolvable(c.name) && BOARD_READS.has(KNOWN_MODULE_NAMES[c.name].id));
@@ -134,6 +140,6 @@ export async function takeBoardPicture(info) {
   offerCards(out);
   const which = [...new Set(cards.map((c) => c.name))].join(', ');
   return out.length
-    ? `Whole-bomb picture: sent its card to ${which}.`
-    : 'Whole-bomb picture: none of its modules can be read from it (paste their own pictures).';
+    ? `Whole-bomb picture: sent its card to ${which}.${said}`
+    : `Whole-bomb picture: none of its modules can be read from it (paste their own pictures).${said}`;
 }

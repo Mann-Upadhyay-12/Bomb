@@ -7,6 +7,8 @@ import { applyShot, shapeBook, learnShapes } from './hangmanShot.js';
 import { imageToData } from '../../core/level/levelVision.js';
 import { Dropzone } from '../../core/Dropzone.jsx';
 import { useAppState } from '../../core/AppStateContext.jsx';
+import { useStrikes } from '../../core/bombClock.js';
+import { nextLetter, countsAs } from '../../core/strikeRules.js';
 import { useToast } from '../../core/ToastContext.jsx';
 import { useClipboard } from '../../core/useClipboard.js';
 import { useAnswerGate } from '../../core/useAnswerGate.js';
@@ -15,6 +17,7 @@ import { useInstance } from '../../core/InstanceContext.jsx';
 import { ModuleLayout } from '../../core/components/ModuleLayout.jsx';
 import { ModuleInput } from '../../core/components/ModuleInput.jsx';
 import { AnswerPanel } from '../../core/components/AnswerPanel.jsx';
+import { StrikeNote } from '../../core/components/StrikeNote.jsx';
 import { WorkingPanel } from '../../core/components/WorkingPanel.jsx';
 import { HangmanBoard, HangmanPlan } from './working.jsx';
 import { useTouchScreen } from '../../utils/touch.js';
@@ -53,12 +56,16 @@ export function HangmanModule({ isActive = true }) {
   const next = React.useMemo(() => bestGuess(cands, memo), [cands, memo]);
   const used = new Set(guesses.map(g => g.letter));
 
+  // each strike: the next letter of the alphabet is entered instead. The guesses, the plan and the
+  // screenshots stay with the letter it counts as; a whole word is entered as it is.
+  const strikes = useStrikes();
+  const enter = (letter) => nextLetter(letter, strikes);
   let answer = '', label = 'GUESS THIS LETTER', problem = '';
   if (len == null) problem = 'Paste the defuser’s screenshot (or pick the number of blanks).';
   else if (!lengths.includes(len)) problem = `This word has ${len} letters, but the word list has no ${len}-letter words — paste this bomb’s Hangman manual (${touch ? 'into the 📖 manual box' : 'Ctrl+V anywhere'}).`;
   else if (!cands.length) problem = 'No word in the list fits these guesses — undo the last one and check where the letter appeared, or check the word list.';
   else if (cands.length === 1) { answer = cands[0]; label = 'GUESS THE WORD'; }
-  else if (next) answer = next.letter;
+  else if (next) { answer = enter(next.letter); if (strikes) label = `ENTER THIS LETTER (COUNTS AS ${next.letter})`; }
   else problem = `These words can’t be told apart by any letter: ${cands.join(', ')}.`;
 
   React.useEffect(() => {
@@ -154,7 +161,9 @@ export function HangmanModule({ isActive = true }) {
   };
 
   const board = len ? revealed(len, guesses) : [];
-  const typedLetter = /^[A-Z]$/.test(typed) && !used.has(typed) ? typed : '';
+  // what was typed is what the defuser entered
+  const typedAs = /^[A-Z]$/.test(typed) ? countsAs(typed, strikes) : '';
+  const typedLetter = typedAs && !used.has(typedAs) ? typedAs : '';
   const typedOutcomes = typedLetter && cands.length ? outcomes(cands, typedLetter) : [];
 
   // one button per thing a guess can show
@@ -236,7 +245,8 @@ export function HangmanModule({ isActive = true }) {
               placeholder="A"
               onChange={e => setTyped(e.target.value.toUpperCase().replace(/[^A-Z]/g, ''))}
             />
-            {typed && used.has(typed) && <span className="hm-dim">already guessed</span>}
+            {strikes > 0 && typedAs && <span className="hm-dim">counts as {typedAs}</span>}
+            {typedAs && used.has(typedAs) && <span className="hm-dim">already guessed</span>}
           </div>
           {typedLetter && len != null && cands.length > 0 && (
             <>
@@ -264,6 +274,7 @@ export function HangmanModule({ isActive = true }) {
       }
       answers={
         <>
+          {answer && cands.length > 1 && <StrikeNote id="hangman" />}
           <AnswerPanel
             label={label}
             answers={answer}
@@ -273,7 +284,7 @@ export function HangmanModule({ isActive = true }) {
           {problem && <div className="hm-status warn">⚠ {problem}</div>}
           {next && cands.length > 1 && (
             <>
-              <div className="hm-dim">Guess <b>{next.letter}</b>, then paste the new screenshot — or tap what the blanks showed:</div>
+              <div className="hm-dim">Guess <b>{enter(next.letter)}</b>{strikes ? <> (counts as {next.letter})</> : null}, then paste the new screenshot — or tap what the blanks showed:</div>
               {outcomeButtons(next.letter, next.groups)}
             </>
           )}

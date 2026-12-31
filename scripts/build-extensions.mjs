@@ -13,7 +13,7 @@ const ROOT = resolve(process.cwd());
 const SRC = join(ROOT, 'extension/heist-autosend');
 const DIST = join(ROOT, 'extension/dist');
 
-const BASE_FILES = ['background.js', 'content.js', 'rules.js', 'popup.html', 'popup.js', 'ocr', 'icons'];
+const BASE_FILES = ['background.js', 'content.js', 'rules.js', 'reader.js', 'popup.html', 'popup.js', 'ocr', 'icons'];
 
 const BROWSER_SHIM = `// Compatibility shim for Chromium (Dia / Brave) & Safari MV3
 if (typeof globalThis.browser === 'undefined' && typeof globalThis.chrome !== 'undefined') {
@@ -44,6 +44,7 @@ const OFFSCREEN_HTML = `<!doctype html>
 <script src="browser-shim.js"></script>
 <script src="ocr/tesseract.min.js"></script>
 <script src="rules.js"></script>
+<script src="reader.js"></script>
 <script src="offscreen.js"></script>
 </body>
 </html>
@@ -63,60 +64,6 @@ function ocr() {
   return ocrWorker;
 }
 
-async function readRect(shot, r, k = 1) {
-  // k > 1 enlarges the strip first: Discord's ~15 px text is where Tesseract slips ("2" → "z", ORANGE → 0RANGE)
-  const o = document.createElement('canvas');
-  o.width = Math.round(r.w * k); o.height = Math.round(r.h * k);
-  const g = o.getContext('2d', { willReadFrequently: true });
-  g.imageSmoothingQuality = 'high';
-  g.drawImage(shot, r.x, r.y, r.w, r.h, 0, 0, o.width, o.height);
-  const id = g.getImageData(0, 0, o.width, o.height), d = id.data;
-  let sum = 0;
-  for (let i = 0; i < d.length; i += 4) sum += 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
-  const dark = sum / (d.length / 4) < 128;
-  for (let i = 0; i < d.length; i += 4) {
-    const v = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
-    d[i] = d[i + 1] = d[i + 2] = dark ? 255 - v : v;
-  }
-  g.putImageData(id, 0, 0);
-  const w = await ocr();
-  return (await w.recognize(o)).data.text;
-}
-
-async function handleReadInstruction(dataUrl, tabWidth, map = false, want = '') {
-  // Not new Image() + img.decode(): in Brave's (hidden) offscreen document decode() never resolves.
-  const img = await createImageBitmap(await (await fetch(dataUrl)).blob());
-  const c = document.createElement('canvas');
-  c.width = img.width; c.height = img.height;
-  const g = c.getContext('2d', { willReadFrequently: true });
-  g.drawImage(img, 0, 0);
-  img.close();
-  const scale = c.width / (tabWidth || c.width);
-  const px = g.getImageData(0, 0, c.width, c.height).data;
-  const minW = Math.round(250 * scale);
-  const panel = map ? findMapPanel(px, c.width, c.height, minW) : findPanel(px, c.width, c.height, minW);
-  const zoom = scale >= 2 ? 1 : 2;
-  let text, how;
-  if (panel) {
-    text = await readRect(c, instructionRect(panel, c.width, scale), zoom);
-    how = map ? 'text above the map picture' : 'text above the puzzle picture';
-  }
-  // the panel can be an OLDER puzzle (e.g. Color Text's picture isn't pure white, so the white Camera one
-  // above it is found): only text with the instruction the app needs counts, else read lower on the screen
-  if (!panel || !instructionFits(text, { map, want })) {
-    const y = Math.round(c.height * 0.45);
-    text = await readRect(c, { x: 0, y, w: c.width, h: c.height - y });
-    how = 'lower half of the screen';
-  }
-  if (!map && want && !instructionFits(text, { want })) {
-    // last try: the newest messages (bottom quarter), enlarged
-    const y = Math.round(c.height * 0.75);
-    const t2 = await readRect(c, { x: 0, y, w: c.width, h: c.height - y }, zoom);
-    if (instructionFits(t2, { want })) { text = t2; how = 'bottom of the screen, enlarged'; }
-  }
-  return { text, rule: parseInstruction(text), mention: mentionOf(text), floor: parseMapFloor(text), how };
-}
-
 function handleCopy(text) {
   const ta = document.createElement('textarea');
   ta.value = text;
@@ -130,9 +77,9 @@ function handleCopy(text) {
 browser.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   if (!msg || msg.target !== 'offscreen') return;
   if (msg.type === 'readInstruction') {
-    handleReadInstruction(msg.dataUrl, msg.tabWidth, !!msg.map, msg.want || '')
+    readShot(msg.shot, msg.opts || {}, ocr)
       .then(res => sendResponse(res))
-      .catch(err => sendResponse(null));
+      .catch(err => sendResponse({ error: String((err && err.message) || err) }));
     return true;
   }
   if (msg.type === 'copy') {

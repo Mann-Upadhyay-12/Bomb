@@ -1,6 +1,8 @@
 
 import React, { useState, useEffect, useId, useMemo } from 'react';
 import { useAppState } from '../../core/AppStateContext.jsx';
+import { useStrikes } from '../../core/bombClock.js';
+import { strikeFlips } from '../../core/strikeRules.js';
 import { useToast } from '../../core/ToastContext.jsx';
 import { useClipboard } from '../../core/useClipboard.js';
 import { useAnswerGate } from '../../core/useAnswerGate.js';
@@ -8,6 +10,7 @@ import { Dropzone } from '../../core/Dropzone.jsx';
 import { ModuleLayout } from '../../core/components/ModuleLayout.jsx';
 import { ModuleInput } from '../../core/components/ModuleInput.jsx';
 import { AnswerPanel } from '../../core/components/AnswerPanel.jsx';
+import { StrikeNote } from '../../core/components/StrikeNote.jsx';
 import { CopyLines } from '../../core/components/CopyLines.jsx';
 import { WorkingPanel } from '../../core/components/WorkingPanel.jsx';
 import { LogicWorking } from './working.jsx';
@@ -91,19 +94,22 @@ export function LogicModule({ isActive = true }) {
     });
   })();
 
+  // at 1 strike the opposite answer is pressed; the Greek letters (and the later formulas) keep the real one
+  const opposite = strikeFlips(useStrikes());
   // Stage 5 has no greek symbol, so it is reported as just T / F
   const solved = results
     .map((result, i) => {
       if (!result || result.error) return null;
       const tf = result.val ? 'T' : 'F';
-      return { text: STAGE_SYMBOLS[i] ? `${STAGE_SYMBOLS[i]}=${tf}` : tf, val: result.val };
+      const real = STAGE_SYMBOLS[i] ? `${STAGE_SYMBOLS[i]}=${tf}` : tf;
+      return opposite ? { text: `${real} → press ${result.val ? 'F' : 'T'}`, val: !result.val } : { text: real, val: result.val };
     })
     .filter(Boolean);
   const validResults = solved.map(r => r.text);
   // a false result is a red chip / copy button (true ones stay green), so α=F reads as false at a glance
   const resultTones = solved.map(r => (r.val ? null : 'bad'));
 
-  const copyFormatted = validResults.join(' ');
+  const copyFormatted = validResults.join(opposite ? ', ' : ' ');
 
   useEffect(() => {
     const fresh = answerChanged(copyFormatted); // false when only isActive changed
@@ -256,6 +262,8 @@ onImage={(img, dataUri, fileBlob) => {
         />
       }
       answers={
+        <>
+        {solved.length > 0 && <StrikeNote id="logic" />}
         <AnswerPanel
           label="EVALUATED LOGIC STAGE RESULTS"
           stats={stampStats}
@@ -264,6 +272,7 @@ onImage={(img, dataUri, fileBlob) => {
           copyValue={copyFormatted}
           placeholder="ENTER STAGE EXPRESSIONS"
         />
+        </>
       }
       copylines={<CopyLines items={copyItems} />}
       working={

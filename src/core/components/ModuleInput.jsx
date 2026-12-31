@@ -16,12 +16,13 @@ export function ModuleInput({
   const inGroup = Boolean(inst && inst.multi);
   // one of several stacked copies: the buttons sit on the answer side (see ModuleLayout)
   const slot = useControlsSlot();
+  // the picture last read sits next to the drop box, not in a row of its own
+  const drop = (dropzone || preview) && <div className={`dz-row ${preview ? 'has-preview' : ''}`}>{dropzone}{preview}</div>;
   if (inGroup) {
     return (
       <div className="module-input-wrap">
         {controls && slot && createPortal(<div className="controls">{controls}</div>, slot)}
-        {dropzone}
-        {preview}
+        {drop}
         {children}
       </div>
     );
@@ -43,9 +44,7 @@ export function ModuleInput({
         {controls}
       </div>
 
-      {dropzone}
-
-      {preview}
+      {drop}
 
       {children}
     </div>

@@ -8,6 +8,7 @@
 //   - no title (a manual, a table, a cropped picture): read as before.
 import { readBoard, imageToData, boardIsRed } from './level/levelVision.js';
 import { readTimer } from './level/timerVision.js';
+import { readStrikes } from './level/strikeVision.js';
 import { KNOWN_MODULE_NAMES } from './sectionsData.js';
 
 const SURE = 0.6; // a title this alike to a reference is that module's (every test picture: ≥ 0.68)
@@ -23,7 +24,7 @@ export function inspectData(data) {
     const lowest = Math.max(...titles.map((t) => t.box.y1));
     const t = readTimer(data);
     const timer = t && t.box.y0 > lowest ? t : null;
-    return { kind: 'board', titles, timer, red: boardIsRed(data).red, data };
+    return { kind: 'board', titles, timer, red: boardIsRed(data).red, strikes: readStrikes(data, titles), data };
   }
   const sure = titles.filter((t) => t.name && t.score >= SURE && !t.unsure);
   if (sure.length) {

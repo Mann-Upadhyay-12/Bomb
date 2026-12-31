@@ -34,3 +34,6 @@ export function solveQueensPuzzle(regionGrid) {
   backtrack(0, []);
   return solutions;
 }
+
+/** A square's name, column letter + row number (0-based row and column in); upward: rows count from the bottom. */
+export const queenSquare = (r, c, upward = false) => String.fromCharCode(65 + c) + (upward ? 8 - r : r + 1);

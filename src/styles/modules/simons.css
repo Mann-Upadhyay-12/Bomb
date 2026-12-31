@@ -50,6 +50,7 @@
 /* ── Simon module (React) ── */
 .simon-answer { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 6px 0 12px; }
 .simon-ans-col { border: 1.5px solid var(--line); border-radius: 14px; padding: 10px 12px; background: var(--paper-raised); cursor: pointer; min-width: 0; transition: border-color .12s, box-shadow .12s; }
+.simon-ans-col:only-child { grid-column: 1 / -1; } /* one answer: the table with strikes */
 .simon-ans-col:hover { border-color: var(--brass); }
 .simon-ans-col.auto { border-color: var(--brass); box-shadow: 0 0 0 2px rgba(var(--brass-rgb),.18); }
 .simon-ans-head { display: flex; flex-direction: column; gap: 1px; margin-bottom: 4px; }

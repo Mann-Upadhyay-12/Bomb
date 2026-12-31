@@ -10,6 +10,7 @@ import {
 } from './buttonSolver.js';
 import { readButtonImage } from './buttonVision.js';
 import { useAppState } from '../../core/AppStateContext.jsx';
+import { useStrikes } from '../../core/bombClock.js';
 import { useToast } from '../../core/ToastContext.jsx';
 import { useClipboard } from '../../core/useClipboard.js';
 import { useAnswerGate } from '../../core/useAnswerGate.js';
@@ -22,6 +23,7 @@ import { useCardState } from '../../core/room/useCardState.js';
 import { ModuleLayout } from '../../core/components/ModuleLayout.jsx';
 import { ModuleInput } from '../../core/components/ModuleInput.jsx';
 import { AnswerPanel } from '../../core/components/AnswerPanel.jsx';
+import { StrikeNote } from '../../core/components/StrikeNote.jsx';
 import { CopyLines } from '../../core/components/CopyLines.jsx';
 import { WorkingPanel } from '../../core/components/WorkingPanel.jsx';
 import { ButtonWorking, COLOR_SWATCH } from './working.jsx';
@@ -113,7 +115,9 @@ export function ButtonModule({ isActive = true }) {
   }
   const missingText = Array.from(new Set(missing)).join(', ');
 
-  const answer = match ? `${match.seconds}s` : '';
+  const strikes = useStrikes();
+  const seconds = match ? match.seconds + 2 * strikes : null; // 2 s longer for each strike
+  const answer = match ? `${seconds}s` : '';
 
   useEffect(() => {
     const fresh = answerChanged(`${answer}|${match && match.n}|${color}|${label}`); // false when only isActive changed
@@ -125,15 +129,18 @@ export function ButtonModule({ isActive = true }) {
   // Keep a per-stage log of solved buttons
   useEffect(() => {
     if (!match || !color || !label) return;
-    const key = `${stage ? stage.current : '-'}|${color}|${label}|${match.seconds}`;
+    const key = `${stage ? stage.current : '-'}|${color}|${label}|${seconds}`;
     if (key === lastLogged.current) return;
     lastLogged.current = key;
     setLog(prev => {
       const st = stage ? stage.current : null;
-      const rest = st ? prev.filter(e => e.stage !== st) : prev;
-      return [...rest, { stage: st, color, label, seconds: match.seconds, rule: match.n }].slice(-6);
+      const last = prev[prev.length - 1];
+      // the same button again (its time changed with a strike) replaces its line
+      const rest = st ? prev.filter(e => e.stage !== st)
+        : last && last.color === color && last.label === label && last.rule === match.n && last.seconds !== seconds ? prev.slice(0, -1) : prev;
+      return [...rest, { stage: st, color, label, seconds, rule: match.n }].slice(-6);
     });
-  }, [match && match.n, color, label, stage && stage.current]);
+  }, [match && match.n, color, label, stage && stage.current, seconds]);
 
   const applyPastedFacts = (text) => {
     const pf = parseChecklist(text).facts;
@@ -223,7 +230,7 @@ export function ButtonModule({ isActive = true }) {
   const copyItems = [];
   if (answer) {
     copyItems.push({ label: `COPY HOLD TIME (${answer})`, value: answer });
-    copyItems.push({ label: `HOLD ${match.seconds} SECONDS`, value: `Hold ${match.seconds} seconds` });
+    copyItems.push({ label: `HOLD ${seconds} SECONDS`, value: `Hold ${seconds} seconds` });
   }
   if (log.length > 1) {
     const all = log.map(e => `${e.seconds}s`).join(' ');
@@ -231,7 +238,7 @@ export function ButtonModule({ isActive = true }) {
   }
 
   const stampStats = match
-    ? `RULE ${match.n}${stageText ? ` · BUTTON ${stageText}` : ''} · ${color.toUpperCase() || '?'} / "${label || '?'}"`
+    ? `RULE ${match.n}${strikes ? ` (${match.seconds}s + ${2 * strikes}s)` : ''}${stageText ? ` · BUTTON ${stageText}` : ''} · ${color.toUpperCase() || '?'} / "${label || '?'}"`
     : `${rules.length} RULES${stageText ? ` · BUTTON ${stageText}` : ''}`;
 
   const placeholder = !rules.length
@@ -298,21 +305,9 @@ export function ButtonModule({ isActive = true }) {
             )}
 
             <div className="btn-facts">
-              <label className="btn-fact btn-fact-serial">
-                <span>SERIAL (all bombs)</span>
-                <input
-                  type="text"
-                  className="search-words-field"
-                  value={serial}
-                  placeholder={pastedFacts.serial || 'E1ZQGHV1'}
-                  spellCheck="false"
-                  autoComplete="off"
-                  onChange={(e) => setSerial(e.target.value)}
-                />
-              </label>
-              {[['total', 'TOTAL MODULES'], ['nonNeedy', 'NON-NEEDY'], ['needy', 'NEEDY'], ['buttonMods', 'BUTTON MODULES']].map(([k, lbl]) => (
+              {[['total', 'MODULES'], ['nonNeedy', 'NON-NEEDY'], ['needy', 'NEEDY'], ['buttonMods', 'BUTTONS']].map(([k, lbl]) => (
                 <label key={k} className="btn-fact" title={fromLevel && facts[k] === '' ? 'From the open level: every card on the bomb counts, the ones this app can\'t solve too. Type a number to change it.' : undefined}>
-                  <span>{lbl}{fromLevel && facts[k] === '' && Number.isFinite(ctx[k]) ? ' · LEVEL' : ''}</span>
+                  <span>{lbl}</span>
                   <input
                     type="number"
                     min="0"
@@ -380,6 +375,8 @@ export function ButtonModule({ isActive = true }) {
         </ModuleInput>
       }
       answers={
+        <>
+        {match && <StrikeNote id="button" />}
         <AnswerPanel
           label={`HOLD TIME${stageText ? ` — BUTTON ${stageText}` : ''}`}
           stats={stampStats}
@@ -387,6 +384,7 @@ export function ButtonModule({ isActive = true }) {
           copyValue={answer}
           placeholder={placeholder}
         />
+        </>
       }
       copylines={<CopyLines items={copyItems} />}
       working={

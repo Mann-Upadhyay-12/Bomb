@@ -1,8 +1,9 @@
 import React, { useState, useEffect, useId, useRef } from 'react';
 import { preWarmOCR } from '../search/searchOCR.js';
-import { SAMPLE_MANUAL, parseMemoryManual, solveMemoryStage, stageAfterPicture } from './memorySolver.js';
+import { SAMPLE_MANUAL, parseMemoryManual, solveMemoryStage, stageAfterPicture, movePress } from './memorySolver.js';
 import { readMemoryImage } from './memoryVision.js';
 import { useAppState } from '../../core/AppStateContext.jsx';
+import { useStrikes } from '../../core/bombClock.js';
 import { useClipboard } from '../../core/useClipboard.js';
 import { useAnswerGate } from '../../core/useAnswerGate.js';
 import { useSharedSetting } from '../../core/sharedSetting.js';
@@ -13,6 +14,7 @@ import { useCardState } from '../../core/room/useCardState.js';
 import { ModuleLayout } from '../../core/components/ModuleLayout.jsx';
 import { ModuleInput } from '../../core/components/ModuleInput.jsx';
 import { AnswerPanel } from '../../core/components/AnswerPanel.jsx';
+import { StrikeNote } from '../../core/components/StrikeNote.jsx';
 import { CopyLines } from '../../core/components/CopyLines.jsx';
 import { WorkingPanel } from '../../core/components/WorkingPanel.jsx';
 
@@ -44,7 +46,15 @@ export function MemoryModule({ isActive = true }) {
   const done = history.length >= 5;
   const labelNums = labels.map(l => (/^[1-4]$/.test(String(l)) ? Number(l) : null));
   const labelsOk = labelNums.every(Boolean) && new Set(labelNums).size === 4;
-  const r = !done && display ? solveMemoryStage(parsed, stage, display, labelsOk ? labelNums : null, history) : null;
+  const rule = !done && display ? solveMemoryStage(parsed, stage, display, labelsOk ? labelNums : null, history) : null;
+  // each strike: the button one further to the right of the rule's. That is the one saved as pressed.
+  const strikes = useStrikes();
+  const r = movePress(rule, labelsOk ? labelNums : null, strikes);
+  // the strikes when this stage came on screen: if they change before the next picture, it may have been
+  // pressed already, by the old count
+  const [askedAt, setAskedAt] = useState(strikes);
+  useEffect(() => { setAskedAt(strikes); }, [`${stage}|${display}|${labels.join('')}`]);
+  const before = askedAt !== strikes ? movePress(rule, labelsOk ? labelNums : null, askedAt) : null;
   const ready = r && !r.error && r.pos;
   const answer = ready ? `Press the ${ord(r.pos)} button (label ${r.label})` : r && !r.error && r.label ? `Press the button labeled ${r.label}` : '';
 
@@ -66,9 +76,9 @@ export function MemoryModule({ isActive = true }) {
   const lastPic = useRef('');      // what the last picture showed: the same picture again changes nothing
 
   // the answer on screen was pressed: remember it and go to the next stage
-  const commit = () => {
+  const commit = (press = r) => {
     if (!ready) return false;
-    saveHistory([...histRef.current, { pos: r.pos, label: r.label, display }]);
+    saveHistory([...histRef.current, { pos: press.pos, label: press.label, display }]);
     setDisplay(null); setLabels(['', '', '', '']);
     lastPic.current = '';
     return true;
@@ -151,6 +161,7 @@ export function MemoryModule({ isActive = true }) {
         >
           {status.text && <div className={`module-hint ${status.ok === false ? 'bad' : status.ok ? 'ok' : ''}`}>{status.text}</div>}
           <div className="btn-config">
+            {(!grouped || (parsed.unclear.length > 0 || (Boolean(manual.trim()) && parsed.count < 20))) && (
             <div className="search-config-row">
               <div className="btn-config-head">
                 {grouped ? <span className="search-config-label" style={{ margin: 0 }}>📖 MANUAL READ:</span>
@@ -165,6 +176,7 @@ export function MemoryModule({ isActive = true }) {
                 value={manual} onChange={(e) => setManual(e.target.value)} onPaste={manualBoxPaste()} />
               )}
             </div>
+            )}
             <div className="mem-row">
               <div className="mem-field">
                 <span className="search-config-label" style={{ margin: 0 }}>STAGE</span>
@@ -192,6 +204,14 @@ export function MemoryModule({ isActive = true }) {
         </ModuleInput>
       }
       answers={
+        <>
+        {answer && <StrikeNote id="memory" />}
+        {ready && before && before.pos && (
+          <div className="strike-pick">
+            <span>⚠ The strikes changed during this stage. Was the {ord(before.pos)} button pressed before that?</span>
+            <button type="button" className="bg-btn" onClick={() => { commit(before); setStatus({ text: '', ok: null }); }}>YES, SAVE THE {ord(before.pos).toUpperCase()} → NEXT STAGE</button>
+          </div>
+        )}
         <AnswerPanel
           label={`PRESS — STAGE ${stage} OF 5`}
           stats={ready ? `DISPLAY ${display} · ${r.rule.desc.toUpperCase()}` : `${history.length} OF 5 DONE`}
@@ -199,6 +219,7 @@ export function MemoryModule({ isActive = true }) {
           copyValue={answer}
           placeholder={placeholder}
         />
+        </>
       }
       copylines={<CopyLines items={copyItems} />}
       working={manual.trim() ? (

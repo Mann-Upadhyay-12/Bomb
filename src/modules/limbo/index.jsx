@@ -10,6 +10,7 @@ import { Dropzone } from '../../core/Dropzone.jsx';
 import { ModuleLayout } from '../../core/components/ModuleLayout.jsx';
 import { ModuleInput } from '../../core/components/ModuleInput.jsx';
 import { AnswerPanel } from '../../core/components/AnswerPanel.jsx';
+import { StrikeNote } from '../../core/components/StrikeNote.jsx';
 import { WorkingPanel } from '../../core/components/WorkingPanel.jsx';
 import { LimboWorking, LimboBoard } from './working.jsx';
 
@@ -132,6 +133,7 @@ export function LimboModule({ isActive = true }) {
       }
       answers={
         <>
+          <StrikeNote id="limbo" />
           <AnswerPanel
             label="KEY COLOUR"
             stats={stats}

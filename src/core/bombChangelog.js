@@ -5,8 +5,16 @@ export const BOMB_CHANGELOG = [
   {
     date: '31 Dec',
     items: [
+      ['Pasting picture links', 'a link now loads even if the cursor is still in SERIAL, the timer or another box, and it is found among other words, in ||spoilers|| or <brackets>. Two links pasted one after the other are read in that order.'],
+      ['When a link doesn\'t load, the box says why', 'it expired (and how long ago), the bot deleted or replaced the picture, it is a link to the message, Discord can\'t be reached, or it was too slow. TRY AGAIN loads it once more. If you still see a picture in Discord but its link is dead, right-click it → Copy Image: that always works.'],
+      ['Astrology: the "23 stars" label', 'the module now writes its number of stars in the corner, and those letters were counted as stars too. They are skipped, and the label is shown next to the count so you can compare the two.'],
+      ['A calmer page', 'laid out like the Heist page now: one box at the top for the bomb (timer, strikes, serial, New game) and the modules, then the answer first, and the drop box and details under it. Things that were on the page twice are gone: the serial is only typed in the top bar, and there is one clear button per module. The last picture sits next to the drop box.'],
+      ['Timer and needy reminder are one button', '▶ TIMER starts both, and the needy countdown shows next to the clock. To correct the time, click the clock and type what the bomb shows (642 is 6:42), then Enter.'],
+      ['Several copies', 'HOW MANY is a small menu at the end of the title line, next to 📖 MANUAL. "✕ LEAVE LEVEL" is at the end of the level\'s modules.'],
       ['The game\'s Paperfix patch', 'Maze is 6×6 (an 8×8 picture is still read as one), Mines counts on 10 mines, Word Search no longer looks along diagonals. Morse shows one word: the red and blue lights are gone. Piano has no key signature field. Chess shows the best moves only, without the blunders, and copies the move by itself when only one side has a checkmate.'],
-      ['Strikes', 'the bomb now forgives two mistakes, and each takes time off its timer. Press ✗ next to the running timer after a mistake: the first takes 1:00 off, the second 2:00. ↶ takes a mis-tap back.'],
+      ['Strikes', 'the bomb now forgives two mistakes. STRIKES 0 / ✗ / ✗✗ in the top bar sets how many there are (tap it by hand after a mistake, or to correct it); the running timer loses 1:00 for the first and 2:00 more for the second. A picture of the whole bomb sets it by itself from the lit ✗ at the top. New game and a new level start at 0.'],
+      ['Every module follows the strikes', 'each answer is changed by the game\'s strike rule for it (the password backwards, the next wire, the maze turned around, 0.01 more on Piano …), and a red line above the answer says what was changed. Mines keeps the count from when its picture was pasted, with a switch if that\'s wrong. Memory: if you pressed a stage\'s button before the strike, say so with the button under the answer. Knobs keep the rule of the lights they were read with, until you say the lights changed. Limbo only shows the reminder.'],
+      ['Simon Says: the new table', 'the manual with a row for 0, 1 and 2 strikes is read from its picture, so there is one answer, PRESS, instead of EVEN and ODD. An older table still gives both.'],
       ['Laundry only in levels that have it', 'regular bombs don\'t have it any more, so it\'s gone from the module list. A level with Laundry in it (from Generate Level or a bomb picture) still shows it.'],
     ],
   },
@@ -14,6 +22,12 @@ export const BOMB_CHANGELOG = [
     date: '30 Dec',
     items: [
       ['Type the timer without the ":"', 'phone number keypads don\'t have one, so just type the digits: 642 becomes 6:42 (the last two are the seconds). In the top bar, Generate Level and Batteries. Typing the ":" still works.'],
+    ],
+  },
+  {
+    date: '28 Dec',
+    items: [
+      ['Symbols reads from the whole-bomb picture', 'a picture of the bomb during the game now fills Symbols\' four keypad buttons too. The helpers\' grids still need their own pictures.'],
     ],
   },
   {

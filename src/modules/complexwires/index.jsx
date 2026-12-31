@@ -5,6 +5,8 @@ import {
   cwRuleFor
 } from './complexwiresConstants.js';
 import { useAppState } from '../../core/AppStateContext.jsx';
+import { useStrikes } from '../../core/bombClock.js';
+import { strikeFlips } from '../../core/strikeRules.js';
 import { useToast } from '../../core/ToastContext.jsx';
 import { useClipboard } from '../../core/useClipboard.js';
 import { useAnswerGate } from '../../core/useAnswerGate.js';
@@ -12,6 +14,7 @@ import { useBombSerial, serialLastDigit } from '../../core/bombSerial.js';
 import { ModuleLayout } from '../../core/components/ModuleLayout.jsx';
 import { ModuleInput } from '../../core/components/ModuleInput.jsx';
 import { AnswerPanel } from '../../core/components/AnswerPanel.jsx';
+import { StrikeNote } from '../../core/components/StrikeNote.jsx';
 import { CopyLines } from '../../core/components/CopyLines.jsx';
 import { WorkingPanel } from '../../core/components/WorkingPanel.jsx';
 import { ComplexWiresWorking } from './working.jsx';
@@ -39,7 +42,7 @@ export function ComplexWiresModule({ isActive = true }) {
   const [unsureList, setUnsureList] = useCardState('unsure', []);
   const unsure = React.useMemo(() => new Set(unsureList), [unsureList]);
   const setUnsure = (next) => setUnsureList(prev => [...(typeof next === 'function' ? next(new Set(prev)) : next)]);
-  const [serial, setSerial] = useBombSerial(); // game-wide, also in the top bar
+  const [serial] = useBombSerial(); // game-wide, also in the top bar
   const [readStatus, setReadStatus] = useCardState('status', { text: '', ok: null });
   const [thumbs, setThumbs] = useState({ diagram: '', wires: '' });
 
@@ -57,7 +60,6 @@ export function ComplexWiresModule({ isActive = true }) {
   React.useEffect(() => {
     if (lastDigit !== null) setEdge(prev => ({ ...prev, even: lastDigit % 2 === 0 }));
   }, [lastDigit]);
-  const handleSerial = (val) => setSerial(val);
 
   // Wide image = Venn rule diagram, tall/square = wires panel (same heuristic as the original)
   const handleImage = (img, dataUri, fileBlob) => {
@@ -94,11 +96,14 @@ export function ComplexWiresModule({ isActive = true }) {
     }
   };
 
+  // at 1 strike: cut the ones to leave, leave the ones to cut
+  const swapped = strikeFlips(useStrikes());
   const results = wires.map((w, i) => {
     if (!w.active) return { cut: false, why: 'Inactive' };
     const key = cwKey(w);
     const letter = rules[key] || 'D';
-    return cwRuleFor(letter, edge);
+    const rule = cwRuleFor(letter, edge);
+    return swapped ? { cut: !rule.cut, why: `${rule.why} → 1 strike: ${rule.cut ? 'LEAVE' : 'CUT'}` } : rule;
   });
 
   const cuts = [];
@@ -221,16 +226,6 @@ export function ComplexWiresModule({ isActive = true }) {
               {Object.keys(CW_PRESETS).map(k => <option key={k} value={k}>{CW_PRESET_NAMES[k]}</option>)}
               <option value="custom" disabled>Custom / read from screenshot</option>
             </select>
-            <span className="search-config-label" style={{ margin: 0 }}>SERIAL:</span>
-            <input
-              type="text"
-              className="bg-hex"
-              style={{ width: '120px' }}
-              value={serial}
-              placeholder="e.g. AB3C4"
-              spellCheck="false"
-              onChange={(e) => handleSerial(e.target.value)}
-            />
           </div>
 
           {/* Bomb edge work toggles */}
@@ -264,6 +259,8 @@ export function ComplexWiresModule({ isActive = true }) {
         </ModuleInput>
       }
       answers={
+        <>
+        <StrikeNote id="complexwires" />
         <AnswerPanel
           label="COMPLEX WIRES TO CUT"
           stats={stampStats}
@@ -271,6 +268,7 @@ export function ComplexWiresModule({ isActive = true }) {
           copyValue={copyFormatted}
           placeholder="NOTHING TO CUT"
         />
+        </>
       }
       copylines={<CopyLines items={copyItems} />}
       working={

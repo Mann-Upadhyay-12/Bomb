@@ -67,7 +67,6 @@
   max-width: 85vw;
   background: var(--paper);
   border-right: 1px solid var(--line);
-  box-shadow: 4px 0 24px rgba(0,0,0,0.6);
   z-index: 9999;
   display: flex;
   flex-direction: column;
@@ -76,8 +75,10 @@
   will-change: transform; /* its own layer, ready before the slide: opening doesn't repaint it on the first frame */
 }
 
+.mission-sidebar:not(.open) { box-shadow: none !important; } /* (the skins give it one) */
 .mission-sidebar.open {
   transform: translateX(0);
+  box-shadow: 4px 0 24px rgba(0,0,0,0.6); /* only while open: closed, it darkened the page's left edge */
 }
 
 .sidebar-header {
@@ -344,37 +345,6 @@
   border-color: var(--brass);
   color: var(--brass);
 }
-.active-mission-banner {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 6px 14px;
-  background: rgba(var(--brass-rgb),0.08);
-  border: 1px solid var(--brass);
-  border-radius: 8px;
-  font-family: ui-monospace, 'Cascadia Code', Consolas, monospace;
-}
-.active-mission-title {
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: .08em;
-  color: var(--brass);
-}
-.clear-mission-btn {
-  background: transparent;
-  border: none;
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: .08em;
-  color: var(--ink-soft);
-  cursor: pointer;
-  transition: color .12s;
-  padding: 2px 6px;
-}
-.clear-mission-btn:hover {
-  color: var(--ink);
-}
-
 .module-finder {
   display: flex;
   align-items: center;
@@ -488,7 +458,6 @@
   .mode-select, .mgroup-count-select { display: block; }
   .mode-toggle-wrapper .mode-toggle-main, .mode-toggle-main { display: none; }
   .mode-all-toggle { display: none; }
-  .mgroup-count .mgroup-count-btn { display: none; }
   .mgroup-head .mgroup-hint { display: none; }
 }
 
@@ -501,90 +470,14 @@
 .top-bar-right {
   margin-left: auto;
 }
-.needy-timer-btn {
-  font-family: ui-monospace, 'Cascadia Code', Consolas, monospace;
-  font-size: 11.5px;
-  font-weight: 700;
-  letter-spacing: .06em;
-  padding: 8px 14px;
-  border-radius: 999px;
-  border: 1px solid var(--line);
-  background: var(--paper-raised);
-  color: var(--ink);
-  cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  font-variant-numeric: tabular-nums;
+.strike-note {
+  margin: 0 0 8px; padding: 7px 11px; border-radius: 8px; font-size: 12.5px; line-height: 1.4;
+  border: 1px solid #E5534B; background: rgba(229,83,75,.12); color: var(--ink);
 }
-.needy-timer-btn:hover {
-  border-color: var(--brass);
-  color: var(--brass);
-}
-.needy-timer-btn.running {
-  border-color: var(--brass);
-  background: rgba(var(--brass-rgb),0.12);
-  color: var(--brass);
-}
-.needy-timer-icon { font-size: 11px; }
-
-/* ── Bomb timer (top bar): ▶ / ■, the countdown, and a box to type what the bomb shows ── */
-.bomb-timer {
-  display: inline-flex; align-items: center; gap: 8px;
-  padding: 3px 6px 3px 4px; border-radius: 999px;
-  border: 1px solid var(--line); background: var(--paper-raised);
-  font-family: ui-monospace, 'Cascadia Code', Consolas, monospace; font-size: 11.5px; font-weight: 700;
-  letter-spacing: .06em; color: var(--ink-soft); font-variant-numeric: tabular-nums;
-}
-.bomb-timer.running { border-color: var(--brass); background: rgba(var(--brass-rgb),0.12); }
-.bomb-timer:focus-within { border-color: var(--brass); }
-.bomb-timer-btn {
-  display: inline-flex; align-items: center; gap: 6px;
-  border: 0; background: none; color: var(--ink); cursor: pointer;
-  font: inherit; padding: 5px 4px 5px 8px; border-radius: 999px;
-}
-.bomb-timer-btn:hover, .bomb-timer.running .bomb-timer-btn { color: var(--brass); }
-.bomb-timer-clock { font-size: 15px; letter-spacing: .04em; color: var(--ink-soft); min-width: 4ch; text-align: center; }
-.bomb-timer.running .bomb-timer-clock { color: var(--brass); }
-.bomb-timer-wait { font-size: 10.5px; color: var(--brass); letter-spacing: .02em; margin-left: -4px; }
-.bomb-timer-strike {
-  font: inherit; font-size: 11px; white-space: nowrap; cursor: pointer;
-  padding: 3px 7px; border: 1px solid var(--line); border-radius: 999px; background: none; color: var(--ink-soft);
-}
-.bomb-timer-strike:hover:not(:disabled), .bomb-timer-strike.on { color: #E5534B; border-color: #E5534B; }
-.bomb-timer-strike:disabled { cursor: default; }
-.bomb-timer input {
-  width: 6ch; min-width: 0; border: 0; border-left: 1px solid var(--line); outline: 0;
-  background: transparent; color: var(--ink); font: inherit; font-size: 12px; padding: 4px 0 4px 8px;
-}
-.bomb-timer input::placeholder { color: var(--ink-soft); opacity: .7; font-size: 10.5px; font-weight: 500; letter-spacing: .02em; }
-
-/* ── Bomb serial (top bar, one per game) ── */
-.serial-bar {
-  display: inline-flex; align-items: center; gap: 8px;
-  padding: 4px 6px 4px 14px; border-radius: 999px;
-  border: 1px solid var(--line); background: var(--paper-raised);
-  font-family: ui-monospace, 'Cascadia Code', Consolas, monospace; font-size: 11.5px; font-weight: 700;
-  letter-spacing: .06em; color: var(--ink-soft); min-width: 0;
-}
-.serial-bar.set { border-color: var(--brass); }
-.serial-bar:focus-within { border-color: var(--brass); }
-.serial-bar-label { color: var(--brass); }
-.serial-bar input {
-  width: 13ch; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--ink);
-  font: inherit; font-size: 13px; letter-spacing: .1em; padding: 4px 0;
-}
-.serial-bar input::placeholder { color: var(--ink-soft); opacity: .7; font-size: 11px; letter-spacing: .02em; font-weight: 500; }
-.serial-bar-facts { font-size: 10.5px; color: var(--ink-soft); white-space: nowrap; }
-.serial-bar-clear {
-  border: 0; background: none; color: var(--ink-soft); cursor: pointer;
-  width: 24px; height: 24px; border-radius: 50%; font-size: 12px;
-}
-.serial-bar-clear:hover { color: var(--brass); }
-[data-theme="parchment"] .serial-bar-label { color: var(--brass-deep); }
-@media (max-width: 480px) {
-  .serial-bar-facts { display: none; }
-}
+.strike-note b { color: #E5534B; letter-spacing: .04em; }
+.strike-pick { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin: 0 0 8px; font-size: 12.5px; color: var(--ink-soft); }
+.strike-pick b { color: var(--ink); }
+.strike-pick .bg-btn.active { border-color: #E5534B; color: #E5534B; }
 
 /* ── New game (top bar + Settings): two presses, the second within 4 s ── */
 .newgame-btn {

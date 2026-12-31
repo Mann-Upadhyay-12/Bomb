@@ -8,6 +8,7 @@ import {
   solveCore
 } from './wofSolver.js';
 import { useAppState } from '../../core/AppStateContext.jsx';
+import { useStrikes } from '../../core/bombClock.js';
 import { useToast } from '../../core/ToastContext.jsx';
 import { useClipboard } from '../../core/useClipboard.js';
 import { useAnswerGate } from '../../core/useAnswerGate.js';
@@ -18,6 +19,7 @@ import { useCardState } from '../../core/room/useCardState.js';
 import { ModuleLayout } from '../../core/components/ModuleLayout.jsx';
 import { ModuleInput } from '../../core/components/ModuleInput.jsx';
 import { AnswerPanel } from '../../core/components/AnswerPanel.jsx';
+import { StrikeNote } from '../../core/components/StrikeNote.jsx';
 import { CopyLines } from '../../core/components/CopyLines.jsx';
 import { WorkingPanel } from '../../core/components/WorkingPanel.jsx';
 import { WofWorking } from './working.jsx';
@@ -49,7 +51,7 @@ export function WofModule({ isActive = true }) {
   const [ocrStatus, setOcrStatus] = useCardState('status', '');
   const [ocrBusy, setOcrBusy] = useState(false);
 
-  const res = solveCore(rules, disp, btns);
+  const res = solveCore(rules, disp, btns, useStrikes()); // each strike: the next position in Step 1
   const lookIdx = res.look !== undefined ? res.look : -1;
   const hitIdx = res.ok ? res.hit : -1;
 
@@ -210,6 +212,8 @@ export function WofModule({ isActive = true }) {
         </ModuleInput>
       }
       answers={
+        <>
+        {lookIdx >= 0 && <StrikeNote id="wof" />}
         <AnswerPanel
           label="CORRECT BUTTON TO PRESS"
           stats={stampStats}
@@ -217,6 +221,7 @@ export function WofModule({ isActive = true }) {
           copyValue={res.ans || ''}
           placeholder={ocrBusy ? '📷 READING…' : (res.msg || 'SELECT DISPLAY & BUTTONS')}
         />
+        </>
       }
       copylines={<CopyLines items={copyItems} />}
       working={

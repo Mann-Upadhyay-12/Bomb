@@ -28,3 +28,6 @@ export const LEVEL_ONLY_MODULES = new Set(['laundry']);
 
 /** Seconds each mistake takes off the bomb's timer, in order; the one after the last ends the bomb. */
 export const STRIKE_SECONDS = [60, 120];
+
+/** Do strikes change the modules' rules (strikeRules.js)? Off: every module answers as with 0 strikes. */
+export const STRIKE_RULES = true;

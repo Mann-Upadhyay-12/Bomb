@@ -2,12 +2,15 @@ import React, { useState, useRef, useEffect } from 'react';
 import { searchCube, validateCubeObs } from './cubeSolver.js';
 import { detectCubeStickers, POS, sampleMedianRGB, cls } from './cubeVision.js';
 import { useAppState } from '../../core/AppStateContext.jsx';
+import { useStrikes } from '../../core/bombClock.js';
+import { strikeFlips, invertTurns } from '../../core/strikeRules.js';
 import { useToast } from '../../core/ToastContext.jsx';
 import { useClipboard } from '../../core/useClipboard.js';
 import { Dropzone } from '../../core/Dropzone.jsx';
 import { ModuleLayout } from '../../core/components/ModuleLayout.jsx';
 import { ModuleInput } from '../../core/components/ModuleInput.jsx';
 import { AnswerPanel } from '../../core/components/AnswerPanel.jsx';
+import { StrikeNote } from '../../core/components/StrikeNote.jsx';
 import { CopyLines } from '../../core/components/CopyLines.jsx';
 import { WorkingPanel } from '../../core/components/WorkingPanel.jsx';
 import { CubeWorking } from './working.jsx';
@@ -26,7 +29,9 @@ export function CubeModule({ isActive = true }) {
     F: Array(9).fill('G'),
     R: Array(9).fill('R')
   }));
-  const [solution, setSolution] = useCardState('solution', '');
+  const [solved, setSolution] = useCardState('solution', ''); // the turns the cube needs
+  // at 1 strike every turn goes the other way, so the opposite ones are entered
+  const solution = strikeFlips(useStrikes()) ? invertTurns(solved) : solved;
   const [statusMsg, setStatusMsg] = useCardState('status', '');
   const shareWork = useShareWork();
   const answerChanged = useAnswerGate();
@@ -230,13 +235,12 @@ export function CubeModule({ isActive = true }) {
             >
               ▶ SOLVE CUBE
             </button>
-            <button type="button" className="bg-btn" onClick={handleClear} data-card-clear>
-              🗑️ RESET CUBE
-            </button>
           </div>
         </ModuleInput>
       }
       answers={
+        <>
+        {solution && <StrikeNote id="cube" />}
         <AnswerPanel
           label="RUBIK'S CUBE SOLUTION ALGORITHM"
           stats={stampStats}
@@ -244,6 +248,7 @@ export function CubeModule({ isActive = true }) {
           copyValue={solution}
           placeholder={statusMsg || 'PRESS SOLVE ▶'}
         />
+        </>
       }
       copylines={<CopyLines items={copyItems} />}
       working={

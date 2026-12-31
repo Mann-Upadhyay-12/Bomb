@@ -1,6 +1,8 @@
 import React, { useState, useRef } from 'react';
 import { VennCore } from './diagramCore.js';
 import { useAppState } from '../../core/AppStateContext.jsx';
+import { useStrikes } from '../../core/bombClock.js';
+import { strikeFlips } from '../../core/strikeRules.js';
 import { useToast } from '../../core/ToastContext.jsx';
 import { useClipboard } from '../../core/useClipboard.js';
 import { useAnswerGate } from '../../core/useAnswerGate.js';
@@ -74,7 +76,8 @@ export function DiagramModule({ isActive = true }) {
   // In a room, the switch is the room's (core/room/useCardState.js).
   const [serial] = useBombSerial();
   const hasSerial = Boolean(serial);
-  const ruleUnshaded = hasSerial && serialHasVowel(serial); // no serial yet → SHADED
+  const swapped = strikeFlips(useStrikes()); // at 1 strike shaded and non-shaded are swapped
+  const ruleUnshaded = (hasSerial && serialHasVowel(serial)) !== swapped; // no serial yet → SHADED
   const [answerFor, setAnswerFor] = useCardState('answerFor', 'auto'); // 'auto' | 'shaded' | 'unshaded'
   const pinned = answerFor === 'shaded' || answerFor === 'unshaded';
   const showUnshaded = pinned ? answerFor === 'unshaded' : ruleUnshaded;
@@ -343,7 +346,7 @@ export function DiagramModule({ isActive = true }) {
 
   const word = showUnshaded ? 'UNSHADED' : 'SHADED';
   const cnt = showUnshaded ? total - currentSel.size : currentSel.size;
-  const why = overridden ? 'SET BY HAND' : hasSerial ? (ruleUnshaded ? 'SERIAL VOWEL' : 'SERIAL NO VOWEL') : 'NO SERIAL YET';
+  const why = overridden ? 'SET BY HAND' : hasSerial ? `${serialHasVowel(serial) ? 'SERIAL VOWEL' : 'SERIAL NO VOWEL'}${swapped ? ' + 1 STRIKE' : ''}` : 'NO SERIAL YET';
   const stampStats = `${word}: ${cnt} of ${total} regions | CIRCLES: ${letterNames.join(', ')} | ${why}`;
 
   const chipOrder = L.n === 3 ? [1, 2, 4, 3, 5, 6, 7, 0] : [1, 2, 3, 0];
@@ -381,13 +384,13 @@ export function DiagramModule({ isActive = true }) {
             <div className={`dg-rule ${overridden ? 'manual' : ''} ${!hasSerial && !pinned ? 'need' : ''}`}>
               {overridden ? (
                 <>
-                  <span>✎ Set by hand — the serial{hasSerial ? <> <b>{serial}</b></> : ''} says <b>{ruleUnshaded ? 'UNSHADED' : 'SHADED'}</b>.</span>
+                  <span>✎ Set by hand — the serial{hasSerial ? <> <b>{serial}</b></> : ''}{swapped ? ' with 1 strike' : ''} says <b>{ruleUnshaded ? 'UNSHADED' : 'SHADED'}</b>.</span>
                   <button type="button" className="bg-btn" onClick={() => setAnswerFor('auto')}>↺ FOLLOW SERIAL</button>
                 </>
               ) : hasSerial ? (
-                <span>Serial <b>{serial}</b> {ruleUnshaded ? <>has a vowel → <b>UNSHADED</b></> : <>has no vowel → <b>SHADED</b></>} region.</span>
+                <span>Serial <b>{serial}</b> {serialHasVowel(serial) ? 'has a vowel' : 'has no vowel'}{swapped ? ', and 1 strike swaps it' : ''} → <b>{ruleUnshaded ? 'UNSHADED' : 'SHADED'}</b> region.</span>
               ) : (
-                <span>No serial yet → <b>SHADED</b>. Type it in the top bar: a vowel (A E I O U) means <b>UNSHADED</b>.</span>
+                <span>No serial yet → <b>{ruleUnshaded ? 'UNSHADED' : 'SHADED'}</b>{swapped ? ' (swapped by 1 strike)' : ''}. Type it in the top bar: a vowel (A E I O U) means <b>{swapped ? 'SHADED' : 'UNSHADED'}</b>.</span>
               )}
             </div>
             {hint.text && (

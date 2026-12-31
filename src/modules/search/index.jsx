@@ -8,6 +8,8 @@ import {
 } from './searchOCR.js';
 import { cellFeature, matchGlyph, combineGlyphOcr, SEARCH_GLYPHS } from './searchGlyphs.js';
 import { useAppState } from '../../core/AppStateContext.jsx';
+import { useStrikes } from '../../core/bombClock.js';
+import { strikeFlips, reverseText } from '../../core/strikeRules.js';
 import { useToast } from '../../core/ToastContext.jsx';
 import { useClipboard } from '../../core/useClipboard.js';
 import { useAnswerGate } from '../../core/useAnswerGate.js';
@@ -18,6 +20,7 @@ import { useSharedSetting } from '../../core/sharedSetting.js';
 import { ModuleLayout } from '../../core/components/ModuleLayout.jsx';
 import { ModuleInput } from '../../core/components/ModuleInput.jsx';
 import { AnswerPanel } from '../../core/components/AnswerPanel.jsx';
+import { StrikeNote } from '../../core/components/StrikeNote.jsx';
 import { CopyLines } from '../../core/components/CopyLines.jsx';
 import { WorkingPanel } from '../../core/components/WorkingPanel.jsx';
 import { SearchWorking } from './working.jsx';
@@ -65,10 +68,14 @@ export function SearchModule({ isActive = true }) {
   // Solve word search
   const { foundMatches, uniqueWords, hitCells, totalWords } = solveWordSearch(gridData, wordsText);
 
+  // at 1 strike the word is entered backwards
+  const backwards = strikeFlips(useStrikes());
+  const entered = backwards ? uniqueWords.map(reverseText) : uniqueWords;
+
   useEffect(() => {
-    const fresh = answerChanged(`${gridData.every(row => row.every(ch => ch && ch !== '?'))}|${uniqueWords.join(' ')}`); // false when only isActive changed
+    const fresh = answerChanged(`${gridData.every(row => row.every(ch => ch && ch !== '?'))}|${entered.join(' ')}`); // false when only isActive changed
     if (!isActive) return;
-    const copyString = uniqueWords.join(' ');
+    const copyString = entered.join(' ');
     setLastCopyString(copyString);
     // Only auto-copy once the board is fully filled, so partial typing / live OCR
     // progress doesn't spam the clipboard.
@@ -76,7 +83,7 @@ export function SearchModule({ isActive = true }) {
     if (copyOnDecode && fresh && isFull && uniqueWords.length > 0) {
       copy(copyString);
     }
-  }, [gridData, isActive]);
+  }, [gridData, isActive, backwards]);
 
   // Handle cell input
   const handleCellChange = (r, c, val) => {
@@ -337,10 +344,11 @@ export function SearchModule({ isActive = true }) {
   if (uniqueWords.length > 0) {
     copyItems.push({
       label: `COPY ALL WORDS (${uniqueWords.length})`,
-      value: uniqueWords.join(' ')
+      value: entered.join(' ')
     });
     foundMatches.forEach(m => {
       const isReversed = m.isRev && m.revBoardStr !== m.word;
+      if (backwards) { copyItems.push({ label: `🔍 ${reverseText(m.word)} (${m.word} BACKWARDS)`, value: reverseText(m.word) }); return; }
       copyItems.push({
         label: isReversed ? `🔍 ${m.word} (${m.revBoardStr})` : `🔍 ${m.word}`,
         value: m.word
@@ -349,6 +357,7 @@ export function SearchModule({ isActive = true }) {
   }
 
   const answersList = foundMatches.map(m => {
+    if (backwards) return `🔍 ${reverseText(m.word)} (${m.word} BACKWARDS)`;
     if (m.isRev && m.revBoardStr !== m.word) {
       return `🔍 ${m.word} (${m.revBoardStr})`;
     }
@@ -382,13 +391,6 @@ export function SearchModule({ isActive = true }) {
               <button className="reset-btn" type="button" onClick={handleClear} data-card-clear>
                 clear
               </button>
-              <button
-                className="reset-btn"
-                type="button"
-                onClick={handleRestoreWords}
-              >
-                🔄 RESTORE {MASTER_WORD_COUNT} WORDS
-              </button>
             </>
           }
         >
@@ -413,9 +415,6 @@ export function SearchModule({ isActive = true }) {
               <button type="button" className="bg-btn" onClick={handleRestoreWords}>
                 🔄 RESTORE ALL {MASTER_WORD_COUNT} WORDS
               </button>
-              <button type="button" className="bg-btn" onClick={handleClear} data-card-clear>
-                🗑️ CLEAR GRID
-              </button>
             </div>
 
             {ocrProgress !== null && (
@@ -432,13 +431,16 @@ export function SearchModule({ isActive = true }) {
         </ModuleInput>
       }
       answers={
+        <>
+        {uniqueWords.length > 0 && <StrikeNote id="search" />}
         <AnswerPanel
           label="FOUND WORDS"
           stats={stampStats}
           answers={answersList}
-          copyValue={uniqueWords.join(' ')}
+          copyValue={entered.join(' ')}
           placeholder="NO WORDS FOUND"
         />
+        </>
       }
       copylines={<CopyLines items={copyItems} />}
       working={

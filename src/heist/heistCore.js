@@ -4,7 +4,9 @@
 /* eslint-disable */
 import { createCaptchaVision } from './captcha/captchaVision.js';
 import { SPEC as CAPTCHA_SPEC } from './captcha/captchaSpec.js';
-import { warmImageHosts, dragHasLink, isInternalDrag, dropEffectFor } from '../utils/image.js';
+import { warmImageHosts, dragHasLink, isInternalDrag, dropEffectFor, extractImageFromPaste } from '../utils/image.js';
+import { linkProblem } from '../utils/links.js';
+import { isTouchScreen } from '../utils/touch.js';
 import { startingAutocopy, saveAutocopy } from '../core/autocopy.js';
 import { SKINS, isSkin, loadSkinFont } from '../core/skins.js';
 import { readSelection, drawOutline } from './mapSelection.js';
@@ -1616,8 +1618,7 @@ global.NumericVision={recognize,version:'1.1.0'};
 
   // Core DOM element references
   const fileInput = el('fileInput'), dropzone = el('dropzone'), resetBtn = el('resetBtn'), pasteBtn = el('pasteBtn');
-  const mobilePasteModal = el('mobilePasteModal'), mobilePasteTarget = el('mobilePasteTarget'), closePasteModal = el('closePasteModal'), pasteModalGalleryBtn = el('pasteModalGalleryBtn');
-  const modalLinkInput = el('modalLinkInput'), modalLoadLinkBtn = el('modalLoadLinkBtn'), modalClipboardBtn = el('modalClipboardBtn');
+  const pasteBox = el('pasteBox'), pasteBoxBtn = el('pasteBoxBtn');
   const stampWord = el('stampWord'), stampWordDesc = el('stampWordDesc'), stampMain = el('stampMain'), stampDesc = el('stampDesc'), stamps = el('stamps'), stampLabel = el('stampLabel'), stampDescLabel = el('stampDescLabel');
   const wordsStamps = [
     { key: 'normalLR', stamp: el('stampWordsNormalLR'), word: el('stampWordNormalLR'), label: 'lr' },
@@ -3090,10 +3091,10 @@ global.NumericVision={recognize,version:'1.1.0'};
       try { return { drawable: await drawableFromBlob(srcObj.file), blob: srcObj.file }; }
       catch (_) { throw loadError("That file doesn't look like a readable image."); }
     }
-    let blob = null;
+    let blob = null, late = false;
     try {
       const ctl = typeof AbortController === 'function' ? new AbortController() : null;
-      const timer = ctl ? setTimeout(() => ctl.abort(), 15000) : null;
+      const timer = ctl ? setTimeout(() => { late = true; ctl.abort(); }, 15000) : null;
       try {
         const res = await fetch(srcObj.url, { credentials: 'omit', referrerPolicy: 'no-referrer', signal: ctl ? ctl.signal : undefined });
         if (!res.ok) throw new Error('HTTP ' + res.status);
@@ -3104,12 +3105,12 @@ global.NumericVision={recognize,version:'1.1.0'};
         const img = await imageFromURL(srcObj.url, true);
         return { drawable: releasable(img, img.naturalWidth, img.naturalHeight), blob: null };
       } catch (__) {
-        throw loadError('⚠️ Could not load image from URL (blocked by CORS or link expired). Tip: In Discord, right-click image → Copy Image → Ctrl+V here.');
+        throw loadError('⚠️ ' + await linkProblem(srcObj.url, { why: late ? 'timeout' : '', touch: isTouchScreen() }));
       }
     }
     if (blob && blob.size > MAX_IMAGE_BYTES) throw loadError('That image is larger than 30 MB. Crop or shrink it first.');
     try { return { drawable: await drawableFromBlob(blob), blob }; }
-    catch (_) { throw loadError('Could not parse image from URL.'); }
+    catch (_) { throw loadError('⚠️ ' + await linkProblem(srcObj.url, { why: 'page', touch: isTouchScreen() })); }
   }
 
   // Every image input (upload, drop, paste, URL, example) goes through this queue and is handled one at a
@@ -3178,7 +3179,7 @@ global.NumericVision={recognize,version:'1.1.0'};
       previewMeta.textContent = drawable.width + '×' + drawable.height + ' px';
       previewRow.classList.add('show');
       // Decode and copy first; the preview is painted by renderResult afterwards.
-      await readImage();
+      await readImage({ autoCopy: opts.autoCopy });
     } catch (err) {
       if (!stale()) failDecode(err.message || String(err));
     } finally {
@@ -3212,7 +3213,9 @@ global.NumericVision={recognize,version:'1.1.0'};
     const read = async (m) => {
       if (m && m !== mode) setMode(m, { decode: false });
       const before = state.result;
-      await loadBlob(blob, d.name || 'Discord image', { slot: d.slot });
+      // autoCopy off: the extension copies the right answer. The page only knows its own default (Caesar: left
+      // shift), and copying that later, on the next click in this tab, replaced the extension's answer.
+      await loadBlob(blob, d.name || 'Discord image', { slot: d.slot, autoCopy: false });
       if (mode === 'map') return { ok: true, map: true, text: '' };
       const r = state.result;
       if (!r || r === before || !r.ok) return { ok: false, error: hint.textContent || 'Could not read the image', debug: { mode } };
@@ -3717,6 +3720,8 @@ global.NumericVision={recognize,version:'1.1.0'};
           loadFromSource(src);
           return;
         }
+        // a link pasted into the reading's own text box is the picture, not a reading
+        if (event.target === rawInput && /^https?:\/\/\S+$/i.test(src.url)){ event.preventDefault(); takeLink(src.url); }
         return;
       }
       event.preventDefault();
@@ -3740,262 +3745,96 @@ global.NumericVision={recognize,version:'1.1.0'};
     }
   });
 
-  function isMobileDevice(){
-    return /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent || '') ||
-      (navigator.maxTouchPoints > 1 && /Macintosh/i.test(navigator.userAgent || ''));
-  }
-
-  function openMobilePasteModal(){
-    if (!mobilePasteModal) return;
-    mobilePasteModal.hidden = false;
-    if (mobilePasteTarget){
-      mobilePasteTarget.innerHTML = '';
+  // ── Pasting: a link or a picture loads at once, with nothing more to press ──
+  // What was pasted, as text: an image link (alone or among words) or image data loads as the picture, anything
+  // else is a typed reading. false = nothing in it.
+  function takeText(text){
+    const value = String(text || '').trim();
+    if (!value) return false;
+    let url = '';
+    try { url = unpackSource(value); } catch (_) {}
+    if (!/^data:image\//i.test(url) && !/^(https?|blob):\S+$/i.test(url)){
+      const link = value.match(/https?:\/\/[^\s<>"']+/i);
+      url = link ? link[0] : '';
     }
+    if (!url){ rawInput.value = value; decodeReading(); return true; }
+    return takeLink(url);
+  }
+  function takeLink(link){
+    const url = /^https?:/i.test(link) ? link.replace(/&amp;/g, '&') : link;
+    if (/^https?:\/\/([\w-]+\.)?discord(app)?\.com\/channels\//i.test(url)){
+      hint.textContent = 'That is a link to the message. Long-press the picture itself → Copy Link.';
+    } else if (remoteOk(url)) loadFromSource({ type: 'url', url });
+    return true;
   }
 
-  function hideMobilePasteModal(){
-    if (!mobilePasteModal) return;
-    mobilePasteModal.hidden = true;
-    if (mobilePasteTarget){
-      mobilePasteTarget.innerHTML = '';
-      try { mobilePasteTarget.blur(); } catch (_) {}
-    }
+  // Phones: the box on the page (shown when there is no mouse, heist.css). Same as the bomb app's PasteBox: a
+  // real text box, so Paste works without a clipboard permission.
+  if (pasteBox){
+    // The keyboard goes away: the answer is what matters now. The cursor too: copying the answer puts the
+    // selection back where it was (fallbackCopy), which would open the keyboard again.
+    const leaveBox = () => { pasteBox.blur(); const sel = window.getSelection(); if (sel) sel.removeAllRanges(); };
+    pasteBox.addEventListener('focus', () => warmImageHosts());
+    pasteBox.addEventListener('paste', event => {
+      event.preventDefault();
+      event.stopPropagation(); // not the page-wide paste as well
+      pasteBox.textContent = '';
+      const cd = event.clipboardData;
+      const src = cd && extractImageFromPaste(cd);
+      const text = cd ? cd.getData('text/plain') || cd.getData('text') || '' : '';
+      if (src && src.type === 'file') loadFromSource(src);
+      else if (!(src ? takeLink(src.url.split(/\s/)[0]) : takeText(text))){ hint.textContent = 'No picture or link in the clipboard.'; return; }
+      leaveBox();
+    });
+    // keyboards' clipboard bars put the text or picture in without a paste event
+    pasteBox.addEventListener('input', () => {
+      const img = pasteBox.querySelector('img');
+      const text = img ? img.getAttribute('src') || '' : pasteBox.textContent;
+      if (!img && !/https?:\/\/\S+\.\S+\/\S/i.test(text)) return; // being typed
+      pasteBox.textContent = '';
+      takeText(text);
+      leaveBox();
+    });
+    pasteBox.addEventListener('keydown', event => {
+      if (event.key !== 'Enter') return;
+      event.preventDefault();
+      const text = pasteBox.textContent;
+      pasteBox.textContent = '';
+      if (takeText(text)) leaveBox();
+    });
   }
 
-  // Paste image from button (reads clipboard directly on desktop, or opens mobile paste modal)
+  // PASTE IMAGE (computer) and 📋 (phone): straight from the clipboard, when the browser allows it
   async function pasteFromButton(){
-    if (isMobileDevice() || !navigator.clipboard || !navigator.clipboard.read){
-      openMobilePasteModal();
-      return;
-    }
     const job = beginInput('Reading clipboard…');
+    const current = () => job.id === inputEpoch;
     try {
-      const items = await navigator.clipboard.read();
-      if (job.id !== inputEpoch) return;
+      const cb = navigator.clipboard;
+      const items = cb && cb.read ? await cb.read() : [];
+      if (!current()) return;
       for (const item of items){
         const type = item.types.find(x => x.startsWith('image/'));
         if (type){
           const blob = await item.getType(type);
-          if (job.id !== inputEpoch) return;
-          await loadBlob(blob, 'Pasted image');
+          if (current()) await loadBlob(blob, 'Pasted image');
           return;
         }
       }
-      for (const item of items){
-        if (item.types.includes('text/plain')){
-          const text = await (await item.getType('text/plain')).text();
-          if (job.id !== inputEpoch) return;
-          const trimmed = (text || '').trim();
-          if (trimmed){
-            try {
-              const unpacked = unpackSource(trimmed);
-              if (/^data:image\//i.test(unpacked) || /^https?:\/\//i.test(unpacked)){
-                if (!remoteOk(unpacked)) return;
-                await loadFromSource({ type: 'url', url: unpacked });
-                return;
-              }
-            } catch (_) {}
-            rawInput.value = trimmed;
-            decodeReading();
-            return;
-          }
-        }
-      }
-      failDecode('No image or supported reading was found in clipboard. Copy a puzzle image, then paste.');
-    } catch (err){
-      if (job.id === inputEpoch){
-        openMobilePasteModal();
-      }
+      const text = await cb.readText();
+      if (!current()) return;
+      if (!takeText(text)) failDecode('No picture, link or reading in the clipboard. Copy a puzzle picture or its link, then paste.');
+    } catch (_){ // not allowed, or this browser can't
+      if (!current()) return;
+      const touch = isTouchScreen();
+      hint.textContent = touch ? 'The browser blocked the clipboard. Long-press the box → Paste.' : 'The browser blocked the clipboard. Press Ctrl+V (⌘V) instead.';
+      if (touch && pasteBox) pasteBox.focus();
     } finally {
-      if (job.id === inputEpoch) setBusy(false);
+      if (current()) setBusy(false);
     }
   }
-  if (pasteBtn) pasteBtn.addEventListener('click', pasteFromButton);
-
-  // Mobile Paste Modal Events
-  if (closePasteModal){
-    closePasteModal.addEventListener('click', hideMobilePasteModal);
-  }
-  if (mobilePasteModal){
-    mobilePasteModal.addEventListener('click', event => {
-      if (event.target === mobilePasteModal) hideMobilePasteModal();
-    });
-  }
-  window.addEventListener('keydown', event => {
-    if (event.key === 'Escape' && mobilePasteModal && !mobilePasteModal.hidden){
-      hideMobilePasteModal();
-    }
-  });
-  async function handleModalLinkLoad(){
-    if (!modalLinkInput) return;
-    const rawVal = (modalLinkInput.value || '').trim();
-    if (!rawVal){
-      hint.textContent = 'Please enter an image URL or Discord image link.';
-      return;
-    }
-    const unpacked = unpackSource(rawVal);
-    hideMobilePasteModal();
-    modalLinkInput.value = '';
-    if (/^data:image\//i.test(unpacked) || /^https?:\/\//i.test(unpacked)){
-      if (!remoteOk(unpacked)) return;
-      await loadFromSource({ type: 'url', url: unpacked });
-      return;
-    }
-    rawInput.value = unpacked;
-    decodeReading();
-  }
-
-  if (modalLoadLinkBtn){
-    modalLoadLinkBtn.addEventListener('click', handleModalLinkLoad);
-  }
-  if (modalLinkInput){
-    modalLinkInput.addEventListener('keydown', event => {
-      if (event.key === 'Enter'){
-        event.preventDefault();
-        handleModalLinkLoad();
-      }
-    });
-  }
-
-  async function handleModalClipboardClick(){
-    if (!navigator.clipboard){
-      hint.textContent = 'Direct clipboard reading not supported in this browser. Use the paste box below or choose an image file.';
-      return;
-    }
-    const job = beginInput('Reading clipboard…');
-    try {
-      if (navigator.clipboard.read){
-        try {
-          const items = await navigator.clipboard.read();
-          if (job.id !== inputEpoch) return;
-          for (const item of items){
-            const type = item.types.find(x => x.startsWith('image/'));
-            if (type){
-              const blob = await item.getType(type);
-              if (job.id !== inputEpoch) return;
-              hideMobilePasteModal();
-              await loadBlob(blob, 'Pasted image');
-              return;
-            }
-          }
-          for (const item of items){
-            if (item.types.includes('text/plain')){
-              const text = await (await item.getType('text/plain')).text();
-              if (job.id !== inputEpoch) return;
-              const trimmed = (text || '').trim();
-              if (trimmed){
-                const unpacked = unpackSource(trimmed);
-                hideMobilePasteModal();
-                if (/^data:image\//i.test(unpacked) || /^https?:\/\//i.test(unpacked)){
-                  if (!remoteOk(unpacked)) return;
-                  await loadFromSource({ type: 'url', url: unpacked });
-                  return;
-                }
-                rawInput.value = trimmed;
-                decodeReading();
-                return;
-              }
-            }
-          }
-        } catch (_) {}
-      }
-      if (navigator.clipboard.readText){
-        const text = await navigator.clipboard.readText();
-        if (job.id !== inputEpoch) return;
-        const trimmed = (text || '').trim();
-        if (trimmed){
-          const unpacked = unpackSource(trimmed);
-          hideMobilePasteModal();
-          if (/^data:image\//i.test(unpacked) || /^https?:\/\//i.test(unpacked)){
-            if (!remoteOk(unpacked)) return;
-            await loadFromSource({ type: 'url', url: unpacked });
-            return;
-          }
-          rawInput.value = trimmed;
-          decodeReading();
-          return;
-        }
-      }
-      hint.textContent = 'No image or valid image link found in clipboard.';
-    } catch (err){
-      hint.textContent = 'Clipboard permission was blocked. Tap the paste target below or choose from Gallery.';
-    } finally {
-      if (job.id === inputEpoch) setBusy(false);
-    }
-  }
-
-  if (modalClipboardBtn){
-    modalClipboardBtn.addEventListener('click', handleModalClipboardClick);
-  }
-
-  if (pasteModalGalleryBtn){
-    pasteModalGalleryBtn.addEventListener('click', () => {
-      hideMobilePasteModal();
-      if (fileInput) fileInput.click();
-    });
-  }
+  for (const btn of [pasteBtn, pasteBoxBtn]) if (btn) btn.addEventListener('click', pasteFromButton);
   // coming back to the page (from Discord) usually comes right before a paste of a link
   window.addEventListener('focus', () => warmImageHosts());
-  if (mobilePasteTarget){
-    mobilePasteTarget.addEventListener('focus', () => warmImageHosts());
-    mobilePasteTarget.addEventListener('paste', async event => {
-      event.preventDefault();
-      event.stopPropagation();
-      const cd = event.clipboardData;
-      if (!cd) return;
-
-      const src = extractImageSource(cd);
-      if (src){
-        hideMobilePasteModal();
-        if (src.type === 'url' && !remoteOk(src.url)) return;
-        await loadFromSource(src);
-        return;
-      }
-
-      const text = cd.getData ? (cd.getData('text/plain') || cd.getData('text')) : '';
-      if (text && text.trim()){
-        try {
-          const unpacked = unpackSource(text.trim());
-          if (/^data:image\//i.test(unpacked) || /^https?:\/\//i.test(unpacked)){
-            hideMobilePasteModal();
-            if (!remoteOk(unpacked)) return;
-            await loadFromSource({ type: 'url', url: unpacked });
-            return;
-          }
-          hideMobilePasteModal();
-          rawInput.value = unpacked;
-          decodeReading();
-          return;
-        } catch (_) {}
-      }
-      failDecode('No image or valid puzzle reading found in pasted content.');
-      hideMobilePasteModal();
-    });
-
-    mobilePasteTarget.addEventListener('input', async () => {
-      const img = mobilePasteTarget.querySelector('img');
-      if (img && img.src){
-        const srcUrl = img.src;
-        hideMobilePasteModal();
-        if (remoteOk(srcUrl)){
-          await loadFromSource({ type: 'url', url: srcUrl });
-        }
-        return;
-      }
-      const text = (mobilePasteTarget.innerText || mobilePasteTarget.textContent || '').trim();
-      if (text){
-        try {
-          const unpacked = unpackSource(text);
-          if (/^data:image\//i.test(unpacked) || /^https?:\/\//i.test(unpacked)){
-            hideMobilePasteModal();
-            if (!remoteOk(unpacked)) return;
-            await loadFromSource({ type: 'url', url: unpacked });
-            return;
-          }
-        } catch (_) {}
-      }
-    });
-  }
 
   // Manual Editor Listeners
   rawInput.addEventListener('input', markManualDirty);

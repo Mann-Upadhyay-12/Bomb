@@ -21,7 +21,6 @@ export function CopyLines({ items = [] }) {
             onClick={() => copy(val, toast)}
             title={`Copy ${label}`}
           >
-            <span className="copy-line-icon">📋</span>
             <span className="copy-line-label">{label}</span>
           </button>
         );

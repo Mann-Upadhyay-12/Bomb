@@ -18,6 +18,7 @@ import { looksLikeStarList } from '../../modules/astrology/astrologySolver.js';
 import { HANGMAN_WORDS_KEY } from '../../modules/hangman/index.jsx';
 import { HANGMAN_DEFAULT_WORDS, looksLikeHangmanList } from '../../modules/hangman/hangmanSolver.js';
 import { extractImageSource, warmImageHosts, dragHasLink, textBesidePicture, dropEffectFor } from '../../utils/image.js';
+import { linkInText } from '../../utils/links.js';
 import { discordPlain } from '../../utils/discordText.js';
 import { useTouchScreen } from '../../utils/touch.js';
 import { ManualPasteBox } from '../Dropzone.jsx';
@@ -91,8 +92,6 @@ const MANUALS = {
 
 const isTextField = el => el && (el.tagName === 'TEXTAREA' || (el.tagName === 'INPUT' && el.type !== 'file' && el.type !== 'checkbox'));
 
-const LONE_LINK = /^https?:\/\/\S+$/i;
-const MESSAGE_LINK = /discord(app)?\.com\/channels\//i;
 
 // The manual is pasted, not typed: paste its text anywhere on the page and it's used straight away.
 // So it's just a one-line status here, with the text box folded away. A phone can't paste "anywhere"
@@ -124,14 +123,12 @@ function SharedManual({ cfg, count, visible }) {
 
   // A pasted link is the manual's picture (picture manuals) — given to the picture box as a
   // Ctrl+V would be. → false when it isn't one.
-  const loadLink = (t) => {
-    if (!LONE_LINK.test(t)) return false;
+  const loadLink = (raw) => {
+    const link = linkInText(raw);
+    if (!link || !link.lone) return false;
     if (!cfg.picture) { setNote("That's a link — copy the manual's text instead"); return true; }
-    if (MESSAGE_LINK.test(t)) { setNote('That is a message link — long-press the picture itself → Copy Link'); return true; }
     setNote('Loading the picture…');
-    const taken = pasteInAir({ type: 'url', url: t.replace(/&amp;/g, '&') }, {
-      done: (ok) => setNote(ok ? '' : 'Could not load that link — it may have expired. Copy the link again.')
-    });
+    const taken = pasteInAir({ type: 'url', ...link }, { done: (ok, msg) => setNote(ok ? '' : msg || 'Could not load that link. Copy it again.') });
     if (!taken) setNote('Open the module first, then paste.');
     return true;
   };
@@ -152,7 +149,7 @@ function SharedManual({ cfg, count, visible }) {
     }
     const t = discordPlain(raw || '').trim(); // copied on a phone, Discord's **markup** comes along
     if (!t) { setNote('Nothing copied — copy the manual first'); return; }
-    if (loadLink(t)) return;
+    if (loadLink(raw)) return; // (as copied: taking the markup off would break a link with __ in it)
     load(t);
     replaceNext.current = false;
     if (!cfg.looks(t)) setNote("Pasted — but it doesn't look like this manual. Tap ▸ to check it.");
@@ -161,12 +158,13 @@ function SharedManual({ cfg, count, visible }) {
   const onBoxPaste = (e) => {
     if (cfg.picture) manualBoxPaste()(e); // a picture or its link goes to the picture box
     if (e.defaultPrevented || !replaceNext.current) return;
-    const t = discordPlain(e.clipboardData ? e.clipboardData.getData('text') : '').trim();
+    const raw = e.clipboardData ? e.clipboardData.getData('text') : '';
+    const t = discordPlain(raw).trim();
     if (!t) return;
     e.preventDefault();
     replaceNext.current = false;
     setNote('');
-    if (!loadLink(t)) load(t);
+    if (!loadLink(raw)) load(t);
   };
 
   // Pasting the manual anywhere on the page (outside a text box) loads it straight away
@@ -176,6 +174,8 @@ function SharedManual({ cfg, count, visible }) {
       if (isTextField(document.activeElement)) return;
       const cd = e.clipboardData;
       if (!cd || Array.from(cd.items || []).some(it => it.kind === 'file')) return;
+      const link = linkInText(cd.getData('text'));
+      if (link && link.lone) return; // a link is the picture box's
       const t = discordPlain(cd.getData('text')); // copied on a phone, Discord's **markup** comes along
       if (t && cfg.looks(t)) {
         e.preventDefault();
@@ -235,7 +235,7 @@ function SharedManual({ cfg, count, visible }) {
  * Several copies of a module that share one manual (Password ×4 …), shown together:
  * the manual once at the top, then a card per copy, all visible. Drop a screenshot on a card,
  * or click a card and press Ctrl+V — it goes to that copy. Each copy keeps its own state.
- * `onCountChange` (optional) shows a 1–9 "modules to solve" bar.
+ * `onCountChange` (optional) shows the "how many" menu (1–9).
  */
 export function ModuleGroup({ id, label, count, isActive, renderInstance, onCountChange = null }) {
   const [selected, setSelected] = useState(0);
@@ -320,20 +320,18 @@ export function ModuleGroup({ id, label, count, isActive, renderInstance, onCoun
 
   return (
     <div className={`mgroup mgroup-${id} ${count > 1 ? 'multi' : ''}`} ref={rootRef}>
-      {onCountChange && (
-        <div className="mgroup-count">
-          <span className="search-config-label">MODULES TO SOLVE:</span>
-          {[1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => (
-            <button key={n} type="button" className={`mgroup-count-btn ${n === count ? 'on' : ''}`} onClick={() => onCountChange(n)}>{n}</button>
-          ))}
-          <select className="mgroup-count-select" aria-label="Modules to solve" value={count} onChange={e => onCountChange(Number(e.target.value))}>
-            {[1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => <option key={n} value={n}>{n}</option>)}
-          </select>
-        </div>
-      )}
-
-      {cfg && <SharedManual cfg={cfg} count={count} visible={isActive} />}
-      {IMAGE_MANUALS[id] && React.createElement(IMAGE_MANUALS[id], { count })}
+      <div className="mgroup-bar">
+        {cfg && <SharedManual cfg={cfg} count={count} visible={isActive} />}
+        {IMAGE_MANUALS[id] && React.createElement(IMAGE_MANUALS[id], { count })}
+        {onCountChange && (
+          <label className="mgroup-count">
+            HOW MANY
+            <select className="mgroup-count-select" value={count} onChange={e => onCountChange(Number(e.target.value))}>
+              {[1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => <option key={n} value={n}>{n}</option>)}
+            </select>
+          </label>
+        )}
+      </div>
 
       {count > 1 && (
         <div className="mgroup-head">

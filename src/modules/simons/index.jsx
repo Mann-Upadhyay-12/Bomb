@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
-import { SINAMES, simonRules, siAnalyzeFrames, siReadManual } from './simonsSolver.js';
+import { SINAMES, simonRules, simonStrikeRules, siAnalyzeFrames, siReadManual } from './simonsSolver.js';
 import { decodeGIFRGBA } from '../../utils/gif.js';
 import { useAppState } from '../../core/AppStateContext.jsx';
+import { useStrikes } from '../../core/bombClock.js';
 import { useToast } from '../../core/ToastContext.jsx';
 import { useClipboard } from '../../core/useClipboard.js';
 import { useAnswerGate } from '../../core/useAnswerGate.js';
@@ -75,10 +76,14 @@ export function SimonsModule({ isActive = true }) {
   // This game's manual table (changes every game, so in memory only: a refresh clears it), shared
   // by every Simon copy; its row comes from the bomb serial (top bar) having a vowel
   const [table, setTable] = useSharedState('simon_manual_table', null);
-  const [serial, setSerial] = useBombSerial();
+  const [serial] = useBombSerial();
   const hasSerial = Boolean(serial);
   const vowel = serialHasVowel(serial);
-  const rules = simonRules(table, vowel);
+  // the table with strikes gives one answer; an older one (odd / even modules disarmed) gives two
+  const strikes = useStrikes();
+  const oddEven = Boolean(table && !table.byStrikes);
+  const rules = oddEven ? simonRules(table, vowel) : null;
+  const strikeRules = simonStrikeRules(table, vowel, strikes);
   const ready = Boolean(table && hasSerial);
   // Which answer COPY ON DECODE puts on the clipboard (both are always shown)
   const [autoCopy, setAutoCopy] = useSharedSetting('bombvision_simon_autocopy', 'odd');
@@ -90,14 +95,16 @@ export function SimonsModule({ isActive = true }) {
 
   const counted = entries.filter(e => e.color);
   // No manual or no serial yet → no answer (it would be a guess)
-  const oddSeq = ready ? counted.map(e => rules.odd[e.color]) : [];
-  const evenSeq = ready ? counted.map(e => rules.even[e.color]) : [];
+  const pressSeq = ready && strikeRules ? counted.map(e => strikeRules[e.color]) : [];
+  const pressStr = pressSeq.join(' ');
+  const oddSeq = ready && oddEven ? counted.map(e => rules.odd[e.color]) : [];
+  const evenSeq = ready && oddEven ? counted.map(e => rules.even[e.color]) : [];
   const oddStr = oddSeq.join(' ');
   const evenStr = evenSeq.join(' ');
-  const copyFormatted = autoCopy === 'even' ? evenStr : oddStr;
+  const copyFormatted = !oddEven ? pressStr : autoCopy === 'even' ? evenStr : oddStr;
 
   // Tell the group box what this copy's answer is
-  const summary = counted.length ? `EVEN ${evenStr} · ODD ${oddStr}` : '';
+  const summary = !counted.length ? '' : oddEven ? `EVEN ${evenStr} · ODD ${oddStr}` : pressStr;
   React.useEffect(() => { if (inst && inst.report) inst.report(summary); }, [summary]);
 
   React.useEffect(() => {
@@ -182,16 +189,7 @@ export function SimonsModule({ isActive = true }) {
 
   const serialPrompt = !hasSerial && (
     <div className="simon-serial-need">
-      <span>Type the bomb <b>SERIAL</b> (top bar, once per game) — the table row depends on whether it has a vowel:</span>
-      <input
-        type="text"
-        className="bg-hex"
-        value={serial}
-        placeholder="serial"
-        spellCheck="false"
-        autoComplete="off"
-        onChange={(e) => setSerial(e.target.value)}
-      />
+      <span>Type the bomb <b>SERIAL</b> in the top bar (once per game) — the table row depends on whether it has a vowel.</span>
     </div>
   );
 
@@ -199,7 +197,7 @@ export function SimonsModule({ isActive = true }) {
   const answerCol = ([k, label, sub, seq, str]) => (
     <div
       key={k}
-      className={`simon-ans-col ${autoCopy === k ? 'auto' : ''}`}
+      className={`simon-ans-col ${autoCopy === k || k === 'press' ? 'auto' : ''}`}
       role="button"
       tabIndex={0}
       title={`Click to copy the ${label} sequence`}
@@ -217,12 +215,14 @@ export function SimonsModule({ isActive = true }) {
   );
   const evenCol = answerCol(['even', 'EVEN', 'even # of modules disarmed', evenSeq, evenStr]);
   const oddCol = answerCol(['odd', 'ODD', 'odd # of modules disarmed', oddSeq, oddStr]);
+  const strikesText = `${strikes} strike${strikes === 1 ? '' : 's'}`;
+  const pressCol = answerCol(['press', 'PRESS', ready ? `${vowel ? 'vowel' : 'no vowel'} · ${strikesText}` : `with ${strikesText}`, pressSeq, pressStr]);
   const notes = (manualPrompt || serialPrompt) ? <>{manualPrompt}{serialPrompt}</> : null;
 
-  const answers = multi ? notes : (
+  const answers = multi && oddEven ? notes : (
     <>
     {notes}
-    <div className="simon-answer">{evenCol}{oddCol}</div>
+    <div className="simon-answer">{oddEven ? <>{evenCol}{oddCol}</> : pressCol}</div>
     </>
   );
 
@@ -244,31 +244,32 @@ export function SimonsModule({ isActive = true }) {
             <>
               <button className="reset-btn" type="button" onClick={handleClear} data-card-clear>clear</button>
               <button className="reset-btn" type="button" onClick={removeLast} disabled={!entries.length}>↶ remove last</button>
-              <span className="simon-autocopy">
+              {oddEven && <span className="simon-autocopy">
                 <span className="simon-status">copies:</span>
                 <button type="button" className={`bg-btn ${autoCopy === 'even' ? 'active' : ''}`} onClick={() => setAutoCopy('even')}>EVEN</button>
                 <button type="button" className={`bg-btn ${autoCopy === 'odd' ? 'active' : ''}`} onClick={() => setAutoCopy('odd')}>ODD</button>
-              </span>
+              </span>}
             </>
           }
         >
           <div className="simon-status" style={{ marginTop: '8px' }}>
             {!table ? <>No manual yet — paste this game's Simon manual table picture.</>
               : hasSerial
-                ? <>Manual read ✓ · serial <b>{serial}</b> → <b>{vowel ? 'VOWEL' : 'NO VOWEL'}</b> rows</>
+                ? <>Manual read ✓ · serial <b>{serial}</b> → <b>{vowel ? 'VOWEL' : 'NO VOWEL'}</b>{oddEven ? ' rows' : <>, <b>{strikesText.toUpperCase()}</b> row</>}</>
                 : <>Manual read ✓ · its rows are picked by the serial — set it in the top bar.</>}
           </div>
           <ManualPasteBox what="Simon manual table" card={multi ? inst.index : null} />
         </ModuleInput>
       }
       answers={answers}
-      flank={multi ? { left: evenCol, right: oddCol } : null}
+      flank={multi && oddEven ? { left: evenCol, right: oddCol } : null}
       working={
         <WorkingPanel title={`STAGES (${counted.length}) — uploads, fixes & rule table`}>
           <SimonsWorking
             entries={entries}
             table={table}
             vowel={hasSerial ? vowel : null}
+            strikes={strikes}
             compact={multi}
             onAddColor={addManual}
             onFixEntry={fixEntry}
@@ -286,6 +287,6 @@ export const simonsModule = {
   tabLabel: '🔴 SIMON SAYS',
   eyebrow: 'SIMON SAYS SOLVER',
   title: 'Simon Says Vision',
-  sub: 'Paste this game\'s <b>manual table</b> picture (it changes every game), then one GIF per stage — the <b>last flash</b> in it is mapped through that table, using the <b>serial</b> from the top bar (vowel / no vowel). <b>EVEN</b> modules disarmed is on the left, <b>ODD</b> on the right; tap a colour on any stage to fix a misread.',
+  sub: 'Paste this game\'s <b>manual table</b> picture (it changes every game), then one GIF per stage — the <b>last flash</b> in it is mapped through that table, using the <b>serial</b> (vowel / no vowel) and the <b>strikes</b> from the top bar; tap a colour on any stage to fix a misread.',
   Component: SimonsModule
 };

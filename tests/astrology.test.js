@@ -50,6 +50,24 @@ test('astrology: defuser screenshot — 21 stars, Tucana Triangulum Orion Gemini
   }
 });
 
+test('astrology: the "23 stars" label in the corner is not counted as stars', () => {
+  const pic = readPng(new URL('./fixtures/astrology_defuser_23_label.png', import.meta.url));
+  for (const f of [1, 0.5, 0.75, 1.5, 2]) {
+    const img = f === 1 ? pic : resize(pic, f);
+    const r = readDefuser(img.data, img.width, img.height, refs);
+    assert.equal(r.stars, 23, `stars at ×${f}`);
+    assert.ok(r.label, `label found at ×${f}`);
+    assert.deepEqual(r.buttons.map(b => b && b.name), ['Ursa Major', 'Cygnus', 'Pisces', 'Vela'], `buttons at ×${f}`);
+  }
+  // pictures from before the label: no box found, and the stars in that corner still count
+  for (const n of [9, 11, 21]) {
+    const old = readPng(new URL(`./fixtures/astrology_defuser_${n}.png`, import.meta.url));
+    const r = readDefuser(old.data, old.width, old.height, refs);
+    assert.equal(r.label, null);
+    assert.equal(r.stars, n);
+  }
+});
+
 test('astrology: every constellation symbol is recognised on a button', () => {
   // paste each map glyph, scaled to button size, into button 1 of a blank copy of the screenshot
   const seg = segmentSkyMap(MAP.data, MAP.width, MAP.height);

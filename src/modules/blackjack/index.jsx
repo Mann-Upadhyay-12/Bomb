@@ -3,6 +3,8 @@ import { readBlackjack, encodeShape } from './blackjackVision.js';
 import { RANKS, bjAdvice, bustChance, tableRows, TABLE_DEALERS, rankValue } from './blackjackSolver.js';
 import { imageToData } from '../../core/level/levelVision.js';
 import { useAppState } from '../../core/AppStateContext.jsx';
+import { useStrikes } from '../../core/bombClock.js';
+import { houseStands } from '../../core/strikeRules.js';
 import { useToast } from '../../core/ToastContext.jsx';
 import { useClipboard } from '../../core/useClipboard.js';
 import { useAnswerGate } from '../../core/useAnswerGate.js';
@@ -12,6 +14,7 @@ import { Dropzone } from '../../core/Dropzone.jsx';
 import { ModuleLayout } from '../../core/components/ModuleLayout.jsx';
 import { ModuleInput } from '../../core/components/ModuleInput.jsx';
 import { AnswerPanel } from '../../core/components/AnswerPanel.jsx';
+import { StrikeNote } from '../../core/components/StrikeNote.jsx';
 import { WorkingPanel } from '../../core/components/WorkingPanel.jsx';
 
 const SHAPES_KEY = 'bombvision_blackjack_shapes'; // rank shapes learned from corrections (JSON)
@@ -62,7 +65,8 @@ export function BlackjackModule({ isActive = true }) {
   const learned = React.useMemo(() => { try { return learnedJson ? JSON.parse(learnedJson) : {}; } catch (e) { return {}; } }, [learnedJson]);
 
   const ranks = player.map(c => c.rank).filter(Boolean);
-  const advice = bjAdvice(ranks, dealer && dealer.rank);
+  const stands = houseStands(useStrikes()); // the House draws to 17, one more for each strike
+  const advice = bjAdvice(ranks, dealer && dealer.rank, stands);
   const answer = advice && advice.action ? advice.action : '';
   const unsure = player.some(c => c.unsure) || (dealer && dealer.unsure);
 
@@ -131,13 +135,9 @@ export function BlackjackModule({ isActive = true }) {
     setStatus({ text: '', ok: null });
   };
 
-  const rows = React.useMemo(() => tableRows(), []);
+  const rows = React.useMemo(() => tableRows(stands), [stands]);
   const dv = dealer && dealer.rank ? rankValue(dealer.rank) : null;
-  const rowOf = a => {
-    if (!a || a.bust) return -1;
-    if (a.soft) return rows.findIndex(r => r.soft && (a.total >= 19 ? r.total === 19 : a.total === 18 ? r.total === 18 : r.total === 17));
-    return rows.findIndex(r => !r.soft && (a.total <= 11 ? r.total === 11 : a.total >= 17 ? r.total === 17 : r.total === a.total));
-  };
+  const rowOf = a => (!a || a.bust ? -1 : rows.findIndex(r => r.soft === a.soft && a.total >= r.from && a.total <= r.to));
   const hiRow = rowOf(advice);
 
   return (
@@ -181,6 +181,7 @@ export function BlackjackModule({ isActive = true }) {
       }
       answers={
         <>
+          {advice && <StrikeNote id="blackjack" />}
           <AnswerPanel
             label="HIT OR STAND"
             answers={answer}
@@ -195,7 +196,7 @@ export function BlackjackModule({ isActive = true }) {
         </>
       }
       working={
-        <WorkingPanel title="HIT / STAND TABLE (BASIC STRATEGY)" defaultExpanded={false}>
+        <WorkingPanel title={stands === 17 ? 'HIT / STAND TABLE (BASIC STRATEGY)' : `HIT / STAND TABLE (THE HOUSE DRAWS TO ${stands})`} defaultExpanded={false}>
           <div className="bj-table-wrap">
             <table className="bj-table">
               <thead>
@@ -210,7 +211,7 @@ export function BlackjackModule({ isActive = true }) {
                 ))}
               </tbody>
             </table>
-            <div className="bj-status">No manual text yet, so this is standard blackjack basic strategy with only hit / stand. An ace counts 11 unless that busts (then it’s a “soft” hand). 10, J, Q, K are all 10.</div>
+            <div className="bj-status">{stands === 17 ? 'No manual text yet, so this is standard blackjack basic strategy with only hit / stand.' : `Worked out for a House that draws until it has at least ${stands}: whichever of hit and stand does better on average, every card being equally likely.`} An ace counts 11 unless that busts (then it’s a “soft” hand). 10, J, Q, K are all 10.</div>
           </div>
         </WorkingPanel>
       }

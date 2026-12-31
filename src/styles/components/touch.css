@@ -4,7 +4,7 @@
    stays zoomed), so those get 16px. Loaded after every module's CSS. */
 @media not all and (hover: hover) and (pointer: fine) {
   /* buttons */
-  .bg-btn, .reset-btn, .copy-btn, .chip-btn, .mgroup-manual-debug, .wsq-tab, .wsq-next, .simon-add,
+  .bg-btn, .reset-btn, .copy-btn, .chip-btn, .mgroup-manual-debug, .wsq-next, .simon-add,
   .btn-swatch, .bat-add-btn, .bj-rank { min-height: 36px; }
   .chip-btn, .bj-rank, .pnst-nudge .bg-btn, .bal-input-row .bg-btn, .mgroup-manual-debug { min-width: 40px; }
   .mgroup-manual-debug { padding-left: 12px; padding-right: 12px; }
@@ -22,5 +22,5 @@
   summary { padding-top: 8px; padding-bottom: 8px; }
 
   /* the smallest labels */
-  .stamp-hint, .mgroup-manual-sub, .simon-ans-sub, .mines-stat-lbl, .maze-tapsets-lbl { font-size: 11px; }
+  .stamp-hint, .mgroup-manual-sub, .simon-ans-sub, .maze-tapsets-lbl { font-size: 11px; }
 }

@@ -68,16 +68,6 @@
 
 /* ── Wire Seq card: same layout as the standalone wireseq.html ── */
 .wsq { display: flex; flex-direction: column; gap: 12px; }
-.wsq-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap;
-  padding-bottom: 8px; border-bottom: 1.5px dashed var(--line); }
-.wsq-badge { font-family: ui-monospace, Consolas, monospace; font-size: 11px; font-weight: 700; letter-spacing: .05em;
-  background: var(--brass); color: var(--paper-raised); padding: 3px 9px; border-radius: 999px; }
-.wsq-tabs { display: flex; gap: 4px; flex-wrap: wrap; }
-.wsq-tab { font-family: ui-monospace, Consolas, monospace; font-size: 11px; font-weight: 600; padding: 3px 8px;
-  border-radius: 4px; border: 1px solid var(--line); background: transparent; color: var(--ink); cursor: pointer; }
-.wsq-tab:hover { border-color: var(--brass); }
-.wsq-tab.has { border-bottom: 2px solid var(--brass); }
-.wsq-tab.on { background: var(--brass-deep); border-color: var(--brass-deep); color: var(--paper-raised); }
 .wsq-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; }
 .wsq.compact .wsq-body { grid-template-columns: minmax(0, 1fr); gap: 10px; }
 @media (max-width: 760px) { .wsq-body { grid-template-columns: minmax(0, 1fr); } }

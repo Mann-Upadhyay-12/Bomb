@@ -9,6 +9,8 @@ CONGA → BRISK
 PLONK → TAWNY
 FJORD → MIRTH`;
 
+import { stepRing } from '../../core/strikeRules.js';
+
 const WORD = "[A-Za-z][A-Za-z'-]*";
 
 /**
@@ -56,15 +58,17 @@ function editDistance(a, b) {
  * The shown word → { from, to, exact } or { near: [from] } / null.
  * A misread word (OCR, a typo) is taken only when one left-hand word is clearly closest:
  * 1 letter off for short words, 2 for 7+ letters, and the runner-up further away.
+ * strikes: the right word is read that many rows lower (after the last row comes the first).
  */
-export function lookupEcho(parsed, word) {
+export function lookupEcho(parsed, word, strikes = 0) {
   const w = String(word || '').toUpperCase().replace(/[^A-Z'-]/g, '');
   if (!w || !parsed || !parsed.pairs.length) return null;
-  if (parsed.map.has(w)) return { from: w, to: parsed.map.get(w), exact: true };
+  const toOf = (from) => parsed.pairs[stepRing(parsed.pairs.findIndex(p => p.from === from), strikes, parsed.pairs.length)].to;
+  if (parsed.map.has(w)) return { from: w, to: toOf(w), exact: true };
   const scored = parsed.pairs.map(p => ({ p, d: editDistance(w, p.from) })).sort((a, b) => a.d - b.d);
   const best = scored[0], next = scored[1];
   const limit = w.length >= 7 ? 2 : 1;
-  if (best.d <= limit && (!next || next.d > best.d)) return { from: best.p.from, to: best.p.to, exact: false, distance: best.d };
+  if (best.d <= limit && (!next || next.d > best.d)) return { from: best.p.from, to: toOf(best.p.from), exact: false, distance: best.d };
   const right = parsed.pairs.find(p => p.to === w);
   return { near: scored.filter(s => s.d <= limit + 1).slice(0, 3).map(s => s.p.from), onRight: right ? right.from : null };
 }

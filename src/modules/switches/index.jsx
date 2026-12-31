@@ -1,7 +1,9 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { swNorm, swBFS, swParseForbidden, swMoves } from './switchesSolver.js';
+import { swNorm, swFlip, swBFS, swParseForbidden, swMoves } from './switchesSolver.js';
 import { detectSwitchesAndGoals } from './switchesVision.js';
 import { useAppState } from '../../core/AppStateContext.jsx';
+import { useStrikes } from '../../core/bombClock.js';
+import { strikeFlips } from '../../core/strikeRules.js';
 import { useClipboard } from '../../core/useClipboard.js';
 import { useAnswerGate } from '../../core/useAnswerGate.js';
 import { useAirText } from '../../core/airPaste.js';
@@ -10,6 +12,7 @@ import { Dropzone } from '../../core/Dropzone.jsx';
 import { ModuleLayout } from '../../core/components/ModuleLayout.jsx';
 import { ModuleInput } from '../../core/components/ModuleInput.jsx';
 import { AnswerPanel } from '../../core/components/AnswerPanel.jsx';
+import { StrikeNote } from '../../core/components/StrikeNote.jsx';
 import { CopyLines } from '../../core/components/CopyLines.jsx';
 import { WorkingPanel } from '../../core/components/WorkingPanel.jsx';
 import { SwitchesWorking } from './working.jsx';
@@ -40,7 +43,10 @@ export function SwitchesModule({ isActive = true }) {
   // Solved again whenever the start, goal or forbidden list changes — so the picture and the
   // manual can come in either order
   const forbidden = useMemo(() => swParseForbidden(forbiddenText), [forbiddenText]);
-  const init = swNorm(initState), goal = swNorm(goalState);
+  // at 1 strike every switch goes to the opposite of its green light (goalState = the lights)
+  const flipped = strikeFlips(useStrikes());
+  const init = swNorm(initState), lights = swNorm(goalState);
+  const goal = flipped ? swFlip(lights) : lights;
   const listIn = forbidden.length > 0 || noList;
   const path = useMemo(() => (ready && listIn ? swBFS(init, goal, forbidden) : null), [ready, listIn, init, goal, forbidden]);
   const moveSeq = swMoves(path);
@@ -88,7 +94,7 @@ export function SwitchesModule({ isActive = true }) {
       cur[i] = cur[i] === 'U' ? 'D' : 'U';
       setInitState(cur.join(''));
     } else {
-      const cur = goal.split('');
+      const cur = lights.split('');
       cur[i] = cur[i] === 'U' ? 'D' : 'U';
       setGoalState(cur.join(''));
     }
@@ -127,7 +133,7 @@ export function SwitchesModule({ isActive = true }) {
   if (moveSeq) {
     copyItems.push({ label: `COPY FULL FLIP ORDER (${moveSeq})`, value: moveSeq });
     if (path) {
-      copyItems.push({ label: `COPY FINAL GOAL (${goalState})`, value: goalState });
+      copyItems.push({ label: `COPY FINAL GOAL (${goal})`, value: goal });
     }
   }
 
@@ -196,26 +202,6 @@ export function SwitchesModule({ isActive = true }) {
               </div>
             </div>
 
-            <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
-              <span className="search-config-label">CLICKING SWITCH TOGGLES:</span>
-              <button
-                type="button"
-                className={`bg-btn ${editMode === 'init' ? 'active' : ''}`}
-                style={{ borderColor: editMode === 'init' ? 'var(--brass)' : '' }}
-                onClick={() => setEditMode('init')}
-              >
-                Start Position
-              </button>
-              <button
-                type="button"
-                className={`bg-btn ${editMode === 'goal' ? 'active' : ''}`}
-                style={{ borderColor: editMode === 'goal' ? 'var(--brass)' : '' }}
-                onClick={() => setEditMode('goal')}
-              >
-                Goal Position
-              </button>
-            </div>
-
             <div className="search-config-row">
               <label className="search-config-label">FORBIDDEN STATES — paste the Helper's list as-is, here or anywhere (Ctrl+V) · {forbidden.length} read:</label>
               <textarea
@@ -227,15 +213,12 @@ export function SwitchesModule({ isActive = true }) {
               />
             </div>
 
-            <div className="search-btn-row">
-              <button type="button" className="bg-btn" onClick={handleClear} data-card-clear>
-                🗑️ RESET
-              </button>
-            </div>
           </div>
         </ModuleInput>
       }
       answers={
+        <>
+        {ready && <StrikeNote id="switches" />}
         <AnswerPanel
           label="SOLVED SWITCH FLIP SEQUENCE"
           stats={stampStats}
@@ -243,12 +226,32 @@ export function SwitchesModule({ isActive = true }) {
           copyValue={answer}
           placeholder={placeholder}
         />
+        </>
       }
       copylines={<CopyLines items={copyItems} />}
       working={
         <WorkingPanel
           title="SWITCH WORKSPACE — 5 toggles with target LEDs and step breakdown"
         >
+          <div style={{ display: 'flex', gap: '8px', alignItems: 'center', marginBottom: '12px' }}>
+            <span className="search-config-label">CLICKING SWITCH TOGGLES:</span>
+            <button
+              type="button"
+              className={`bg-btn ${editMode === 'init' ? 'active' : ''}`}
+              style={{ borderColor: editMode === 'init' ? 'var(--brass)' : '' }}
+              onClick={() => setEditMode('init')}
+            >
+              Start Position
+            </button>
+            <button
+              type="button"
+              className={`bg-btn ${editMode === 'goal' ? 'active' : ''}`}
+              style={{ borderColor: editMode === 'goal' ? 'var(--brass)' : '' }}
+              onClick={() => setEditMode('goal')}
+            >
+              Goal Position
+            </button>
+          </div>
           <SwitchesWorking
             currentState={currentDisplayState}
             goalState={goalState}

@@ -55,8 +55,9 @@ export const wsBlankStage = () => [{ c: null, d: null }, { c: null, d: null }, {
 /**
  * Solve every stage in order. Occurrence counts carry across stages, so fixing an
  * earlier stage automatically re-flows all later ones.
+ * swapped (at 1 strike): a wire is cut only if its letter does NOT match the table.
  */
-export function wsSolveAll(stages, rules) {
+export function wsSolveAll(stages, rules, swapped = false) {
   const counts = { red: 0, blue: 0, black: 0 };
   return stages.map(stage => stage.map((w, i) => {
     if (!w.c || !w.d) return { i, state: 'empty' };
@@ -64,7 +65,7 @@ export function wsSolveAll(stages, rules) {
     const n = counts[w.c];
     const rule = rules[w.c] && rules[w.c][n];
     if (!rule) return { i, w, n, state: 'norule' };
-    return { i, w, n, state: rule.has(w.d) ? 'cut' : 'skip' };
+    return { i, w, n, state: rule.has(w.d) !== swapped ? 'cut' : 'skip' };
   }));
 }
 
