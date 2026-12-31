@@ -131,7 +131,7 @@ export function PianoModule({ isActive = true }) {
         setDetClef(r.clef);
         setNotes(r.notes.slice(0, 2).map(n => ({ pos: n.pos, acc: n.acc })));
         setTouched(true);
-      }
+      } else setTouched(false); // the last stage's notes must not answer for this picture
       return;
     }
 

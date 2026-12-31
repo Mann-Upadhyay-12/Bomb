@@ -60,8 +60,8 @@ export const wsBlankStage = () => [{ c: null, d: null }, { c: null, d: null }, {
 export function wsSolveAll(stages, rules, swapped = false) {
   const counts = { red: 0, blue: 0, black: 0 };
   return stages.map(stage => stage.map((w, i) => {
+    if (w.c) counts[w.c]++; // its end not set yet: still one of its colour for the wires after it
     if (!w.c || !w.d) return { i, state: 'empty' };
-    counts[w.c]++;
     const n = counts[w.c];
     const rule = rules[w.c] && rules[w.c][n];
     if (!rule) return { i, w, n, state: 'norule' };
@@ -72,7 +72,7 @@ export function wsSolveAll(stages, rules, swapped = false) {
 /** Wires of each colour seen in stages before `stageIdx` (0-based). */
 export function wsCountsBefore(stages, stageIdx) {
   const c = { red: 0, blue: 0, black: 0 };
-  for (let s = 0; s < stageIdx; s++) stages[s].forEach(w => { if (w.c && w.d) c[w.c]++; });
+  for (let s = 0; s < stageIdx; s++) stages[s].forEach(w => { if (w.c) c[w.c]++; });
   return c;
 }
 

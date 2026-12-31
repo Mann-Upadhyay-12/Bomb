@@ -10,6 +10,7 @@ function tidyRows(text) {
 }
 import { readPasswordRow } from './passwordVision.js';
 import { useAppState } from '../../core/AppStateContext.jsx';
+import { usePictureQueue } from '../../core/usePictureQueue.js';
 import { useStrikes } from '../../core/bombClock.js';
 import { strikeFlips, reverseText } from '../../core/strikeRules.js';
 import { useToast } from '../../core/ToastContext.jsx';
@@ -49,10 +50,12 @@ export function PasswordModule({ isActive = true }) {
   // The passwords list is the same for every Password module, so all windows share it
   const [masterText, setMasterText] = useSharedSetting(PASSWORD_WORDS_KEY, PASSWORD_DEFAULT_WORDS);
   const [status, setStatus] = useCardState('status', { text: '', ok: null });
-  const [busy, setBusy] = useState(false);
   const [previewUri, setPreviewUri] = useState('');
-  const activeRef = useRef(isActive);
-  activeRef.current = isActive;
+  // pictures are read one after the other (rows pasted quickly used to be dropped while one was read);
+  // CLEAR drops the ones still waiting
+  const { busy, add: queuePicture, drop: dropPictures } = usePictureQueue({ every: true });
+  const latestRows = useRef(rowsText);
+  latestRows.current = rowsText;
 
   // Every 5 letters is a row — separators (space / Enter / comma) are optional and ignored
   const rawRows = splitPasswordRows(rowsText);
@@ -74,23 +77,22 @@ export function PasswordModule({ isActive = true }) {
   }, [entered.join(' '), isActive]); // re-run only when the result changes, not on every keystroke
 
   // One screenshot = one row: the letter currently showing on each of the 5 columns
-  const handleImage = async (img, dataUri, fileBlob) => {
-    setPreviewUri(dataUri);
-    setLastImage(img, fileBlob);
-    if (busy) { showToast('STILL READING THE LAST ROW — PASTE AGAIN IN A MOMENT'); return; }
-    setBusy(true);
+  const readRow = async (img, wanted) => {
     setStatus({ text: 'Reading letters…', ok: null });
     try {
       // letters each column can show according to the list — used to flag doubtful reads
       const allowed = Array.from({ length: 5 }, (_, i) => new Set(masterSet.map(w => w[i])));
-      const r = await readPasswordRow(img, allowed, t => setStatus({ text: t, ok: null }));
+      const r = await readPasswordRow(img, allowed, t => { if (wanted()) setStatus({ text: t, ok: null }); });
+      if (!wanted()) return;
       if (!r.ok) { setStatus({ text: r.reason, ok: false }); return; }
-      const existing = splitPasswordRows(rowsText);
-      if (existing.includes(r.row)) {
+      const before = latestRows.current;
+      if (splitPasswordRows(before).includes(r.row)) {
         setStatus({ text: `Row ${r.row} is already in the list.`, ok: true });
         return;
       }
-      setRowsText(prev => (prev.trim() ? `${prev.trim()}\n${r.row}` : r.row));
+      const add = (prev) => (prev.trim() ? `${prev.trim()}\n${r.row}` : r.row);
+      latestRows.current = add(before); // the next picture may be read before React shows this one
+      setRowsText(add);
       const doubt = r.unsure.map((u, i) => (u ? i + 1 : 0)).filter(Boolean);
       setStatus(doubt.length
         ? { text: `⚠ Added row ${r.row} — check letter ${doubt.join(', ')} (edit the rows box if it's wrong).`, ok: false }
@@ -98,13 +100,18 @@ export function PasswordModule({ isActive = true }) {
       showToast(`ROW ${r.row} ADDED ✓`);
     } catch (e) {
       setStatus({ text: `⚠ ${e.message} — type the row instead.`, ok: false });
-      showToast('OCR UNAVAILABLE — TYPE THE ROW');
-    } finally {
-      setBusy(false);
     }
   };
 
+  const handleImage = (img, dataUri, fileBlob) => {
+    setPreviewUri(dataUri);
+    setLastImage(img, fileBlob);
+    return queuePicture((wanted) => readRow(img, wanted));
+  };
+
   const handleClear = () => {
+    dropPictures();
+    latestRows.current = '';
     setRowsText('');
     setStatus({ text: '', ok: null });
     setPreviewUri('');
@@ -206,7 +213,7 @@ export function PasswordModule({ isActive = true }) {
           stats={stampStats}
           answers={answerDisplay}
           copyValue={entered.join(' ')}
-          placeholder={busy ? '📷 READING…' : rows.length === 0 ? 'PASTE A SCREENSHOT OR TYPE ROWS' : 'NO MATCHING PASSWORD'}
+          placeholder={busy ? '📷 READING…' : rows.length === 0 ? 'PASTE A SCREENSHOT OR TYPE ROWS' : rows.length < 6 ? 'NOTHING FITS YET — ADD THE NEXT ROWS' : 'NO MATCHING PASSWORD — CHECK THE ROWS'}
         />
         </>
       }

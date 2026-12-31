@@ -1,6 +1,7 @@
 
 import React, { useState, useEffect, useId, useMemo } from 'react';
 import { useAppState } from '../../core/AppStateContext.jsx';
+import { ReadError } from '../../core/readError.js';
 import { useStrikes } from '../../core/bombClock.js';
 import { strikeFlips } from '../../core/strikeRules.js';
 import { useToast } from '../../core/ToastContext.jsx';
@@ -232,7 +233,7 @@ onImage={(img, dataUri, fileBlob) => {
     setPreviewMeta(`Stage ${target + 1}${count > 0 ? ` (of ${count}, from the dots)` : ' (selected field)'}: ${text}${unsure ? ' — ⚠ unreadable symbol (?), fix it by hand' : ''}`);
     showToast(`STAGE ${target + 1} READ: ${text}${unsure ? ' ⚠' : ''}`);
   } else {
-    showToast('COULD NOT READ GRID — TYPE IT MANUALLY');
+    throw new ReadError(`Couldn’t read the formula in that picture — type it in stage ${activeStageIdx + 1} below.`);
   }
 }}
               icon="🧠 ¬ ^ V →"

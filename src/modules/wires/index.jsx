@@ -47,7 +47,8 @@ export function WiresModule({ isActive = true }) {
   const moduleCounts = wiresCounts(typedCounts, fromLevel);
   const r = solveWires(parsed, wires, serial, moduleCounts);
   const strikes = useStrikes();
-  const cutIdx = r.cut >= 0 ? stepRing(r.cut, strikes, wires.length) : -1; // each strike: one wire further right
+  const unread = wires.map((w, i) => (w ? 0 : i + 1)).filter(Boolean);
+  const cutIdx = r.cut >= 0 && !unread.length ? stepRing(r.cut, strikes, wires.length) : -1; // each strike: one wire further right
   const answer = cutIdx >= 0 ? `Cut wire ${cutIdx + 1} (${wires[cutIdx]})` : '';
 
   useEffect(() => {
@@ -61,8 +62,8 @@ export function WiresModule({ isActive = true }) {
     setPreviewUri(dataUri);
     setLastImage(img, fileBlob);
     const res = readWiresImage(img);
-    if (!res.wires) { setStatus({ text: `⚠ ${res.reason}`, ok: false }); return; }
-    setWires(res.wires.map(w => w || 'black'));
+    if (!res.wires) { setWires([]); setStatus({ text: `⚠ ${res.reason}`, ok: false }); return; }
+    setWires(res.wires.map(w => w || '')); // not read: no answer until its colour is set (it used to count as black)
     setStatus(res.sure
       ? { text: `✓ ${res.wires.length} wires: ${res.wires.join(', ')}`, ok: true }
       : { text: `⚠ ${res.wires.length} wires: ${res.wires.map(w => w || '?').join(', ')} — check the colours against the picture.`, ok: false });
@@ -79,6 +80,7 @@ export function WiresModule({ isActive = true }) {
   const placeholder = !manual.trim() ? 'PASTE THE WIRES MANUAL'
     : !wires.length ? 'PASTE THE WIRES PICTURE'
     : wires.length < 3 ? 'ADD THE WIRES (3–6)'
+    : unread.length ? `SET THE COLOUR OF WIRE ${unread.join(' AND ')}`
     : !r.section ? `NO ${wires.length}-WIRE SECTION IN THE MANUAL`
     : r.blocked ? (blockedBy.some(c => c.serial) ? 'NEED: SERIAL'
       : blockedBy.some(c => c.fact) ? 'NEED: NUMBER OF MODULES (OPEN THE LEVEL OR TYPE IT)'
@@ -149,6 +151,7 @@ export function WiresModule({ isActive = true }) {
                     <span className="wires-n">{i + 1}</span>
                     <span className="wires-line" style={{ '--wc': WIRE_SWATCH[w] }} />
                     <select aria-label={`Wire ${i + 1} colour`} value={w} onChange={(e) => setAt(i, e.target.value)}>
+                      {!w && <option value="">?</option>}
                       {WIRE_COLORS.map(c => <option key={c} value={c}>{c}</option>)}
                     </select>
                     <button type="button" className="wires-x" title="Remove this wire" onClick={() => removeAt(i)}>✕</button>

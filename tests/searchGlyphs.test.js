@@ -24,11 +24,14 @@ for (const [file, rows] of CASES) {
   });
 }
 
-test('search: a letter with no sample (B/Q) keeps Tesseract\'s answer', () => {
+test('search: a letter with no sample keeps Tesseract\'s answer', () => {
   const { data, width, height } = readPng(FIX + 'search_hmrcm.png');
   const f = cellFeature(data, width, height, 0, 0); // H
   const m = matchGlyph(f, SEARCH_GLYPHS);
-  assert.equal(combineGlyphOcr(f, { ...m, sure: false }, 'B', SEARCH_GLYPHS), 'B');
+  const { B, ...noB } = SEARCH_GLYPHS;
+  assert.ok(B);
+  assert.equal(combineGlyphOcr(f, { ...m, sure: false }, 'B', noB), 'B');
+  assert.equal(combineGlyphOcr(f, { ...m, sure: false }, 'B', SEARCH_GLYPHS), 'H'); // B has a sample now
   assert.equal(combineGlyphOcr(f, m, '?', SEARCH_GLYPHS), 'H');
 });
 
@@ -39,4 +42,8 @@ test('search: every I is read by shape, so no Tesseract is needed for the HNXJI 
     assert.equal(m.letter, 'I');
     assert.equal(m.sure, true);
   }
+});
+
+test('search: every letter of the alphabet has a sample', () => {
+  assert.equal(Object.keys(SEARCH_GLYPHS).sort().join(''), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ');
 });

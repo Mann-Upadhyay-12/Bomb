@@ -10,6 +10,7 @@ import { readKnobManual, knobManualText } from './knobManual.js';
 import { useSharedSetting } from '../../core/sharedSetting.js';
 import { useCardState } from '../../core/room/useCardState.js';
 import { useAppState } from '../../core/AppStateContext.jsx';
+import { ReadError } from '../../core/readError.js';
 import { useStrikes } from '../../core/bombClock.js';
 import { strikeFlips } from '../../core/strikeRules.js';
 import { useToast } from '../../core/ToastContext.jsx';
@@ -114,7 +115,6 @@ export function KnobModule({ isActive = true }) {
           showToast('KNOBS MANUAL READ ✓ 4 × 8 PATTERNS');
         } else {
           setManualProblem(`Manual picture not read cleanly: ${man.problems.join('; ')} — fix the table below by hand`);
-          showToast('KNOBS MANUAL — CHECK THE TABLE');
         }
         return;
       }
@@ -126,12 +126,12 @@ export function KnobModule({ isActive = true }) {
         setKnobState(st);
         setLightStrikes(strikes);
         showToast('KNOB LEDS DETECTED ✓');
-      } else {
-        showToast('NO KNOB LAMPS FOUND — TAP THE LEDS BY HAND');
+        return;
       }
-    } catch (e) {
-      showToast('COULD NOT READ KNOB IMAGE');
-    }
+    } catch (e) {}
+    // the last lights must not answer for a picture that wasn't read
+    setKnobState([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+    throw new ReadError('No knob lights found in that picture. Paste it again, or tap the 12 lights below.');
   };
 
   const handleLedToggle = (i) => {

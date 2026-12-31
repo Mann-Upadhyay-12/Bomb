@@ -1,7 +1,8 @@
 // Word Search letters by template matching against letters cut from real game screenshots.
 // The game always draws the grid in the same font at the same place, so comparing shapes is far more
-// reliable than general OCR for the letters we have samples of (Tesseract read W as J, N/H/M as Z…).
-// Letters with no sample yet fall through to Tesseract (see search/index.jsx).
+// reliable than general OCR (Tesseract read W as J, N/H/M as Z…). Every letter has a sample since
+// 2026-12-31; a letter whose shape isn't sure is read by Tesseract too (see search/index.jsx).
+// Password's letters are the same font and read here as well (password/passwordVision.js).
 import { getSearchGrid } from './searchOCR.js';
 
 export const GLYPH_N = 16; // feature grid size
@@ -9,12 +10,17 @@ export const GLYPH_N = 16; // feature grid size
 /**
  * Shape of the letter in one grid cell: the bright letter strokes inside the tile, cropped to their
  * bounding box and resampled to GLYPH_N×GLYPH_N coverage (0..1), plus the box's aspect ratio.
- * @returns {{ v: Float32Array, aspect: number, hRel: number } | null}  null = empty / unreadable cell
+ * @returns {{ v: Float32Array, aspect: number } | null}  null = empty / unreadable cell
  */
 export function cellFeature(data, W, H, r, c) {
   const { rowCenters, colCenters, cellW, cellH } = getSearchGrid(W, H);
   const cw = Math.round(cellW * 0.86), ch = Math.round(cellH * 0.86);
-  const x0 = Math.max(0, Math.round(colCenters[c] - cw / 2)), y0 = Math.max(0, Math.round(rowCenters[r] - ch / 2));
+  return regionFeature(data, W, H, Math.round(colCenters[c] - cw / 2), Math.round(rowCenters[r] - ch / 2), cw, ch);
+}
+
+/** The same for any cut of the picture with one bright letter in it (Password's letters: the same font). */
+export function regionFeature(data, W, H, left, top, cw, ch) {
+  const x0 = Math.max(0, left), y0 = Math.max(0, top);
   const w = Math.min(W - x0, cw), h = Math.min(H - y0, ch);
   if (w < 6 || h < 6) return null;
 
@@ -72,7 +78,7 @@ export function cellFeature(data, W, H, r, c) {
     }
     v[gy * GLYPH_N + gx] = n ? sum / n : 0;
   }
-  return { v, aspect: bw / bh, hRel: bh / cellH };
+  return { v, aspect: bw / bh };
 }
 
 function corr(a, b) {
@@ -84,9 +90,11 @@ function corr(a, b) {
   return saa && sbb ? sab / Math.sqrt(saa * sbb) : 0;
 }
 
-/** Similarity 0..1 of a cell to one template: shape correlation, minus a penalty for a different width/height. */
+/** Similarity 0..1 of a cell to one letter: shape correlation, minus a penalty for a different width/height
+ *  (the best of the letter's samples: `more` holds the ones after the first). */
 export function glyphScore(f, t) {
-  return corr(f.v, t.v) - 0.6 * Math.abs(Math.log(f.aspect / t.aspect));
+  const s = corr(f.v, t.v) - 0.6 * Math.abs(Math.log(f.aspect / t.aspect));
+  return t.more ? Math.max(s, ...t.more.map((m) => glyphScore(f, m))) : s;
 }
 
 export function decodeTemplates(bank) {
@@ -97,6 +105,14 @@ export function decodeTemplates(bank) {
   return out;
 }
 
+function sideways(f, d) {
+  const v = new Float32Array(f.v.length);
+  for (let y = 0; y < GLYPH_N; y++) for (let x = 0; x < GLYPH_N; x++) {
+    if (x + d >= 0 && x + d < GLYPH_N) v[y * GLYPH_N + x] = f.v[y * GLYPH_N + x + d];
+  }
+  return { ...f, v };
+}
+
 /**
  * Best letter for a cell. `sure` = the match is clearly better than any other letter and close to the
  * sample — then it is used without OCR.
@@ -104,17 +120,18 @@ export function decodeTemplates(bank) {
  */
 export function matchGlyph(f, templates) {
   if (!f) return { letter: '', score: 0, margin: 0, sure: false };
+  // also moved a cell left and right: a thin serif cut from one side of the box moves the whole letter
+  const tries = [f, sideways(f, -1), sideways(f, 1)];
   let best = null, second = null;
   for (const [k, t] of Object.entries(templates)) {
-    const s = glyphScore(f, t);
+    const s = Math.max(...tries.map((g) => glyphScore(g, t)));
     if (!best || s > best.s) { second = best; best = { k, s }; }
     else if (!second || s > second.s) second = { k, s };
   }
   if (!best) return { letter: '', score: 0, margin: 0, sure: false };
   const margin = best.s - (second ? second.s : 0);
   // sure = close to the sample and clearly ahead of the next letter, or far ahead of every other letter.
-  // (Letters with no sample — B, Q — score ≤ 0.67 with a small lead in tests, so they're never "sure".)
-  const sure = (best.s >= 0.80 && margin >= 0.06) || (best.s >= 0.68 && margin >= 0.35);
+  const sure = (best.s >= 0.80 && margin >= 0.06) || (best.s >= 0.75 && margin >= 0.15) || (best.s >= 0.68 && margin >= 0.35);
   return { letter: best.k, score: best.s, margin, sure };
 }
 
@@ -127,14 +144,13 @@ export function combineGlyphOcr(f, m, ocrLetter, templates) {
   if (!ocrLetter || ocrLetter === '?') return m.letter || '?';
   if (!f || !m.letter) return ocrLetter;
   const t = templates[ocrLetter];
-  if (!t) return ocrLetter; // no sample of that letter (B, Q …)
+  if (!t) return ocrLetter; // no sample of that letter
   return glyphScore(f, t) >= m.score - 0.12 ? ocrLetter : m.letter;
 }
 
 // Letters cut from real game screenshots (3 grids), 16×16 coverage 0-9 + width/height of the letter box.
 // I: from a tester's HNXJI grid (2026-11-27) — before it, I fell to Tesseract and, when that gave
 // nothing, to the closest sample, E.
-// Missing: B, Q — add a screenshot containing them to extend the bank.
 const SEARCH_GLYPH_BANK = {
   "A":{"a":0.8,"v":"0000007999400000000004999980000000000999999000000000099999940000000099999999000000009995999940000004999099998000000999809999900000499944799998000099999999999900009999999999994004999999999999800999700000799994399920000039999889990000000599997985000000005799"},
   "C":{"a":0.8,"v":"0000355898855570000589999999999000599999999999900599999855599993599999000000599999999400000005549999900000000000999990000000000099999000000000009999900000000000899994000000000049999900000005540599999555559998005999999999998300059999999995400000455798855000"},
@@ -162,4 +178,19 @@ const SEARCH_GLYPH_BANK = {
   "Z":{"a":0.8,"v":"0389999999999980089999999999999009999999999999500895555599999900000000099999900000000059999950000000009999990000000005999995000000005999995000000003999999000000000799999500000000399999900000000399999955555597089999999999999429999999999999902899999999999970"}
 };
 
+// Letters cut from pictures of the whole bomb (2026-12-31), where they are drawn smaller and softer: B and Q,
+// which no Search screenshot had, and second samples of the letters that weren't sure there.
+const BOARD_GLYPH_BANK = {
+  "B":{"a":0.789,"v":"4577777764431000899999999988520047999999999986200499997568999840048999502699994004899950049999400489996447999830038999989999961003899999999996100389999999999853048999633589998804899950027999990489996103899999038999865799997403899999999998400269999999986410"},
+  "Q":{"a":0.818,"v":"0002689999864100013799999999852015899974468999624999984001699996599996100049999869998400004899998999830000389999699984000038999949999620004999983899984002699996137999744799985100268999999985100001456899997300000000137999851000000000269998300000000002469972"},
+  "D":{"a":0.895,"v":"3777777654431000699999999987520059999999999996204899997568999972389999401589999438999840013799973899984000059999389998400005999938999840000599993899984000059999389998400137999838999840258999963799996469999984379999999999996237999999999986201589999998654100"},
+  "E":{"a":0.737,"v":"5688888888888620889999999999996336999999888899750499997444444543049999400000000004999940000000000499997444443200048999998888840004899999999995000489999888887400049999622222210004999940000001100489997444444653048999999999997604899999999999760269999999999853"},
+  "F":{"a":0.778,"v":"3689999999999840369999999999996304999999777789750389998833223443038999860000000003899987000000000389998800000000038999995555431003899999999998300389999955554310038999880000000003899986000000000389997600000000038999750000000003899852000000000379962000000000"},
+  "H":{"a":0.842,"v":"3777740000027754799998300006999939999950000899990999996000089999099999600008999909999960000899990999998333499999099999987889999909999999999999990999999999999999099999733359999909999960000899990999995000089999099999200008999809999600000899940788520000069850"},
+  "I":{"a":0.474,"v":"3588999999998752358899999999885202369999999963200005999999995000000599999999500000059999999950000005999999995000000599999999500000059999999950000005999999995000000599999999500000059999999950000005999999995000024799999999642036999999999998403577888888886420"},
+};
+
 export const SEARCH_GLYPHS = decodeTemplates(SEARCH_GLYPH_BANK);
+for (const [k, t] of Object.entries(decodeTemplates(BOARD_GLYPH_BANK))) {
+  if (SEARCH_GLYPHS[k]) SEARCH_GLYPHS[k].more = [t]; else SEARCH_GLYPHS[k] = t;
+}

@@ -6,6 +6,7 @@ import {
 } from './complexwiresConstants.js';
 import { useAppState } from '../../core/AppStateContext.jsx';
 import { useStrikes } from '../../core/bombClock.js';
+import { useLevel, levelModuleCounts } from '../../core/LevelContext.js';
 import { strikeFlips } from '../../core/strikeRules.js';
 import { useToast } from '../../core/ToastContext.jsx';
 import { useClipboard } from '../../core/useClipboard.js';
@@ -61,6 +62,14 @@ export function ComplexWiresModule({ isActive = true }) {
     if (lastDigit !== null) setEdge(prev => ({ ...prev, even: lastDigit % 2 === 0 }));
   }, [lastDigit]);
 
+  // The open level knows whether the bomb has a needy module and how many modules there are (they used to
+  // stay at "no needy, 5 or more" until set by hand). A tap still changes them
+  const counts = levelModuleCounts(useLevel());
+  const needy = counts ? counts.needy > 0 : null, gte5 = counts ? counts.total >= 5 : null;
+  React.useEffect(() => {
+    if (needy !== null) setEdge(prev => ({ ...prev, needy, gte5 }));
+  }, [needy, gte5]);
+
   // Wide image = Venn rule diagram, tall/square = wires panel (same heuristic as the original)
   const handleImage = (img, dataUri, fileBlob) => {
     setLastImage(img, fileBlob);
@@ -82,7 +91,8 @@ export function ComplexWiresModule({ isActive = true }) {
       } else {
         setThumbs(prev => ({ ...prev, wires: dataUri }));
         const found = cwReadWiresImage(img);
-        if (found.length) setWires(blankWires().map((w, i) => (found[i] ? found[i] : { ...w, active: false })));
+        // (none found: all switched off, so the last bomb's wires don't answer for this picture)
+        setWires(blankWires().map((w, i) => (found[i] ? found[i] : { ...w, active: false })));
         setReadStatus({
           text: found.length === 6 ? 'Wires read: 6 wires found. Check them below.'
             : found.length ? `Found ${found.length} wire(s), expected 6. Extra slots are switched off — fix by hand if needed.`
@@ -105,6 +115,9 @@ export function ComplexWiresModule({ isActive = true }) {
     const rule = cwRuleFor(letter, edge);
     return swapped ? { cut: !rule.cut, why: `${rule.why} → 1 strike: ${rule.cut ? 'LEAVE' : 'CUT'}` } : rule;
   });
+
+  // rule S goes by the serial: without one, EVEN / ODD is only what the button says
+  const serialGuess = lastDigit === null ? wires.map((w, i) => (w.active && (rules[cwKey(w)] || 'D') === 'S' ? i + 1 : 0)).filter(Boolean) : [];
 
   const cuts = [];
   wires.forEach((w, i) => {
@@ -261,6 +274,9 @@ export function ComplexWiresModule({ isActive = true }) {
       answers={
         <>
         <StrikeNote id="complexwires" />
+        {serialGuess.length > 0 && (thumbs.wires || cuts.length > 0) && (
+          <div className="module-hint bad">⚠ No serial yet: wire {serialGuess.join(', ')} goes by its last digit, taken as {edge.even ? 'EVEN' : 'ODD'} for now.</div>
+        )}
         <AnswerPanel
           label="COMPLEX WIRES TO CUT"
           stats={stampStats}

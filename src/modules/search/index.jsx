@@ -83,7 +83,7 @@ export function SearchModule({ isActive = true }) {
     if (copyOnDecode && fresh && isFull && uniqueWords.length > 0) {
       copy(copyString);
     }
-  }, [gridData, isActive, backwards]);
+  }, [gridData, wordsText, isActive, backwards]);
 
   // Handle cell input
   const handleCellChange = (r, c, val) => {
@@ -207,7 +207,7 @@ export function SearchModule({ isActive = true }) {
       return;
     }
 
-    // 2. Tesseract for the cells the shape match isn't sure about (letters with no sample yet: B, Q …)
+    // 2. Tesseract for the cells the shape match isn't sure about (a soft or blurred picture)
     setOcrStatus(`Starting OCR engine for ${unsureCells} unclear cell${unsureCells > 1 ? 's' : ''}…`);
     setOcrProgress(5);
 

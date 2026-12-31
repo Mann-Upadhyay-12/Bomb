@@ -8,6 +8,7 @@ import { useBombSerial } from '../../core/bombSerial.js';
 import { useAppState } from '../../core/AppStateContext.jsx';
 import { useClipboard } from '../../core/useClipboard.js';
 import { useAnswerGate } from '../../core/useAnswerGate.js';
+import { usePictureQueue } from '../../core/usePictureQueue.js';
 import { Dropzone, ManualPasteBox } from '../../core/Dropzone.jsx';
 import { manualBoxPaste, useAirText } from '../../core/airPaste.js';
 import { ModuleLayout } from '../../core/components/ModuleLayout.jsx';
@@ -78,7 +79,7 @@ export function LaundryModule({ isActive = true }) {
   const [current, setCurrent] = useCardState('current', null); // symbols the tiles show now (from a picture)
   const [unsure, setUnsure] = useCardState('unsure', []);
   const [status, setStatus] = useCardState('status', { text: '', ok: null });
-  const [busy, setBusy] = useState(false);
+  const { busy, add: queuePictures, drop: dropPictures } = usePictureQueue({ every: true }); // one paste after the other
   const [thumb, setThumb] = useState('');
   const [checkAt, setCheckAt] = useCardState('checkAt', null);
   const [now, setNow] = useState(() => Date.now());
@@ -144,7 +145,12 @@ const handleText = (text) => {
 
   // A manual picture with the formulas starts the manual over (page 1 / a new game); one without
   // them (page 2) is added to what is there.
-  const addManualText = (text, hasFormulas) => setManualText(prev => (hasFormulas || !prev.trim() ? text : `${prev.trim()}\n\n${text}`));
+  // Page 2 may also come first: a loaded text without formulas is the rest of this manual, so it stays.
+  const addManualText = (text, hasFormulas) => setManualText(prev => {
+    if (!prev.trim()) return text;
+    if (!hasFormulas) return `${prev.trim()}\n\n${text}`;
+    return Object.keys(parseLaundryManual(prev).formulas).length ? text : `${text}\n\n${prev.trim()}`;
+  });
 
   // Text pasted anywhere on the page (Ctrl+V, no text box): the bot's load message goes to the
   // message box, the manual's text (a page of it) to the manual — like their pictures
@@ -162,8 +168,9 @@ const handleText = (text) => {
     return false;
   });
 
-  const readPictures = async (items) => {
-    setBusy(true);
+  const readPictures = (items) => queuePictures((wanted) => readAll(items, wanted));
+
+  const readAll = async (items, wanted) => {
     const notes = [];
     let bad = false;
     const manuals = [];
@@ -190,7 +197,7 @@ const handleText = (text) => {
     manuals.sort((a, b) => Object.keys(b.manual.formulas).length - Object.keys(a.manual.formulas).length);
     manuals.forEach((m, i) => addManualText(m.text, i === 0 && Object.keys(m.manual.formulas).length > 0));
     if (manuals.length) notes.push(`✓ Manual text read from ${manuals.length === 1 ? 'the picture' : `${manuals.length} pictures`} — check it below`);
-    setBusy(false);
+    if (!wanted()) return; // cleared meanwhile
     setStatus({ text: notes.join('  ·  '), ok: !bad });
   };
 
@@ -216,6 +223,7 @@ const handleText = (text) => {
     setLastCopyString('');
   };
   const handleClear = () => {
+    dropPictures();
     setCounts(EMPTY); setLoad(null); setBotText(''); setCurrent(null); setUnsure([]); setThumb(''); setCheckAt(null);
     setStatus({ text: '', ok: null });
     setLastImage(null, null);

@@ -3,6 +3,7 @@ import { preWarmOCR } from '../search/searchOCR.js';
 import { SAMPLE_MANUAL, parseMemoryManual, solveMemoryStage, stageAfterPicture, movePress } from './memorySolver.js';
 import { readMemoryImage } from './memoryVision.js';
 import { useAppState } from '../../core/AppStateContext.jsx';
+import { usePictureQueue } from '../../core/usePictureQueue.js';
 import { useStrikes } from '../../core/bombClock.js';
 import { useClipboard } from '../../core/useClipboard.js';
 import { useAnswerGate } from '../../core/useAnswerGate.js';
@@ -38,7 +39,7 @@ export function MemoryModule({ isActive = true }) {
   const [display, setDisplay] = useCardState('display', null);
   const [labels, setLabels] = useCardState('labels', ['', '', '', '']);
   const [status, setStatus] = useCardState('status', { text: '', ok: null });
-  const [busy, setBusy] = useState(false);
+  const { busy, add: queuePicture, drop: dropPictures } = usePictureQueue({ every: true }); // each stage counts
   const [previewUri, setPreviewUri] = useState('');
 
   const parsed = parseMemoryManual(manual);
@@ -71,8 +72,8 @@ export function MemoryModule({ isActive = true }) {
   const saveHistory = (next) => { histRef.current = next; setHistory(next); };
   useEffect(() => { histRef.current = history; }, [history]); // a teammate's stages (in a room)
   const live = useRef(null);
+  const carried = useRef(null);    // the stage that was on screen when a picture couldn't be read
   live.current = { ready, r, display, labelNums };
-  const reading = useRef(false);   // a picture is being read
   const lastPic = useRef('');      // what the last picture showed: the same picture again changes nothing
 
   // the answer on screen was pressed: remember it and go to the next stage
@@ -84,18 +85,20 @@ export function MemoryModule({ isActive = true }) {
     return true;
   };
 
-  const handleImage = async (img, dataUri, fileBlob) => {
+  const handleImage = (img, dataUri, fileBlob) => {
     setPreviewUri(dataUri);
     setLastImage(img, fileBlob);
-    if (reading.current) return;
-    reading.current = true;
+    return queuePicture((wanted) => readPicture(img, wanted));
+  };
+
+  const readPicture = async (img, wanted) => {
     // the stage on screen, if answered: a picture of the next stage means it was pressed
     const { ready: rdy, r: rr, display: d, labelNums: ln } = live.current;
-    const shown = rdy ? { pos: rr.pos, label: rr.label, display: d, key: `${d}|${ln.join('')}` } : null;
-    setBusy(true);
+    const shown = !rdy ? carried.current : { pos: rr.pos, label: rr.label, display: d, key: `${d}|${ln.join('')}` };
     setStatus({ text: 'Reading the display and buttons…', ok: null });
     try {
       const res = await readMemoryImage(img);
+      if (!wanted()) return;
       const h = histRef.current;
       const key = `${res.display}|${(res.labels || []).join('')}`;
       // the module's stage lights = how many stages are done; null when the five lights weren't found
@@ -104,8 +107,10 @@ export function MemoryModule({ isActive = true }) {
       if (res.ok) lastPic.current = `${key}|${lit}`;
       const next = res.ok && !same ? stageAfterPicture(h, shown, key, lit) : h;
       if (next !== h) saveHistory(next);
-      if (res.display) setDisplay(res.display);
-      if (res.labels && res.labels.length === 4) setLabels(res.labels.map(v => (v ? String(v) : '')));
+      carried.current = res.ok ? null : shown;
+      // what wasn't read is left empty: this picture's display with the last stage's buttons is a wrong answer
+      setDisplay(res.display || null);
+      setLabels(res.labels && res.labels.length === 4 ? res.labels.map(v => (v ? String(v) : '')) : ['', '', '', '']);
       const nextStage = Math.min(5, next.length + 1);
       const saved = next.length > h.length ? `Stage ${h.length + 1} saved. ` : '';
       const wentBack = next.length < h.length ? `The picture's lights say stage ${nextStage} — went back to it. ` : '';
@@ -114,15 +119,12 @@ export function MemoryModule({ isActive = true }) {
         ? { text: `✓ ${saved}${wentBack}Stage ${nextStage}: display ${res.display}, buttons ${(res.labels || []).map(v => v || '?').join(' ')}${res.sure ? '' : ' — check them'}.${dotNote}`, ok: res.sure && !dotNote && !wentBack }
         : { text: `⚠ ${res.reason}`, ok: false });
     } catch (e) {
-      setStatus({ text: `⚠ ${e.message} — enter the display and buttons below.`, ok: false });
-    } finally {
-      reading.current = false;
-      setBusy(false);
+      if (wanted()) setStatus({ text: `⚠ ${e.message} — enter the display and buttons below.`, ok: false });
     }
   };
 
   const handleSample = () => { setManual(SAMPLE_MANUAL); saveHistory([]); lastPic.current = ''; setDisplay(1); setLabels(['4', '2', '3', '1']); setStatus({ text: '', ok: null }); };
-  const handleClear = () => { saveHistory([]); lastPic.current = ''; setDisplay(null); setLabels(['', '', '', '']); setPreviewUri(''); setStatus({ text: '', ok: null }); setLastImage(null, null); setLastCopyString(''); };
+  const handleClear = () => { dropPictures(); carried.current = null; saveHistory([]); lastPic.current = ''; setDisplay(null); setLabels(['', '', '', '']); setPreviewUri(''); setStatus({ text: '', ok: null }); setLastImage(null, null); setLastCopyString(''); };
   const back = () => { saveHistory(histRef.current.slice(0, -1)); lastPic.current = ''; setStatus({ text: '', ok: null }); };
 
   const placeholder = done ? 'ALL 5 STAGES DONE ✓'

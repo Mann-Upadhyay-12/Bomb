@@ -18,6 +18,7 @@ import {
   detectBoardColor
 } from './chessVision.js';
 import { useAppState } from '../../core/AppStateContext.jsx';
+import { ReadError } from '../../core/readError.js';
 import { useStrikes } from '../../core/bombClock.js';
 import { strikeFlips } from '../../core/strikeRules.js';
 import { useToast } from '../../core/ToastContext.jsx';
@@ -103,6 +104,8 @@ export function ChessModule({ isActive = true }) {
     const bKings = positionArray.filter(p => p === 'k').length;
     if (wKings !== 1 || bKings !== 1) {
       const msg = (wKings !== 1 ? 'White King (♔) missing.' : '') + (bKings !== 1 ? ' Black King (♚) missing.' : '');
+      cancelSearch(engineOwner); // the last board's search would put its moves back when it ends
+      setLastCopyString('');
       setEngineStatus(`⚠️ ${msg}`);
       setMoves({});
       setBlunders({});
@@ -198,6 +201,21 @@ export function ChessModule({ isActive = true }) {
     solvePosition(next);
   };
 
+  // Both colours are in and a different board of one of them comes: that's the next puzzle, so the other
+  // colour's old board goes (White of the new one with Black of the last made up a position, with a move).
+  // A square or two different is the same board read again.
+  const isNextPuzzle = (old, now, other) => old.some(Boolean) && other.some(Boolean)
+    && old.filter((p, i) => p !== now[i]).length > 2;
+  const applyBoard = (color, pieces) => {
+    const white = color === 'white';
+    const [old, other] = white ? [whiteBoard, blackBoard] : [blackBoard, whiteBoard];
+    const kept = isNextPuzzle(old, pieces, other) ? Array(64).fill('') : other;
+    setWhiteBoard(white ? pieces : kept);
+    setBlackBoard(white ? kept : pieces);
+    mergeAndSolve(white ? pieces : kept, white ? kept : pieces);
+    setActiveTarget(white ? 'black' : 'white');
+  };
+
   const handleImage = (img, dataUri, fileBlob) => {
     setPreviewUri(dataUri);
     setPreviewMeta(`${img.naturalWidth}×${img.naturalHeight} px source`);
@@ -220,32 +238,21 @@ export function ChessModule({ isActive = true }) {
       } else if (found && found.length === 1) {
         const targetColor = detectBoardColor(data, W, found[0]) || activeTarget;
         const res = readBoard(data, W, found[0], targetColor);
-        if (targetColor === 'white') {
-          setWhiteBoard(res.pieces);
-          mergeAndSolve(res.pieces, blackBoard);
-          setActiveTarget('black');
-        } else {
-          setBlackBoard(res.pieces);
-          mergeAndSolve(whiteBoard, res.pieces);
-          setActiveTarget('white');
-        }
+        applyBoard(targetColor, res.pieces);
         showToast(`${targetColor.toUpperCase()} BOARD DETECTED ✓`);
       } else {
         const fullRect = { x: 0, y: 0, w: W, h: H };
         const res = readBoard(data, W, fullRect, activeTarget);
-        if (activeTarget === 'white') {
-          setWhiteBoard(res.pieces);
-          mergeAndSolve(res.pieces, blackBoard);
-          setActiveTarget('black');
-        } else {
-          setBlackBoard(res.pieces);
-          mergeAndSolve(whiteBoard, res.pieces);
-          setActiveTarget('white');
-        }
+        applyBoard(activeTarget, res.pieces);
         showToast('BOARD READ (FULL IMAGE) ✓');
       }
     } catch (e) {
-      showToast('COULD NOT READ CHESS IMAGE — TWEAK PIECES MANUALLY');
+      // the last position's moves must not stay up next to a picture that wasn't read
+      cancelSearch(engineOwner);
+      setMoves({});
+      setBlunders({});
+      setLastCopyString('');
+      throw new ReadError('Couldn’t read a chess board in that picture. Paste it again, or set the pieces below.');
     }
   };
 
@@ -272,6 +279,8 @@ export function ChessModule({ isActive = true }) {
   };
 
   const handleClear = () => {
+    cancelSearch(engineOwner);
+    setEngineStatus('Ready ✓');
     setMerged(Array(64).fill(''));
     setWhiteBoard(Array(64).fill(''));
     setBlackBoard(Array(64).fill(''));

@@ -4,6 +4,7 @@ import { detectMazeDots, isDotsImage } from './mazeVision.js';
 import { loadMazeManual, mazeManualStore, useMazeManual } from './mazeStrip.js';
 import { useInstance } from '../../core/InstanceContext.jsx';
 import { useAppState } from '../../core/AppStateContext.jsx';
+import { ReadError } from '../../core/readError.js';
 import { useStrikes } from '../../core/bombClock.js';
 import { strikeFlips, OPPOSITE_DIR } from '../../core/strikeRules.js';
 import { useToast } from '../../core/ToastContext.jsx';
@@ -122,12 +123,10 @@ export function MazeModule({ isActive = true }) {
     }
     let n = 0;
     try { n = loadMazeManual(img, myIndex); } catch (e) { n = 0; }
-    if (!n) { showToast('COULD NOT READ THAT MAZE IMAGE'); return; }
+    if (!n) throw new ReadError('Couldn’t read a maze in that picture, so nothing was changed. Paste it again.');
     if (n === 1) { showToast(`MAZE #${myIndex + 1}: WALLS LOADED ✓`); return; }
     const room = inst && inst.grow ? inst.grow(n) : (inst ? inst.count : 1);
-    showToast(n > room
-      ? `MANUAL: ${n} MAZES — ONLY ${room} CARD${room > 1 ? 'S' : ''} HERE`
-      : `MANUAL: ${n} MAZES — ONE PER CARD ✓`);
+    if (n > room) throw new ReadError(`That manual has ${n} mazes, but there ${room > 1 ? `are only ${room} Maze cards` : 'is only one Maze card'} here.`);
   };
 
   const handleSample = () => {

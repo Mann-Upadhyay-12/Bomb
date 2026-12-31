@@ -8,6 +8,7 @@ import {
   solveCore
 } from './wofSolver.js';
 import { useAppState } from '../../core/AppStateContext.jsx';
+import { usePictureQueue } from '../../core/usePictureQueue.js';
 import { useStrikes } from '../../core/bombClock.js';
 import { useToast } from '../../core/ToastContext.jsx';
 import { useClipboard } from '../../core/useClipboard.js';
@@ -49,7 +50,7 @@ export function WofModule({ isActive = true }) {
   const [warnDisp, setWarnDisp] = useCardState('warnDisp', false);
   const [warnBtn, setWarnBtn] = useCardState('warnBtn', [false, false, false, false, false, false]);
   const [ocrStatus, setOcrStatus] = useCardState('status', '');
-  const [ocrBusy, setOcrBusy] = useState(false);
+  const { busy: ocrBusy, add: queuePicture, drop: dropPictures } = usePictureQueue();
 
   const res = solveCore(rules, disp, btns, useStrikes()); // each strike: the next position in Step 1
   const lookIdx = res.look !== undefined ? res.look : -1;
@@ -86,14 +87,20 @@ export function WofModule({ isActive = true }) {
     setWarnBtn(prev => prev.map((w, i) => (i === idx ? false : w)));
   };
 
-  const handleImage = async (img, dataUri, fileBlob) => {
+  const handleImage = (img, dataUri, fileBlob) => {
     setPreviewUri(dataUri);
     setPreviewMeta(`${img.naturalWidth}×${img.naturalHeight} px source`);
     setLastImage(img, fileBlob);
-    if (ocrBusy) { showToast('STILL READING THE LAST SCREENSHOT — PASTE AGAIN IN A MOMENT'); return; }
-    setOcrBusy(true);
+    return queuePicture((wanted) => readPicture(img, wanted));
+  };
+
+  const readPicture = async (img, wanted) => {
+    // the last stage's words must not answer for this picture
+    setDisp('');
+    setBtns(['', '', '', '', '', '']);
     try {
-      const r = await wofReadImage(img, rules, setOcrStatus);
+      const r = await wofReadImage(img, rules, (t) => { if (wanted()) setOcrStatus(t); });
+      if (!wanted()) return;
       setDisp(r.disp);
       setBtns(r.btns);
       setWarnDisp(r.warnDisp);
@@ -104,10 +111,7 @@ export function WofModule({ isActive = true }) {
         : '✅ OCR done — all slots read confidently.');
       showToast('WHO\'S ON FIRST READ ✓');
     } catch (err) {
-      setOcrStatus(`⚠️ ${err.message} — pick the words from the dropdowns instead.`);
-      showToast('OCR UNAVAILABLE — SELECT WORDS MANUALLY');
-    } finally {
-      setOcrBusy(false);
+      if (wanted()) setOcrStatus(`⚠️ ${err.message} — pick the words from the dropdowns instead.`);
     }
   };
 
@@ -120,6 +124,7 @@ export function WofModule({ isActive = true }) {
   };
 
   const handleClear = () => {
+    dropPictures();
     setDisp('');
     setBtns(['', '', '', '', '', '']);
     setWarnDisp(false);

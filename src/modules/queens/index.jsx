@@ -23,6 +23,8 @@ export function QueensModule({ isActive = true }) {
 
   const [regionGrid, setRegionGrid] = useState([]);
   const [queensMap, setQueensMap] = useState([]);
+  // the board must have exactly one solution: none or several means the regions were misread
+  const [found, setFound] = useState(null); // { solutions, regions }
   const [previewUri, setPreviewUri] = useState('');
   const [previewMeta, setPreviewMeta] = useState('');
   const answerChanged = useAnswerGate();
@@ -54,6 +56,7 @@ export function QueensModule({ isActive = true }) {
     setRegionGrid(parsedRegions);
 
     const solutions = solveQueensPuzzle(parsedRegions);
+    setFound({ solutions: solutions.length, regions: new Set((parsedRegions || []).flat()).size });
     const newMap = Array.from({ length: 8 }, () => Array(8).fill(false));
     if (solutions && solutions.length > 0) {
       const sol = solutions[0];
@@ -78,6 +81,7 @@ export function QueensModule({ isActive = true }) {
     ];
     setRegionGrid(sampleRegions);
     const solutions = solveQueensPuzzle(sampleRegions);
+    setFound(null);
     const newMap = Array.from({ length: 8 }, () => Array(8).fill(false));
     if (solutions && solutions.length > 0) {
       const sol = solutions[0];
@@ -92,6 +96,7 @@ export function QueensModule({ isActive = true }) {
   const handleReset = () => {
     setRegionGrid([]);
     setQueensMap([]);
+    setFound(null);
     setPreviewUri('');
     setPreviewMeta('');
     setLastImage(null, null);
@@ -151,6 +156,9 @@ export function QueensModule({ isActive = true }) {
       answers={
         <>
         {coords.length > 0 && <StrikeNote id="queens" />}
+        {found && found.solutions !== 1 && (
+          <div className="module-hint bad">⚠ {found.solutions === 0 ? 'No solution' : `${found.solutions} solutions fit (the first is shown)`}{found.regions !== 8 ? ` and ${found.regions} colours were found instead of 8` : ''} — a colour was probably misread. Check the regions below, or paste the picture again.</div>
+        )}
         <AnswerPanel
           label="SOLVED QUEEN COORDINATES"
           stats={stampStats}

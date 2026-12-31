@@ -1,6 +1,7 @@
 import React, { useState, useRef } from 'react';
 import { VennCore } from './diagramCore.js';
 import { useAppState } from '../../core/AppStateContext.jsx';
+import { ReadError } from '../../core/readError.js';
 import { useStrikes } from '../../core/bombClock.js';
 import { strikeFlips } from '../../core/strikeRules.js';
 import { useToast } from '../../core/ToastContext.jsx';
@@ -97,6 +98,10 @@ export function DiagramModule({ isActive = true }) {
     c2v: new Set()
   });
 
+  // were this diagram's circle names read (or set by hand)? Until then they are the built-in ones, or the
+  // last bomb's: the shading alone used to give, and copy, an answer in those letters
+  const [named, setNamed] = useState({ c3: false, c2h: false, c2v: false });
+
   const [shots, setShots] = useState([]);
 
   const layoutKey = mode === 3 ? 'c3' : (orient2 === 'h' ? 'c2h' : 'c2v');
@@ -144,10 +149,11 @@ export function DiagramModule({ isActive = true }) {
   // Only a diagram with something on it is copied: a region shaded, or a picture of the shading.
   // An empty diagram's UNSHADED answer ("S", everything) used to be copied on opening the tab.
   const hasContent = currentSel.size > 0 || shots.some(sh => sh.type === 'shade' || sh.type === 'both');
+  const needNames = !named[layoutKey] && shots.some(sh => sh.type === 'shade');
   React.useEffect(() => {
-    const fresh = answerChanged(hasContent ? expr : null); // false when only isActive changed
+    const fresh = answerChanged(hasContent && !needNames ? expr : null); // false when only isActive changed
     if (!isActive) return;
-    if (hasContent && expr && expr !== 'Null') {
+    if (hasContent && !needNames && expr && expr !== 'Null') {
       setLastCopyString(expr);
       if (copyOnDecode && fresh) {
         copy(expr);
@@ -155,7 +161,7 @@ export function DiagramModule({ isActive = true }) {
     } else {
       setLastCopyString('');
     }
-  }, [expr, isActive, hasContent]);
+  }, [expr, isActive, hasContent, needNames]);
 
   // Tracks the current "round" of screenshots: the game shows the circle labels and
   // the shading in separate screenshots, so a labels-only shot must not wipe shading.
@@ -203,11 +209,13 @@ export function DiagramModule({ isActive = true }) {
       if (hasLetters) {
         setLettersState(prev => ({ ...prev, [lk]: Object.assign({}, res.letters.slotLetters) }));
         rd.labels = true;
+        setNamed(prev => ({ ...prev, [lk]: true }));
       }
       if (!hasLetters || shadedCount > 0 || !rd.shade) {
         setSelState(prev => ({ ...prev, [lk]: new Set(masks) }));
         if (!hasLetters || shadedCount > 0) rd.shade = true;
       }
+      if (freshRound && !hasLetters) setNamed(prev => ({ ...prev, [lk]: false }));
       roundRef.current = rd;
 
       const parts = [];
@@ -253,9 +261,7 @@ export function DiagramModule({ isActive = true }) {
     if (pieces.length < 2) { analyzeImage(img, dataUri); return; }
     const room = inst && inst.grow ? inst.grow(pieces.length) : (inst ? inst.count : 1);
     dgStripStore.publish(pieces);
-    showToast(pieces.length > room
-      ? `${pieces.length} DIAGRAMS FOUND — ONLY ${room} CARD${room > 1 ? 'S' : ''} ON THIS LEVEL`
-      : `${pieces.length} DIAGRAMS FOUND — ONE PER CARD ✓`);
+    if (pieces.length > room) throw new ReadError(`${pieces.length} diagrams in that picture, but there ${room > 1 ? `are only ${room} Diagram cards` : 'is only one Diagram card'} here.`);
   };
 
   // Take this card's piece of the latest strip (also when the card was just added for it)
@@ -306,6 +312,7 @@ export function DiagramModule({ isActive = true }) {
       c2v: Object.assign({}, DG_LAYOUTS.c2v.defaults)
     });
     roundRef.current = { lk: null, labels: false, shade: false };
+    setNamed({ c3: false, c2h: false, c2v: false });
     setAnswerFor('auto'); // a hand-set SHADED / UNSHADED was for that diagram; the next follows the serial
     setHint({ text: '', kind: '' });
     setShots([]);
@@ -334,6 +341,7 @@ export function DiagramModule({ isActive = true }) {
     const updated = { ...currentLetters, [slot]: newLetter };
     if (otherSlot) updated[otherSlot] = oldLetter;
     setLettersState({ ...lettersState, [layoutKey]: updated });
+    setNamed(prev => ({ ...prev, [layoutKey]: true }));
   };
 
   // "Null" is only an answer once the shading screenshot was read (or something was shaded by hand) —
@@ -482,6 +490,13 @@ export function DiagramModule({ isActive = true }) {
         </ModuleInput>
       }
       answers={
+        <>
+        {needNames && shown && (
+          <div className="module-hint bad">
+            ⚠ The circle names weren't read yet: {letterNames.join(', ')} are only placeholders, so don't enter this. Paste the picture with the letters, or set CIRCLE NAMES.{' '}
+            <button type="button" className="bg-btn" onClick={() => setNamed(prev => ({ ...prev, [layoutKey]: true }))}>THEY ARE {letterNames.join(', ')}</button>
+          </div>
+        )}
         <AnswerPanel
           label={`SET NOTATION — ${word} REGION`}
           stats={stampStats}
@@ -489,6 +504,7 @@ export function DiagramModule({ isActive = true }) {
           copyValue={shown ? expr : ''}
           placeholder={`Null — nothing ${word.toLowerCase()}`}
         />
+        </>
       }
       copylines={<CopyLines items={copyItems} />}
       working={

@@ -171,3 +171,47 @@ test('a board\'s Symbols card: the 2×2 keypad reads right from the crop, and is
   assert.ok(syReadPanels(card).panels.every((p) => p.cells.filter(Boolean).length < 20));
   assert.deepEqual(syReadModule(card), { buttons: ['OT', 'DOUBLE_CROSS', 'STAR_HOLLOW', 'YAT'], tiles: 4 });
 });
+
+// Report 2026-12-31: a board pasted in air gave Search nothing (it wasn't on the list). Its J's were cut
+// off too: the cards came out 2-8 % the wrong size, because the size went by the title's 15 px letters.
+test('a board\'s Search card: all 25 letters read by shape, J, B and Q included', async () => {
+  const { BOARD_READS } = await import('../src/core/level/boardDrop.js');
+  const { cellFeature, matchGlyph, SEARCH_GLYPHS } = await import('../src/modules/search/searchGlyphs.js');
+  assert.ok(BOARD_READS.has('search'));
+  const grids = {
+    'bomb_overview_9d.png': 'YJJUA FXDHL MYKWO VSYWS VXKJE',
+    'bomb_overview_strikes0.png': 'GGDJU TRIMF JSXCO TNWEJ IVJWZ',
+    'level_board_full.png': 'DHGQQ PKQVF ACOVN GIYKR DOUJD',
+    'level_board_mines.png': 'HZKWB OALYA MJTZU NJBEL RIEHP',
+  };
+  for (const [f, want] of Object.entries(grids)) {
+    const info = look(f);
+    const card = boardCards(info.data, info.titles).find((c) => c.name === 'Search').image;
+    const got = [0, 1, 2, 3, 4].map((r) => [0, 1, 2, 3, 4].map((c) => matchGlyph(cellFeature(card.data, 440, 440, r, c), SEARCH_GLYPHS).letter).join('')).join(' ');
+    assert.equal(got, want, f);
+  }
+});
+
+test('a board\'s Password cards: the rows read by shape, without the OCR engine', async () => {
+  const { letterShapes } = await import('../src/modules/password/passwordVision.js');
+  const rows = (f) => {
+    const info = look(f);
+    return boardCards(info.data, info.titles).filter((c) => c.name === 'Password').map(({ image }) => {
+      const s = letterShapes(image, findLetterBoxes(image).boxes);
+      assert.ok(s.every((x) => x.m.sure), `${f}: every letter sure`);
+      return s.map((x) => x.m.letter).join('');
+    });
+  };
+  assert.deepEqual(rows('bomb_overview_9d.png'), ['CGUSL']);
+  assert.deepEqual(rows('bomb_overview_9.png'), ['CRIPT', 'BTTRR']);
+  assert.deepEqual(rows('level_board_full.png'), ['WTISY']);
+});
+
+test('a card\'s size goes by the distance between the cards, not only by the title\'s letters', async () => {
+  const { boardScale, boardTitleHeight } = await import('../src/core/level/boardCards.js');
+  for (const f of ['bomb_overview_6.png', 'bomb_overview_9d.png', 'level_board_mines.png', 'level_board_full.png']) {
+    assert.ok(Math.abs(boardScale(look(f).titles) - 1.57) < 0.01, f);
+  }
+  // the titles' height alone says 1.5 on one of them and 1.6 on the others
+  assert.equal(24 / boardTitleHeight(look('level_board_mines.png').titles), 1.5);
+});

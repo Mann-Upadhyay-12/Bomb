@@ -10,6 +10,7 @@ import {
 } from './buttonSolver.js';
 import { readButtonImage } from './buttonVision.js';
 import { useAppState } from '../../core/AppStateContext.jsx';
+import { usePictureQueue } from '../../core/usePictureQueue.js';
 import { useStrikes } from '../../core/bombClock.js';
 import { useToast } from '../../core/ToastContext.jsx';
 import { useClipboard } from '../../core/useClipboard.js';
@@ -60,7 +61,7 @@ export function ButtonModule({ isActive = true }) {
   const [stage, setStage] = useCardState('stage', null);
   const [warn, setWarn] = useCardState('warn', { color: false, label: false });
   const [status, setStatus] = useCardState('status', { text: '', ok: null });
-  const [busy, setBusy] = useState(false);
+  const { busy, add: queuePicture, drop: dropPictures } = usePictureQueue();
   const [previewUri, setPreviewUri] = useState('');
   const [log, setLog] = useState([]);
   const lastLogged = useRef('');
@@ -168,14 +169,21 @@ export function ButtonModule({ isActive = true }) {
 
   const setFact = (k, v) => setFacts(prev => ({ ...prev, [k]: v }));
 
-  const handleImage = async (img, dataUri, fileBlob) => {
+  const handleImage = (img, dataUri, fileBlob) => {
     setPreviewUri(dataUri);
     setLastImage(img, fileBlob);
-    if (busy) { showToast('STILL READING THE LAST BUTTON — PASTE AGAIN IN A MOMENT'); return; }
-    setBusy(true);
+    return queuePicture((wanted) => readPicture(img, wanted));
+  };
+
+  const readPicture = async (img, wanted) => {
+    // the last button's colour and label must not answer for this one
+    setColor('');
+    setLabel('');
+    setWarn({ color: false, label: false });
     setStatus({ text: 'Reading button…', ok: null });
     try {
-      const r = await readButtonImage(img, vocab, (t) => setStatus({ text: t, ok: null }));
+      const r = await readButtonImage(img, vocab, (t) => { if (wanted()) setStatus({ text: t, ok: null }); });
+      if (!wanted()) return;
       if (!r.ok) { setStatus({ text: r.reason, ok: false }); return; }
       setColor(r.color);
       if (r.label) setLabel(r.label);
@@ -189,9 +197,7 @@ export function ButtonModule({ isActive = true }) {
       setStatus({ text: `✓ ${parts.join(' · ')}`, ok: !!r.label && !colorUnsure });
       showToast('BUTTON READ ✓');
     } catch (e) {
-      setStatus({ text: 'Could not read that image — set colour and label below.', ok: false });
-    } finally {
-      setBusy(false);
+      if (wanted()) setStatus({ text: 'Could not read that image — set colour and label below.', ok: false });
     }
   };
 
@@ -217,6 +223,7 @@ export function ButtonModule({ isActive = true }) {
   };
 
   const handleClear = () => {
+    dropPictures();
     handleNextButton();
     setStage(null);
     setFacts(emptyFacts());

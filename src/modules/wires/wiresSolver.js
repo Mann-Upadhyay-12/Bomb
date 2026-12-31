@@ -53,6 +53,8 @@ export function compileWireClause(raw) {
   // "there are no yellow wires", "no red wires", "there is exactly one blue wire", "there is one red wire"
   if ((m = t.match(new RegExp(`^(?:there\\s+(?:are|is)\\s+)?(exactly\\s+|only\\s+)?${n}\\s+${COL}\\s+wires?(?:\\s+(?:present|on\\s+the\\s+module))?$`)))) {
     const k = toNum(m[2]), col = m[3];
+    // "there is a red wire" is true with two of them as well; "one", "exactly one" and "only one" aren't
+    if (!m[1] && /^an?$/.test(m[2])) return { desc: `a ${col} wire`, eval: c => count(c, col) >= 1 };
     return { desc: k === 0 ? `no ${col} wires` : `exactly ${k} ${col}`, eval: c => count(c, col) === k };
   }
   // "more than one", "at least two", "at most one", "fewer / less than two"

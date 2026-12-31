@@ -2,6 +2,7 @@ import React, { useState, useRef } from 'react';
 import { solveLimbo, SLOT_NAMES } from './limboSolver.js';
 import { decodeGIFRGBA } from '../../utils/gif.js';
 import { useAppState } from '../../core/AppStateContext.jsx';
+import { usePictureQueue } from '../../core/usePictureQueue.js';
 import { useToast } from '../../core/ToastContext.jsx';
 import { useClipboard } from '../../core/useClipboard.js';
 import { useAnswerGate } from '../../core/useAnswerGate.js';
@@ -35,7 +36,7 @@ export function LimboModule({ isActive = true }) {
   const gifRef = useRef(null); // { frames, w, h } of the last GIF, to re-run with a picked start key
   const [result, setResult] = useState(null);
   const [error, setError] = useState('');
-  const [busy, setBusy] = useState(false);
+  const { busy, add: queuePicture, drop: dropPictures } = usePictureQueue();
   const [thumbs, setThumbs] = useState({ start: '', end: '' });
   const [meta, setMeta] = useState('');
 
@@ -56,13 +57,20 @@ export function LimboModule({ isActive = true }) {
     return r;
   };
 
-  const handleImage = async (img, dataUri, fileBlob) => {
+  const handleImage = (img, dataUri, fileBlob) => {
     setLastImage(img, fileBlob);
     setError('');
-    if (!fileBlob) { setError('Drop or paste the Limbo .gif file itself — a still image has no shuffle to follow.'); return; }
-    setBusy(true);
+    // the last shuffle's key must not stay up next to a GIF that can't be read
+    gifRef.current = null;
+    setResult(null);
+    if (!fileBlob) { setError('Drop or paste the Limbo .gif file itself — a still image has no shuffle to follow.'); return undefined; }
+    return queuePicture((wanted) => readGif(fileBlob, wanted));
+  };
+
+  const readGif = async (fileBlob, wanted) => {
     try {
       const buf = await fileBlob.arrayBuffer();
+      if (!wanted()) return;
       if (!isGifBytes(new Uint8Array(buf, 0, Math.min(4, buf.byteLength)))) {
         setError('That is a still image — Limbo needs the GIF (the whole shuffle).');
         return;
@@ -79,12 +87,10 @@ export function LimboModule({ isActive = true }) {
       });
       if (!r.ok) { setError(r.reason); return; }
       if (r.answer) showToast(`LIMBO: ${r.answer.toUpperCase()} ✓`);
-      else if (r.start === null) showToast('NO GLOWING KEY FOUND — TAP THE START KEY');
-      else showToast('NO COLOUR FRAME AT THE END OF THE GIF');
+      else if (r.start === null) setError('No glowing key found at the start — tap the start key below.');
+      else setError('No colours at the end of that GIF — was it cut short?');
     } catch (e) {
       setError(`Could not read that GIF (${e.message || e}).`);
-    } finally {
-      setBusy(false);
     }
   };
 
@@ -94,6 +100,7 @@ export function LimboModule({ isActive = true }) {
   };
 
   const handleClear = () => {
+    dropPictures();
     gifRef.current = null;
     setResult(null);
     setError('');

@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { MINES_ROWS, MINES_COLS, MINES_TOTAL, solveMinesGrid, finishCheck } from './minesSolver.js';
+import { MINES_ROWS, MINES_COLS, MINES_TOTAL, solveMinesGrid, finishCheck, sameMinesBoard } from './minesSolver.js';
 import { parseMinesBoardFromImage } from './minesVision.js';
 import { useAppState } from '../../core/AppStateContext.jsx';
 import { useStrikes } from '../../core/bombClock.js';
@@ -39,8 +39,10 @@ export function MinesModule({ isActive = true }) {
     setPreviewMeta(`${img.naturalWidth}×${img.naturalHeight} px source`);
     setLastImage(img, fileBlob);
 
+    const parsedGrid = parseMinesBoardFromImage(img);
     let nextPrev = new Set(prevSafeSet);
-    let nextIter = iteration;
+    // a new bomb's board starts over: the last board's safe squares used to be left out of its answer
+    let nextIter = sameMinesBoard(gridData, parsedGrid) ? iteration : 0;
 
     if (nextIter === 0) {
       nextIter = 1;
@@ -50,7 +52,6 @@ export function MinesModule({ isActive = true }) {
       nextIter++;
     }
 
-    const parsedGrid = parseMinesBoardFromImage(img);
     setTooHigh(strikes);
     runSolve(parsedGrid, nextPrev, nextIter, strikes);
   };

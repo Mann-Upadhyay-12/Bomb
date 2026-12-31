@@ -3,6 +3,7 @@ import { preWarmOCR } from '../search/searchOCR.js';
 import { balanceEquation, SAMPLE_EQUATION } from './balanceSolver.js';
 import { readEquationImage } from './balanceVision.js';
 import { useAppState } from '../../core/AppStateContext.jsx';
+import { usePictureQueue } from '../../core/usePictureQueue.js';
 import { useStrikes } from '../../core/bombClock.js';
 import { useToast } from '../../core/ToastContext.jsx';
 import { useClipboard } from '../../core/useClipboard.js';
@@ -30,7 +31,7 @@ export function BalanceModule({ isActive = true }) {
   // picture reads it, the teammates get the equation (core/room/useCardState.js)
   const [equation, setEquation] = useCardState('equation', '');
   const [status, setStatus] = useCardState('status', { text: '', ok: null });
-  const [busy, setBusy] = useState(false);
+  const { busy, add: queuePicture, drop: dropPictures } = usePictureQueue();
   const [previewUri, setPreviewUri] = useState('');
 
   const result = equation.trim() ? balanceEquation(equation) : null;
@@ -46,14 +47,18 @@ export function BalanceModule({ isActive = true }) {
     if (copyOnDecode && fresh && answer) copy(answer);
   }, [answer, isActive]);
 
-  const handleImage = async (img, dataUri, fileBlob) => {
+  const handleImage = (img, dataUri, fileBlob) => {
     setPreviewUri(dataUri);
     setLastImage(img, fileBlob);
-    if (busy) { showToast('STILL READING THE LAST SCREENSHOT — PASTE AGAIN IN A MOMENT'); return; }
-    setBusy(true);
+    return queuePicture((wanted) => readPicture(img, wanted));
+  };
+
+  const readPicture = async (img, wanted) => {
+    setEquation(''); // the last bomb's answer must not stay up next to a picture that can't be read
     setStatus({ text: 'Reading equation…', ok: null });
     try {
-      const r = await readEquationImage(img, (t) => setStatus({ text: t, ok: null }));
+      const r = await readEquationImage(img, (t) => { if (wanted()) setStatus({ text: t, ok: null }); });
+      if (!wanted()) return;
       if (!r.ok) { setStatus({ text: r.reason, ok: false }); return; }
       setEquation(r.equation);
       setStatus(r.parsed
@@ -63,10 +68,7 @@ export function BalanceModule({ isActive = true }) {
           : { text: `⚠ Read "${r.equation}" but it doesn't balance — fix the formula text below.`, ok: false });
       if (r.parsed) showToast('EQUATION READ ✓');
     } catch (e) {
-      setStatus({ text: `⚠ ${e.message} — type the equation below instead.`, ok: false });
-      showToast('OCR UNAVAILABLE — TYPE THE EQUATION');
-    } finally {
-      setBusy(false);
+      if (wanted()) setStatus({ text: `⚠ ${e.message} — type the equation below instead.`, ok: false });
     }
   };
 
@@ -77,6 +79,7 @@ export function BalanceModule({ isActive = true }) {
   };
 
   const handleClear = () => {
+    dropPictures();
     setEquation('');
     setStatus({ text: '', ok: null });
     setPreviewUri('');

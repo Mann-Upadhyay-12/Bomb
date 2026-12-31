@@ -9,6 +9,7 @@ import { KNOWN_MODULE_NAMES } from '../../core/sectionsData.js';
 import { useAppState } from '../../core/AppStateContext.jsx';
 import { useClipboard } from '../../core/useClipboard.js';
 import { useAnswerGate } from '../../core/useAnswerGate.js';
+import { usePictureQueue } from '../../core/usePictureQueue.js';
 import { useSharedState } from '../../core/sharedSetting.js';
 import { useBombClock, bombSecondsLeft, parseClock, typeClock, useNow } from '../../core/bombClock.js';
 import { useInstance } from '../../core/InstanceContext.jsx';
@@ -115,7 +116,7 @@ export function BatteriesModule({ isActive = true }) {
   const [batteries, setBatteries] = useCardState('batteries', []);
   const [overrides, setOverrides] = useCardState('overrides', {}); // row → true / false set by hand
   const [status, setStatus] = useCardState('status', { text: '', ok: null });
-  const [busy, setBusy] = useState(false);
+  const { busy, add: queuePictures, drop: dropPictures } = usePictureQueue({ every: true }); // one paste after the other
   const [thumbs, setThumbs] = useState({ table: '', batteries: '' });
 
   // a new table (new game) drops the hand-set rows
@@ -149,8 +150,9 @@ export function BatteriesModule({ isActive = true }) {
     return { ok: false, text: `⚠ ${r.reason || 'Not a Batteries picture.'}` };
   };
 
-  const ingest = async (items) => {
-    setBusy(true);
+  const ingest = (items) => queuePictures((wanted) => readAll(items, wanted));
+
+  const readAll = async (items, wanted) => {
     const notes = [];
     let bad = false;
     for (const { img, uri } of items) {
@@ -163,7 +165,7 @@ export function BatteriesModule({ isActive = true }) {
         bad = true;
       }
     }
-    setBusy(false);
+    if (!wanted()) return; // cleared meanwhile
     setStatus({ text: notes.join('  ·  '), ok: !bad });
   };
 
@@ -190,6 +192,7 @@ export function BatteriesModule({ isActive = true }) {
   };
 
   const handleClear = () => {
+    dropPictures();
     setBatteries([]);
     setOverrides({});
     setThumbs(p => ({ ...p, batteries: '' }));

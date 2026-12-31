@@ -2,10 +2,12 @@ import React, { useState } from 'react';
 import { SINAMES, simonRules, simonStrikeRules, siAnalyzeFrames, siReadManual } from './simonsSolver.js';
 import { decodeGIFRGBA } from '../../utils/gif.js';
 import { useAppState } from '../../core/AppStateContext.jsx';
+import { ReadError } from '../../core/readError.js';
 import { useStrikes } from '../../core/bombClock.js';
 import { useToast } from '../../core/ToastContext.jsx';
 import { useClipboard } from '../../core/useClipboard.js';
 import { useAnswerGate } from '../../core/useAnswerGate.js';
+import { usePictureQueue } from '../../core/usePictureQueue.js';
 import { useSharedSetting, useSharedState } from '../../core/sharedSetting.js';
 import { useInstance } from '../../core/InstanceContext.jsx';
 import { useBombSerial, serialHasVowel } from '../../core/bombSerial.js';
@@ -88,7 +90,7 @@ export function SimonsModule({ isActive = true }) {
   // Which answer COPY ON DECODE puts on the clipboard (both are always shown)
   const [autoCopy, setAutoCopy] = useSharedSetting('bombvision_simon_autocopy', 'odd');
   const [entries, setEntries] = useState([]);
-  const [busy, setBusy] = useState(false);
+  const { busy, add: queuePictures, drop: dropPictures } = usePictureQueue({ every: true }); // one paste after the other
   // the latest entries, for a picture handler that is an older copy of this function
   const entriesRef = React.useRef(entries);
   entriesRef.current = entries;
@@ -114,14 +116,15 @@ export function SimonsModule({ isActive = true }) {
     if (copyOnDecode && fresh && copyFormatted) copy(copyFormatted);
   }, [copyFormatted, isActive]);
 
-  const ingest = async (items) => {
-    setBusy(true);
+  const ingest = (items) => queuePictures((wanted) => readAll(items, wanted));
+
+  const readAll = async (items, wanted) => {
     const found = [];
     for (const { blob, img } of items) {
       try { found.push(await readSimonFile(blob, img)); }
       catch (e) { found.push({ name: (blob && blob.name) || 'image', color: null, thumb: '', note: 'could not read file', warn: '' }); }
     }
-    setBusy(false);
+    if (!wanted()) return; // cleared meanwhile
     // The manual table picture sets this game's rules; anything else that isn't the module is skipped
     const manuals = found.filter(f => f.manual);
     if (manuals.length) setTable(manuals[manuals.length - 1].manual);
@@ -129,7 +132,7 @@ export function SimonsModule({ isActive = true }) {
     const kept = found.filter(f => !f.notSimon && !f.manual);
     if (!kept.length) {
       if (manuals.length) showToast('SIMON MANUAL READ ✓');
-      else if (skipped) showToast('NOT A SIMON MODULE OR MANUAL — IGNORED');
+      else if (skipped) throw new ReadError('That’s neither a Simon GIF nor its manual table, so nothing was changed.');
       return;
     }
     // a GIF of a stage already in the list (one drop taken twice, or the GIF sent again) replaces
@@ -157,14 +160,14 @@ export function SimonsModule({ isActive = true }) {
 
   const handleImage = (img, dataUri, fileBlob) => {
     setLastImage(img, fileBlob);
-    ingest([{ blob: fileBlob, img }]);
+    return ingest([{ blob: fileBlob, img }]);
   };
 
   // Several frames / GIFs at once: one stage each, in file-name order (frame1, frame2, …)
   const handleFiles = (files) => {
     const list = Array.from(files).filter(f => f && (!f.type || f.type.startsWith('image/')));
     list.sort((a, b) => (a.name || '').localeCompare(b.name || '', undefined, { numeric: true }));
-    ingest(list.map(f => ({ blob: f, img: null })));
+    return ingest(list.map(f => ({ blob: f, img: null })));
   };
 
   const addManual = (c) => setEntries(prev => [...prev, { name: 'manual', color: c, thumb: '', note: 'added by hand', warn: '' }]);
@@ -173,6 +176,7 @@ export function SimonsModule({ isActive = true }) {
   const removeLast = () => setEntries(prev => prev.slice(0, -1));
 
   const handleClear = () => {
+    dropPictures();
     setEntries([]);
     setLastImage(null, null);
     setLastCopyString('');

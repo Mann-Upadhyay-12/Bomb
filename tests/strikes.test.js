@@ -67,7 +67,9 @@ test('board picture: lit ✗ are counted, with or without a glow', () => {
 });
 
 test('board picture: no panel on it (older pictures) says nothing about strikes', () => {
-  for (const f of readdirSync(new URL('./fixtures/', import.meta.url)).filter((n) => /^(bomb_overview_\d|level_board_).*png$/.test(n))) {
+  const withPanel = ['bomb_overview_9d.png']; // 2026-12-31, two dark ✗
+  assert.equal(inspectData(fixture(withPanel[0])).strikes, 0);
+  for (const f of readdirSync(new URL('./fixtures/', import.meta.url)).filter((n) => /^(bomb_overview_\d|level_board_).*png$/.test(n) && !withPanel.includes(n))) {
     const info = inspectData(fixture(f));
     if (info.kind === 'board') assert.equal(info.strikes, null, f);
   }

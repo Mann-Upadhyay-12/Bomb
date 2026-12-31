@@ -74,6 +74,7 @@ export function SwitchesModule({ isActive = true }) {
     setLastImage(img, fileBlob);
     const detected = detectSwitchesAndGoals(img);
     if (!detected) {
+      setReady(false); // the last module's answer must not stay up
       setStatus({ text: '⚠ Could not read the switches — click them below to set the start and goal.', ok: false });
       return;
     }

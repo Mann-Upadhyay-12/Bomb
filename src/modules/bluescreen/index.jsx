@@ -5,6 +5,7 @@ import { readBluescreenImage } from './bluescreenVision.js';
 import { readBoard, imageToData } from '../../core/level/levelVision.js';
 import { loadImageSource } from '../../utils/image.js';
 import { useAppState } from '../../core/AppStateContext.jsx';
+import { usePictureQueue } from '../../core/usePictureQueue.js';
 import { useStrikes } from '../../core/bombClock.js';
 import { powerCycleSeconds } from '../../core/strikeRules.js';
 import { useClipboard } from '../../core/useClipboard.js';
@@ -38,7 +39,7 @@ export function BluescreenModule({ isActive = true }) {
   const [message, setMessage] = useCardState('message', '');
   const [facts, setFacts] = useCardState('facts', emptyFacts);
   const [status, setStatus] = useCardState('status', { text: '', ok: null });
-  const [busy, setBusy] = useState(false);
+  const { busy, add: queuePicture, drop: dropPictures } = usePictureQueue({ every: true }); // the error and the board can be two pictures
   const [previewUri, setPreviewUri] = useState('');
   const [boardPreviewUri, setBoardPreviewUri] = useState('');
   // optional bomb board screenshot modules (overrides level board when uploaded)
@@ -99,7 +100,8 @@ export function BluescreenModule({ isActive = true }) {
 
   const processBoardImage = (img, dataUri, { updateStatus = true } = {}) => {
     const board = readBoard(imageToData(img));
-    if (!board.titles.length) return null;
+    // one title is a module's own picture (the crash), not a board: it must not replace the board's lights
+    if (board.titles.length < 2) return null;
     const parsed = boardLightsFromTitles(board.titles);
     setBoardNames(parsed.names);
     setTicked(new Set(parsed.greenSlots));
@@ -148,12 +150,13 @@ export function BluescreenModule({ isActive = true }) {
     );
   };
 
-  const handleImage = async (img, dataUri, fileBlob) => {
-    if (busy) return;
-    setBusy(true);
+  const handleImage = (img, dataUri, fileBlob) => queuePicture((wanted) => readPicture(img, dataUri, fileBlob, wanted));
+
+  const readPicture = async (img, dataUri, fileBlob, wanted) => {
     setStatus({ text: 'Reading picture…', ok: null });
     try {
-      const res = await readBluescreenImage(img, (t) => setStatus({ text: t, ok: null }));
+      const res = await readBluescreenImage(img, (t) => { if (wanted()) setStatus({ text: t, ok: null }); });
+      if (!wanted()) return;
       const boardInfo = processBoardImage(img, dataUri, { updateStatus: false });
       if (res.ok || res.error) {
         setPreviewUri(dataUri);
@@ -184,9 +187,7 @@ export function BluescreenModule({ isActive = true }) {
       setLastImage(img, fileBlob);
       setStatus({ text: `⚠ ${res.reason}`, ok: false });
     } catch (e) {
-      setStatus({ text: `⚠ ${e.message} — type the error number below.`, ok: false });
-    } finally {
-      setBusy(false);
+      if (wanted()) setStatus({ text: `⚠ ${e.message} — type the error number below.`, ok: false });
     }
   };
 

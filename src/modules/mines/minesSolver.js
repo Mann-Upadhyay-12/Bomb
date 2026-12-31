@@ -158,6 +158,23 @@ export function solveMinesGrid(gridData, opts = {}) {
   return { safeList, mineList, countOk, byCount };
 }
 
+/**
+ * Is `next` the same board as `prev`, played on? Squares only ever get opened and an open number stays
+ * (or grows with a strike): one that is covered again, or lower, means a new board. A square or two may
+ * be a misreading.
+ */
+export function sameMinesBoard(prev, next) {
+  if (!prev || !prev.length || !next || !next.length) return false;
+  let open = 0, odd = 0;
+  prev.forEach((row, r) => row.forEach((cell, c) => {
+    if (typeof cell.state !== 'number') return;
+    open++;
+    const now = next[r] && next[r][c] ? next[r][c].state : '#';
+    if (typeof now !== 'number' || now < cell.state || now > cell.state + 2) odd++;
+  }));
+  return odd <= Math.max(1, Math.floor(open * 0.1));
+}
+
 function byName(a, b) {
   const ca = a[0], cb = b[0], ra = parseInt(a.slice(1)), rb = parseInt(b.slice(1));
   return ca !== cb ? ca.localeCompare(cb) : ra - rb;

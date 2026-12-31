@@ -144,6 +144,7 @@ export function AstrologyModule({ isActive = true }) {
       if (img.naturalWidth / img.naturalHeight > 1.3) readMap(img);
       else readScreen(img, dataUri);
     } catch (e) {
+      if (img.naturalWidth / img.naturalHeight <= 1.3) { setRead(null); setStars(null); setNames([null, null, null, null]); }
       setStatus({ text: `Could not read that image (${e.message || e}).`, ok: false });
     }
   };

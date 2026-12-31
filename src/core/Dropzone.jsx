@@ -11,6 +11,7 @@ import { nameOf } from './room/roomClient.js';
 import { inspectPicture, otherModules, ownStrip } from './pictureCheck.js';
 import { takeBoardPicture, useBoardCard, BOARD_WHOLE } from './level/boardDrop.js';
 import { MODULE_REGISTRY } from './moduleRegistry.js';
+import { ReadError } from './readError.js';
 
 const moduleTitle = (id) => { const m = MODULE_REGISTRY.find((x) => x.id === id); return m ? m.name : id; };
 
@@ -217,7 +218,9 @@ export function Dropzone({
   const [boardNote, setBoardNote] = useState('');
 
   // the module's reader failed on a picture: said in the box, and the rest of the site carries on
+  // (or what the module has to say about the picture: readError.js)
   const readFailed = (e) => {
+    if (e instanceof ReadError) { setLoadError(e.message); return; }
     console.error('Reading the picture failed', e);
     setLoadError('Couldn’t read that picture — is it this module’s? (paste it again, or another one)');
   };
@@ -227,6 +230,11 @@ export function Dropzone({
     if (result && typeof result.then === 'function') result = result.catch((e) => { readFailed(e); });
     return result;
   };
+
+  // the module's reader as it is now, not when the picture was pasted: of two pictures pasted together,
+  // the second must see what the first one set (Chess's white and black boards)
+  const reader = useRef({});
+  reader.current = { onImage, onFiles };
 
   const takeImage = (img, dataUri, fileBlob, origin, remote, force = false) => {
     setRefused(null);
@@ -251,15 +259,52 @@ export function Dropzone({
       }
     }
     took(fileBlob || dataUri, origin || (fileBlob ? { type: 'file', file: fileBlob } : null), remote);
-    const result = onImage ? runReader(() => onImage(img, dataUri, fileBlob)) : undefined;
+    const result = onImage ? runReader(() => reader.current.onImage(img, dataUri, fileBlob)) : undefined;
     if (!remote) readDone(result);
     return result;
   };
-  const takeFiles = (files, remote) => {
-    for (const f of Array.from(files || []).slice(-3)) took(f, { type: 'file', file: f }, remote);
-    const result = runReader(() => onFiles(files));
+  const readFiles = (files, remote) => {
+    for (const f of files.slice(-3)) took(f, { type: 'file', file: f }, remote);
+    const result = runReader(() => reader.current.onFiles(files));
     if (!remote) readDone(result);
     return result;
+  };
+  // Is this file for this module? (another module's: said in the box; the whole bomb: its cards go out)
+  const isMine = async (file) => {
+    const { module } = whereAmI();
+    if (!module || (file.type && !file.type.startsWith('image/'))) return true;
+    let img = null, info = null;
+    const url = URL.createObjectURL(file);
+    try {
+      img = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = url; });
+      info = inspectPicture(img);
+    } catch (e) { return true; } finally { URL.revokeObjectURL(url); } // not a picture: the module says so
+    if (info.kind === 'board' && !ownStrip(info, module)) {
+      setBoardNote('Whole-bomb picture: reading it…');
+      takeBoardPicture(info).then((line) => setBoardNote(line), (e) => { console.error(e); setBoardNote(''); });
+      return BOARD_WHOLE.has(module);
+    }
+    const others = otherModules(info, module);
+    if (others) setRefused({ names: others, file });
+    return !others;
+  };
+  // The files a module takes several of at once. Until 2026-12-31 these weren't looked at: another
+  // module's picture was read as Wire Sequences' (with an answer), and the whole bomb never shared out.
+  // Looked at in the order they came, so two quick pastes stay in order.
+  const looks = useRef(Promise.resolve());
+  const takeFiles = (files, remote, force = false) => {
+    const list = Array.from(files || []); // copied now: the file box empties its own list
+    if (remote || force) return readFiles(list, remote);
+    setRefused(null);
+    setBoardNote('');
+    setLoadError('');
+    const looked = looks.current.then(async () => {
+      const keep = [];
+      for (const f of list) if (await isMine(f)) keep.push(f);
+      return keep;
+    });
+    looks.current = looked.catch(() => {});
+    return looked.then((keep) => (keep.length ? readFiles(keep, remote) : undefined));
   };
 
   const handleFileChange = (e) => {
@@ -293,7 +338,7 @@ export function Dropzone({
     // a pasted file goes through onFiles when the module takes several at once
     if (srcObj.type === 'file' && multiple && onFiles) {
       setLoadError('');
-      const result = takeFiles([srcObj.file], remote);
+      const result = takeFiles([srcObj.file], remote, force);
       if (done) { if (remote) whenRead(result, () => done(true)); else done(true); }
       return;
     }
@@ -613,7 +658,7 @@ export function Dropzone({
         {refused && (
           <div className="dz-error" onClick={(e) => e.stopPropagation()}>
             That’s a <b>{refused.names.join(' / ').toUpperCase()}</b> picture, not {moduleTitle(where.module).toUpperCase()} — nothing was read.{' '}
-            <button type="button" className="dz-anyway" onClick={(e) => { e.stopPropagation(); const a = refused.args; setRefused(null); takeImage(a[0], a[1], a[2], a[3], false, true); }}>READ IT ANYWAY</button>
+            <button type="button" className="dz-anyway" onClick={(e) => { e.stopPropagation(); const { args: a, file } = refused; setRefused(null); if (file) takeFiles([file], false, true); else takeImage(a[0], a[1], a[2], a[3], false, true); }}>READ IT ANYWAY</button>
           </div>
         )}
         {boardNote && <div className="dz-board-note">{boardNote}</div>}

@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { SY } from './symbolsConstants.js';
 import { syReadPanels, syReadModule } from './symbolsVision.js';
 import { useAppState } from '../../core/AppStateContext.jsx';
+import { ReadError } from '../../core/readError.js';
 import { useStrikes } from '../../core/bombClock.js';
 import { strikeFlips } from '../../core/strikeRules.js';
 import { useToast } from '../../core/ToastContext.jsx';
@@ -118,7 +119,7 @@ export function SymbolsModule({ isActive = true, instance = 0, instanceCount = 1
     setLastImage(img, fileBlob);
 
     let d, cv;
-    try { ({ cv, data: d } = toCanvas(img)); } catch (e) { showToast('IMAGE LOADED — SET SYMBOLS BELOW'); return; }
+    try { ({ cv, data: d } = toCanvas(img)); } catch (e) { throw new ReadError('Couldn’t read that picture — paste it again, or set the symbols below.'); }
 
     // A reference grid is checked first: a full 5×5 read means it is a grid, not the 2×2 keypad
     const pr = syReadPanels(d);
@@ -127,16 +128,17 @@ export function SymbolsModule({ isActive = true, instance = 0, instanceCount = 1
     if (!fullGrids.length) {
       const probe = syReadModule(d);
       if (probe.tiles >= 4) {
-        setButtons(prev => prev.map((k, i) => probe.buttons[i] || k));
+        // a button that wasn't read is left empty: the last bomb's symbol there would give a wrong order
+        setButtons([0, 1, 2, 3].map((i) => probe.buttons[i] || null));
         setKeypadThumb(cropThumb(cv, 0, 0, cv.width, cv.height, 170));
         const got = probe.buttons.filter(Boolean).length;
-        showToast(got === 4 ? 'KEYPAD READ: 4/4 BUTTONS ✓' : `KEYPAD READ: ${got}/4 — PICK THE REST`);
+        if (got < 4) throw new ReadError(`Only ${got} of the 4 buttons read — set button ${[0, 1, 2, 3].filter((i) => !probe.buttons[i]).map((i) => i + 1).join(' and ')} below.`);
         return;
       }
     }
 
     const panels = fullGrids.length ? fullGrids : pr.panels;
-    if (!panels.length) { showToast('COULD NOT DETECT SYMBOLS'); return; }
+    if (!panels.length) throw new ReadError('No symbols found in that picture: neither a helper grid nor the 2×2 keypad. Nothing was changed.');
 
     // Section #n of a strip belongs to puzzle #n. A single grid has no section to go by: it belongs
     // to the puzzle of the window it was pasted into (Symbols #2's card → puzzle #2).
@@ -153,7 +155,7 @@ export function SymbolsModule({ isActive = true, instance = 0, instanceCount = 1
     // Section #n of every image belongs to puzzle #n. The same image pasted twice is skipped.
     // Nothing tells us a new bomb has started, so the grids are kept until "clear" or a level change.
     const { grids: next, added: fresh } = addGrids(stripStore.get().grids, incoming, MAX_GRIDS);
-    if (!fresh.length) { showToast('GRID ALREADY ADDED — NOTHING CHANGED'); return; }
+    if (!fresh.length) throw new ReadError('That grid is already added, so nothing changed.');
     stripStore.setGrids(next);
 
     const perPuzzle = [...new Set(incoming.map(g => g.group))].map(gr => next.filter(g => groupOf(g) === gr).length);

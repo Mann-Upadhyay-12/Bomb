@@ -2,6 +2,7 @@ import React, { useState, useRef } from 'react';
 import { decodeMorseBothWays } from './morseDecoder.js';
 import { parseGIFFrames, framesToRLE, lightIsRed } from '../../utils/gif.js';
 import { useAppState } from '../../core/AppStateContext.jsx';
+import { usePictureQueue } from '../../core/usePictureQueue.js';
 import { useStrikes } from '../../core/bombClock.js';
 import { addPerStrike } from '../../core/strikeRules.js';
 import { useToast } from '../../core/ToastContext.jsx';
@@ -43,7 +44,7 @@ export function MorseModule({ isActive = true }) {
   const [frameCount, setFrameCount] = useState(0);
   const [previewUri, setPreviewUri] = useState('');
   const [previewMeta, setPreviewMeta] = useState('');
-  const [loading, setLoading] = useState(false);
+  const { busy: loading, add: queuePicture, drop: dropPictures } = usePictureQueue();
   const [error, setError] = useState('');
   // red light: long and short flashes are swapped, so the SWAPPED reading is the one auto-copied
   const [redLight, setRedLight] = useState(false);
@@ -51,20 +52,28 @@ export function MorseModule({ isActive = true }) {
   const activeRef = useRef(isActive);
   activeRef.current = isActive;
 
-  const handleImage = async (img, dataUri, fileBlob) => {
+  const handleImage = (img, dataUri, fileBlob) => {
     setPreviewUri(dataUri);
     setPreviewMeta(`${img.naturalWidth}×${img.naturalHeight} px source`);
     setLastImage(img, fileBlob);
     setError('');
+    // the last GIF's word must not stay up next to one that can't be read
+    setRle([]);
+    setDecoded(null);
+    setFrameCount(0);
+    setLastCopyString('');
 
     if (!fileBlob) {
       setError('Please upload or drag an actual .gif file to extract blinking frames.');
-      return;
+      return undefined;
     }
+    return queuePicture((wanted) => readGif(fileBlob, wanted));
+  };
 
+  const readGif = async (fileBlob, wanted) => {
     try {
-      setLoading(true);
       const frames = await parseGIFFrames(fileBlob);
+      if (!wanted()) return;
       if (!frames || frames.length === 0) {
         throw new Error('Could not parse frames from GIF');
       }
@@ -76,9 +85,7 @@ export function MorseModule({ isActive = true }) {
       applyDecode(generatedRle, red);
     } catch (err) {
       console.error('Morse GIF processing error:', err);
-      setError(`Failed to process GIF: ${err.message}`);
-    } finally {
-      setLoading(false);
+      if (wanted()) setError(`Failed to process GIF: ${err.message}`);
     }
   };
 
@@ -124,6 +131,7 @@ export function MorseModule({ isActive = true }) {
   };
 
   const handleReset = () => {
+    dropPictures();
     setRle([]);
     setDecoded(null);
     setFrameCount(0);

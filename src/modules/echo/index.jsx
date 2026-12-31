@@ -3,6 +3,7 @@ import { preWarmOCR } from '../search/searchOCR.js';
 import { SAMPLE_PAIRS, parseEchoPairs, lookupEcho } from './echoSolver.js';
 import { readEchoImage } from './echoVision.js';
 import { useAppState } from '../../core/AppStateContext.jsx';
+import { usePictureQueue } from '../../core/usePictureQueue.js';
 import { useStrikes } from '../../core/bombClock.js';
 import { useClipboard } from '../../core/useClipboard.js';
 import { useAnswerGate } from '../../core/useAnswerGate.js';
@@ -36,7 +37,7 @@ export function EchoModule({ isActive = true }) {
   const [word, setWord] = useCardState('word', '');
   const [log, setLog] = useState([]); // [{ from, to }] one per stage answered
   const [status, setStatus] = useCardState('status', { text: '', ok: null });
-  const [busy, setBusy] = useState(false);
+  const { busy, add: queuePicture, drop: dropPictures } = usePictureQueue();
   const [previewUri, setPreviewUri] = useState('');
 
   const parsed = parseEchoPairs(list);
@@ -57,14 +58,18 @@ export function EchoModule({ isActive = true }) {
     setLog(prev => (prev.length && prev[prev.length - 1].from === hit.from ? prev : [...prev, { from: hit.from, to: hit.to }].slice(-10)));
   }, [hit && hit.from]);
 
-  const handleImage = async (img, dataUri, fileBlob) => {
+  const handleImage = (img, dataUri, fileBlob) => {
     setPreviewUri(dataUri);
     setLastImage(img, fileBlob);
-    if (busy) return;
-    setBusy(true);
+    return queuePicture((wanted) => readPicture(img, wanted));
+  };
+
+  const readPicture = async (img, wanted) => {
+    setWord(''); // the last stage's word must not answer for this picture
     setStatus({ text: 'Reading the word…', ok: null });
     try {
       const res = await readEchoImage(img);
+      if (!wanted()) return;
       if (!res.ok) { setStatus({ text: `⚠ ${res.reason}`, ok: false }); return; }
       setWord(res.word);
       const h = lookupEcho(parsed, res.word);
@@ -72,14 +77,12 @@ export function EchoModule({ isActive = true }) {
         : h && h.to ? { text: `✓ Read ${res.word}${h.exact ? '' : ` — taken as ${h.from} (the closest word on the list)`}.`, ok: h.exact }
         : { text: `⚠ Read ${res.word}, which isn't on the left of the list — check the word.`, ok: false });
     } catch (e) {
-      setStatus({ text: `⚠ ${e.message} — type the word below.`, ok: false });
-    } finally {
-      setBusy(false);
+      if (wanted()) setStatus({ text: `⚠ ${e.message} — type the word below.`, ok: false });
     }
   };
 
   const handleSample = () => { setList(SAMPLE_PAIRS); setWord('COYLY'); setStatus({ text: '', ok: null }); };
-  const handleClear = () => { setWord(''); setLog([]); setPreviewUri(''); setStatus({ text: '', ok: null }); setLastImage(null, null); setLastCopyString(''); };
+  const handleClear = () => { dropPictures(); setWord(''); setLog([]); setPreviewUri(''); setStatus({ text: '', ok: null }); setLastImage(null, null); setLastCopyString(''); };
 
   const placeholder = !parsed.pairs.length ? 'PASTE THE ECHO WORD LIST'
     : busy ? '📷 READING…'
