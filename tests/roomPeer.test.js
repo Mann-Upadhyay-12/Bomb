@@ -5,6 +5,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+// up to 3 s for something that has to happen: a busy computer took longer than the fixed waits (2027-01-01)
+const until = async (ok) => { for (let i = 0; i < 300 && !ok(); i++) await wait(10); };
+const linked = (apps) => until(() => ['A', 'B'].every((k) => Object.values(apps[k].status()).includes('direct')));
 
 // ── a fake RTCPeerConnection: offer/answer + one candidate each; connects the data channels ───────
 const all = [];
@@ -67,6 +70,7 @@ test('two apps link up over the live channel and talk directly', async () => {
   const { apps, got } = pair();
   apps.A.start(); apps.B.start(); // each says hello on the live channel
   await wait(40);
+  await linked(apps);
   assert.deepEqual(apps.A.status(), { 222222: 'direct' });
   assert.deepEqual(apps.B.status(), { 111111: 'direct' });
   // only the lower tab made an offer: one link, not two
@@ -74,7 +78,7 @@ test('two apps link up over the live channel and talk directly', async () => {
 
   const reached = apps.A.sendAll({ t: 'put', key: 'set:x', value: 'hi', from: '111111', tab: 'tab-aaaa' });
   assert.deepEqual([...reached], ['tab-bbbb']);
-  await wait(10);
+  await until(() => got.B.length);
   assert.deepEqual(got.B.map((m) => m.value), ['hi']);
 });
 
@@ -82,6 +86,7 @@ test('a link only speaks for the person it was made with', async () => {
   const { apps, got } = pair();
   apps.A.start(); apps.B.start();
   await wait(40);
+  await linked(apps);
   // A's link says it's from someone else: dropped
   apps.A.sendAll({ t: 'put', key: 'set:x', value: 'spoof', from: '999999', tab: 'tab-aaaa' });
   await wait(10);
@@ -97,6 +102,7 @@ test('someone not in the room gets no link; one who leaves loses theirs', async 
   members.add('222222');
   apps.A.hello(); // the next ping's hello
   await wait(40);
+  await linked(apps);
   assert.deepEqual(apps.A.status(), { 222222: 'direct' });
   members.delete('222222');
   apps.A.prune();

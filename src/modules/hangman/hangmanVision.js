@@ -1,10 +1,12 @@
 // Hangman screenshot reader: how many blanks, which ones show a letter (and that letter's shape),
-// and how much of the stick figure is drawn. The letters are not read like text: the app knows which
-// letter was just guessed, so the newly filled blanks are where that letter is. Shapes are kept so a
-// letter seen once is recognised by its shape after that.
+// and how much of the stick figure is drawn. The letters are read by shape: they are Word Search's and
+// Password's font (searchGlyphs.js has all 26). Until 2027-01-01 a new letter was taken for the one the
+// app had suggested; after a strike the game counts another one, so K was kept as "R" for good.
 //
 // Picture: blanks are dark slate boxes (43,48,56) with a dim grey underscore; a revealed letter is
 // bright (green 72,255,106); the stick figure is white; the gallows is brown.
+
+import { regionFeature, matchGlyph, SEARCH_GLYPHS } from '../search/searchGlyphs.js';
 
 export const GLYPH_W = 12, GLYPH_H = 16;
 
@@ -85,7 +87,7 @@ export const SEED_GLYPHS = {
 
 /**
  * Read a Hangman screenshot.
- * → { ok, reason?, length, slots: [{ x0, x1, filled, glyph }], figure: { ink, headOnly } }
+ * → { ok, reason?, length, slots: [{ x0, x1, filled, glyph, read: a letter | null (not sure) }], figure: { ink, headOnly } }
  */
 export function readHangman(data, W, H) {
   const ix0 = Math.round(W * 0.08), ix1 = Math.round(W * 0.92);
@@ -122,7 +124,8 @@ export function readHangman(data, W, H) {
       }
     }
     const filled = ink > (x1 - x0) * bh * 0.04;
-    return { x0, x1, filled, glyph: filled ? glyphOf(data, W, x0, by0, x1, by1 + 1) : null };
+    const m = filled ? matchGlyph(regionFeature(data, W, H, x0 + 1, by0 + 1, x1 - x0 - 2, bh - 2), SEARCH_GLYPHS) : null;
+    return { x0, x1, filled, glyph: filled ? glyphOf(data, W, x0, by0, x1, by1 + 1) : null, read: m && m.sure ? m.letter : null };
   });
 
   // stick figure: white ink between the title and the blanks

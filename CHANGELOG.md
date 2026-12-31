@@ -15,6 +15,10 @@ session's), the bomb app's in `src/core/bombChangelog.js`. Add a line there when
   a screenshot's cells were read beside it) and groups the colours; added to `BOARD_READS`. No board or not 8 colours: no answer.
 - Wires: the caps and wires are measured from the panel, not from the picture's edges (432 crops and zooms of one
   screenshot: 282 right before, all now). `tests/screenshots.test.js`.
+- Hangman: letters are read by Search's shapes (`slot.read`, `hangmanVision.js`); the picture corrects earlier guesses
+  (`applyShot`). It took the suggested letter and learned its shape, so a strike in between taught it K = R for good; shapes
+  are only kept from letters the user names now (new key `…_shapes_v2`). `missedOptions`, `strikesShown`, `missRepairs`
+  handle strikes between pictures. Real picture: `tests/fixtures/hangman_s_ack_chat.png`.
 - Rooms: `roomSync.js` skipped a teammate's manual when another tab of the same browser had saved it already, so this tab
   stayed on NOT LOADED. It compares with what the tab shows now.
 

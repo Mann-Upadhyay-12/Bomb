@@ -9,6 +9,8 @@ export const BOMB_CHANGELOG = [
       ['The Button: "Button region too small"', 'some labels (ABORT, for one) have a letter right in the middle of the picture, and the search for the button got stuck inside it. It reads them now. A new picture also no longer keeps the last button\'s number.'],
       ['Queens finds the board', 'a screenshot of any size or crop is read now; before, the board had to be in exactly one place or the colours came out wrong. A picture of the whole bomb fills Queens too, and the board below is drawn in its real colours so you can compare. Without 8 colours it gives no answer.'],
       ['Wires reads screenshots', 'about a third of the ways to crop or zoom a screenshot of it were misread.'],
+      ['Hangman reads the letters', 'it used to take a new letter for the one it had suggested and remember its shape, so after a strike it could see K as R in every game from then on. Now the letters are read from the picture, wrong ones noted earlier are corrected, and the old remembered shapes are gone.'],
+      ['Hangman and strikes', 'with a strike between two pictures it asks which letter missed instead of assuming. When the letter that showed means there was a strike nobody set, it offers to set it. When no word fits, it offers the words that do if a miss counted as an earlier letter.'],
       ['Rooms: a manual that didn\'t show', 'with the site open in two tabs, a teammate\'s manual could reach one of them and leave the other on NOT LOADED.'],
     ],
   },

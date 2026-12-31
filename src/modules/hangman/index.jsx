@@ -3,12 +3,12 @@ import {
   HANGMAN_DEFAULT_WORDS, parseHangmanWords, looksLikeHangmanList, candidates, bestGuess, outcomes, revealed
 } from './hangmanSolver.js';
 import { readHangman } from './hangmanVision.js';
-import { applyShot, shapeBook, learnShapes } from './hangmanShot.js';
+import { applyShot, shapeBook, learnShapes, missedOptions, strikesShown, missRepairs } from './hangmanShot.js';
 import { imageToData } from '../../core/level/levelVision.js';
 import { Dropzone } from '../../core/Dropzone.jsx';
 import { useAppState } from '../../core/AppStateContext.jsx';
-import { useStrikes } from '../../core/bombClock.js';
-import { nextLetter, countsAs } from '../../core/strikeRules.js';
+import { useStrikes, setBombStrikes } from '../../core/bombClock.js';
+import { nextLetter, countsAs, ruleStrikes } from '../../core/strikeRules.js';
 import { useToast } from '../../core/ToastContext.jsx';
 import { useClipboard } from '../../core/useClipboard.js';
 import { useAnswerGate } from '../../core/useAnswerGate.js';
@@ -23,7 +23,9 @@ import { HangmanBoard, HangmanPlan } from './working.jsx';
 import { useTouchScreen } from '../../utils/touch.js';
 
 export const HANGMAN_WORDS_KEY = 'bombvision_hangman_words';
-const SHAPES_KEY = 'bombvision_hangman_shapes'; // letter shapes learned from screenshots (JSON)
+// shapes of letters the user named (JSON). v2: the first list also held letters the app had only assumed,
+// some of them wrong for good (K kept as R, 2027-01-01)
+const SHAPES_KEY = 'bombvision_hangman_shapes_v2';
 
 export function HangmanModule({ isActive = true }) {
   const touch = useTouchScreen();
@@ -60,6 +62,12 @@ export function HangmanModule({ isActive = true }) {
   // screenshots stay with the letter it counts as; a whole word is entered as it is.
   const strikes = useStrikes();
   const enter = (letter) => nextLetter(letter, strikes);
+  // the strikes when this letter was first suggested: a strike after that changes what it counts as
+  const asked = React.useRef({ letter: '', strikes: 0 });
+  const nextKey = next ? next.letter : '';
+  if (asked.current.letter !== nextKey) asked.current = { letter: nextKey, strikes: ruleStrikes(strikes) };
+  const [strikeHint, setStrikeHint] = useState(null); // { entered, shown, strikes }
+  const repairs = React.useMemo(() => (len == null || cands.length ? [] : missRepairs(words, guesses, len)), [words, guesses, len, cands]);
   let answer = '', label = 'GUESS THIS LETTER', problem = '';
   if (len == null) problem = 'Paste the defuser’s screenshot (or pick the number of blanks).';
   else if (!lengths.includes(len)) problem = `This word has ${len} letters, but the word list has no ${len}-letter words — paste this bomb’s Hangman manual (${touch ? 'into the 📖 manual box' : 'Ctrl+V anywhere'}).`;
@@ -109,7 +117,8 @@ export function HangmanModule({ isActive = true }) {
   const undo = () => setGuesses(g => g.slice(0, -1));
   const handleClear = () => {
     setGuesses([]); setTyped(''); setLength(null);
-    setPrevShot(null); setUnresolved([]); setShotNote({ text: '', ok: null });
+    asked.current = { letter: '', strikes: 0 }; // the next word's first letter is suggested from now
+    setPrevShot(null); setUnresolved([]); setStrikeHint(null); setShotNote({ text: '', ok: null });
     lastToast.current = '';
     setLastCopyString('');
     setLastImage(null, null);
@@ -128,17 +137,26 @@ export function HangmanModule({ isActive = true }) {
     }
     if (!shot.ok) { setShotNote({ text: `${shot.reason} — is this the Hangman screenshot?`, ok: false }); return; }
     const pending = typedLetter || (next && next.letter) || null;
-    const r = applyShot({ words, guesses, length: len, prev: prevShot, pending, book: shapeBook(savedShapes) }, shot);
+    const now = ruleStrikes(strikes);
+    const missed = !typedLetter && pending ? missedOptions(pending, asked.current.strikes, now) : [];
+    const r = applyShot({ words, guesses, length: len, prev: prevShot, pending, missed, book: shapeBook(savedShapes) }, shot);
+    // whatever is suggested next is suggested now, with the strikes there are now
+    if (!r.events.every(e => e.type === 'same') || r.unresolved.length) asked.current = { letter: '', strikes: 0 };
     setGuesses(r.guesses);
     setLength(r.length);
     setPrevShot({ ink: shot.figure.ink });
     setUnresolved(r.unresolved);
     setTyped('');
-    if (r.learned.length) setShapesJson(JSON.stringify(learnShapes(savedShapes, r.learned)));
+    // one new letter, and not the one that was entered: a strike this app wasn't told about explains it
+    const hits = r.events.filter(e => e.type === 'hit' && e.how === 'read');
+    const entered = typedLetter ? typed : pending ? nextLetter(pending, asked.current.strikes) : '';
+    const shown = !r.newBomb && prevShot && hits.length === 1 && entered && hits[0].letter !== pending ? strikesShown(entered, hits[0].letter) : null;
+    setStrikeHint(shown != null && shown > now ? { entered, shown: hits[0].letter, strikes: shown } : null);
     const said = [];
     if (r.newBomb) said.push('new bomb');
     said.push(`${r.length} blanks`);
     for (const e of r.events) {
+      if (e.type === 'fixed') said.push(`blank ${e.positions.map(p => p + 1).join(' & ')} isn’t ${e.letter}: corrected`);
       if (e.type === 'hit') said.push(`${e.letter} at ${e.positions.map(p => p + 1).join(' & ')}${e.how === 'guess' ? ' (the letter you guessed)' : e.how === 'shape' ? ' (known shape)' : e.how === 'list' ? ' (only letter that fits)' : ''}`);
       if (e.type === 'miss') said.push(`no ${e.letter} — a body part was added`);
       if (e.type === 'same') said.push('nothing new since the last screenshot');
@@ -198,7 +216,9 @@ export function HangmanModule({ isActive = true }) {
             <div key={k} className="hm-ask-box">
               {u.positions.length
                 ? <>Which letter is in blank {u.positions.map(p => p + 1).join(' & ')}?</>
-                : <>A body part was drawn but no letter showed — which letter missed?</>}
+                : u.strike
+                  ? <>A letter missed, and there was a strike since it was suggested. Entered before the strike it counts as {u.options[0]}, the same letter after it as {u.options.slice(1).join(' or ')}. Which one missed?</>
+                  : <>A body part was drawn but no letter showed — which letter missed?</>}
               <span className="hm-ask-opts">
                 {u.options.slice(0, 10).map(o => (
                   <button key={o} type="button" className="hm-chip" onClick={() => resolve(k, o)}>{o}</button>
@@ -214,6 +234,15 @@ export function HangmanModule({ isActive = true }) {
               </span>
             </div>
           ))}
+          {strikeHint && ruleStrikes(strikes) < strikeHint.strikes && (
+            <div className="hm-ask-box">
+              {strikeHint.entered} was the letter to enter, but {strikeHint.shown} showed: that’s what {strikeHint.entered} counts as with {strikeHint.strikes} strike{strikeHint.strikes === 1 ? '' : 's'}.
+              <span className="hm-ask-opts">
+                <button type="button" className="hm-chip" onClick={() => { setBombStrikes(strikeHint.strikes); setStrikeHint(null); }}>SET STRIKES TO {strikeHint.strikes}</button>
+                <button type="button" className="hm-chip" onClick={() => setStrikeHint(null)}>NO STRIKE</button>
+              </span>
+            </div>
+          )}
           {lengths.length > 1 && length == null && (
             <div className="hm-row">
               <span className="hm-q">BLANKS:</span>
@@ -282,6 +311,18 @@ export function HangmanModule({ isActive = true }) {
             stats={len == null ? null : cands.length === 1 ? 'only word left' : next ? `${cands.length} words left · at most ${next.worst} more letter${next.worst === 1 ? '' : 's'}` : null}
           />
           {problem && <div className="hm-status warn">⚠ {problem}</div>}
+          {repairs.length > 0 && (
+            <div className="hm-ask-box">
+              Was there a strike before a letter that missed? Then it counted as an earlier letter:
+              <span className="hm-ask-opts">
+                {repairs.map((f, i) => (
+                  <button key={i} type="button" className="hm-chip" onClick={() => setGuesses(f.guesses)}>
+                    {f.forget ? 'LEAVE THE MISSES OUT' : `${f.from} COUNTED AS ${f.to}`} → {f.words.length === 1 ? f.words[0] : `${f.words.length} words`}
+                  </button>
+                ))}
+              </span>
+            </div>
+          )}
           {next && cands.length > 1 && (
             <>
               <div className="hm-dim">Guess <b>{enter(next.letter)}</b>{strikes ? <> (counts as {next.letter})</> : null}, then paste the new screenshot — or tap what the blanks showed:</div>

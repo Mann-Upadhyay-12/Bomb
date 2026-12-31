@@ -82,11 +82,11 @@ test('hangman screenshots: blanks, filled blanks and the stick figure are read',
   assert.ok(glyphScore(t.slots[2].glyph, decodeGlyph(SEED_GLYPHS.T)) > 0.99);
 });
 
-test('hangman screenshots: the 9-blank bomb — T in blank 3 is recognised by its shape', () => {
+test('hangman screenshots: the 9-blank bomb — T in blank 3 is read', () => {
   const r = applyShot({ words: WORDS, guesses: [], length: null, prev: null, pending: null, book: shapeBook({}) }, shotOf('hangman_t3_9.png'));
   assert.equal(r.length, 9);
   assert.deepEqual(r.guesses, [{ letter: 'T', positions: [2] }]);
-  assert.equal(r.events[0].how, 'shape');
+  assert.equal(r.events[0].how, 'read');
   assert.ok(!r.events.some(e => e.type === 'started'), 'head only + one letter: nothing was missed');
   assert.equal(candidates(WORDS, r.guesses, 9).length, 0); // this game's list has only 8-letter words
 });
@@ -184,4 +184,71 @@ CREAK FREAK STICK BRINK SCORE`;
   assert.equal(looksLikeHangmanList(t), true);
   assert.equal(parseHangmanWords(t).length, 25);
   assert.equal(looksLikeHangmanList('BELOW AGAIN STUDY LEARN HEART MUSIC WRITE WOULD START FIRST THERE SMALL'), false);
+});
+
+// ── Letters are read from the picture; strikes (report 2027-01-01: S_ACK, with K kept as "R") ─────────
+import { missedOptions, strikesShown, missRepairs } from '../src/modules/hangman/hangmanShot.js';
+import { cropScaled, boardCards } from '../src/core/level/boardCards.js';
+import { inspectData } from '../src/core/pictureCheck.js';
+
+const ACK = ['SMACK', 'SNACK', 'STACK', 'SHACK', 'SCARE', 'SPACE', 'SUGAR', 'BLACK', 'TRACK', 'CRACK'];
+const readsOf = (r) => r.slots.map(s => (s.filled ? s.read || '?' : '_')).join('');
+
+test('hangman screenshots: the letters are read, at any size', () => {
+  const m = readPng(new URL('./fixtures/hangman_s_ack_chat.png', import.meta.url));
+  assert.equal(readsOf(readHangman(m.data, m.width, m.height)), 'S_ACK');
+  for (const size of [260, 300, 440, 700]) assert.equal(readsOf(readHangman(cropScaled(m, { x: 0, y: 0, size: 338 }, size).data, size, size)), 'S_ACK', `${size}`);
+  assert.equal(readsOf(shotOf('hangman_t3_9.png')), '__T______');
+  const b = readPng(new URL('./fixtures/bomb_overview_strikes0.png', import.meta.url));
+  const card = boardCards(b, inspectData(b).titles).find(c => c.name === 'Hangman').image;
+  assert.equal(readsOf(readHangman(card.data, 440, 440)), 'STASHED');
+});
+
+test('hangman: the picture corrects a wrong letter, whatever was suggested or learned', () => {
+  const shot = shotOf('hangman_s_ack_chat.png');
+  // the state in the report: R noted in blank 5, and K's shape learned as R
+  const book = shapeBook(learnShapes({}, [{ letter: 'R', glyph: shot.slots[4].glyph }]));
+  const guesses = [{ letter: 'S', positions: [0] }, { letter: 'C', positions: [3] }, { letter: 'R', positions: [4] }];
+  const r = applyShot({ words: ACK, guesses, length: 5, prev: { ink: 900 }, pending: 'R', book }, shot);
+  assert.equal(r.newBomb, false);
+  assert.equal(revealed(5, r.guesses).join(''), 'S_ACK');
+  assert.ok(r.events.some(e => e.type === 'fixed' && e.letter === 'R'));
+  assert.deepEqual(r.unresolved, []);
+  assert.deepEqual(candidates(ACK, r.guesses, 5), ['SMACK', 'SNACK', 'STACK', 'SHACK']);
+  // a letter noted as missed that the picture shows after all
+  const m = applyShot({ words: ACK, guesses: [{ letter: 'A', positions: [] }], length: 5, prev: { ink: 900 }, pending: 'S', book }, shot);
+  assert.ok(m.guesses.every(g => g.positions.length));
+  // both letters known are others now: the next word
+  const n = applyShot({ words: ACK, guesses: [{ letter: 'T', positions: [0] }, { letter: 'R', positions: [2] }, { letter: 'M', positions: [] }], length: 5, prev: { ink: 900 }, pending: 'S', book }, shot);
+  assert.equal(n.newBomb, true);
+  assert.ok(!n.guesses.some(g => g.letter === 'M'));
+});
+
+test('hangman: a strike between two pictures — a miss is asked about, an untold strike is noticed', () => {
+  assert.deepEqual(missedOptions('N', 0, 0), ['N']);
+  assert.deepEqual(missedOptions('N', 0, 1), ['N', 'M']);
+  assert.deepEqual(missedOptions('A', 0, 2), ['A', 'Z', 'Y']);
+  const st = { words: ACK, guesses: [{ letter: 'S', positions: [0] }], length: 5, prev: { ink: 492 }, pending: 'N', book: shapeBook({}) };
+  const S = fakeGlyph(3);
+  const ask = applyShot({ ...st, missed: ['N', 'M'] }, fake(5, { 0: S }, 700));
+  assert.deepEqual(ask.guesses, st.guesses, 'nothing is guessed');
+  assert.deepEqual(ask.unresolved[0].options, ['N', 'M']);
+  const sure = applyShot({ ...st, missed: ['N'] }, fake(5, { 0: S }, 700));
+  assert.deepEqual(sure.guesses.at(-1), { letter: 'N', positions: [] });
+  assert.equal(strikesShown('L', 'K'), 1);
+  assert.equal(strikesShown('A', 'Y'), 2);
+  assert.equal(strikesShown('L', 'S'), null);
+});
+
+test('hangman: no word fits because a strike wasn\'t noted — the misses can be moved back', () => {
+  const words = ['COB', 'CAT', 'DIG', 'POD'];
+  // COB. B was entered after a strike nobody noted, so A missed (B was noted). Then C and O showed
+  const hits = [{ letter: 'C', positions: [0] }, { letter: 'O', positions: [1] }];
+  const g = [{ letter: 'B', positions: [] }, ...hits];
+  assert.deepEqual(candidates(words, g, 3), []);
+  const fix = missRepairs(words, g, 3);
+  assert.deepEqual(fix, [{ from: 'B', to: 'A', guesses: [{ letter: 'A', positions: [] }, ...hits], words: ['COB'] }]);
+  assert.deepEqual(missRepairs(words, hits, 3), []); // words left: nothing to repair
+  // letters that fit no word at all: no strike explains that
+  assert.deepEqual(missRepairs(words, [{ letter: 'B', positions: [] }, { letter: 'Z', positions: [0] }], 3), []);
 });

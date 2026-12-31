@@ -1,8 +1,10 @@
 // Turning a new Hangman screenshot into guesses. Every screenshot comes after one more letter guess:
 // blanks that just filled in are where that letter is; nothing new but a bigger stick figure = it
-// missed, and so does a first picture showing just the head and no letter. Which letter was
-// guessed: a shape seen before, else the letter the app suggested (or the one typed in), else the
-// only letter the word list allows there — otherwise the user is asked.
+// missed, and so does a first picture showing just the head and no letter. Which letter a blank shows
+// is read from the picture (hangmanVision.js), whatever was suggested: with strikes the game counts
+// another letter than the one entered. What the picture says also corrects what was noted before. Only
+// a letter that can't be read goes by a shape the user named, the letter the app suggested (or the one
+// typed in), or the only letter the word list allows there; otherwise the user is asked.
 
 import { candidates } from './hangmanSolver.js';
 import { glyphScore, encodeGlyph, decodeGlyph, SEED_GLYPHS } from './hangmanVision.js';
@@ -44,24 +46,42 @@ function bestShape(glyph, book, skip) {
 
 /**
  * state: { words, guesses: [{ letter, positions }], length: n|null, prev: { ink } | null,
- *          pending: letter the defuser was about to guess | null, book: shapeBook() }
+ *          pending: letter the defuser was about to guess | null, book: shapeBook(),
+ *          missed: [letters] a miss could be, when a strike came since the letter was suggested }
  * shot:  readHangman() result
- * → { guesses, length, newBomb, events: [{ type: 'hit'|'miss'|'same'|'started', … }],
- *     unresolved: [{ positions, options, glyph }], learned: [{ letter, glyph }] }
+ * → { guesses, length, newBomb, events: [{ type: 'hit'|'miss'|'same'|'started'|'fixed', … }],
+ *     unresolved: [{ positions, options, glyph }] }
  */
 export function applyShot(state, shot) {
   const L = shot.length;
   const filled = shot.slots.map(s => s.filled);
   let guesses = state.guesses || [];
-  const events = [], unresolved = [], learned = [];
+  const events = [], unresolved = [];
+  const reads = shot.slots.map(s => (s.filled && s.read) || null);
 
   // a different bomb: other number of blanks, a letter we knew is gone, or a smaller stick figure
   const knownPos = guesses.flatMap(g => g.positions);
-  const changed = state.length != null && (state.length !== L || knownPos.some(p => !filled[p])
+  const letterAt = {};
+  for (const g of guesses) for (const p of g.positions) letterAt[p] = g.letter;
+  const others = knownPos.length >= 2 && knownPos.every(p => reads[p] && reads[p] !== letterAt[p]); // another word
+  const changed = state.length != null && (state.length !== L || knownPos.some(p => !filled[p]) || others
     || (state.prev && shot.figure.ink + PART_INK < state.prev.ink));
   const newBomb = changed && (guesses.length > 0 || Boolean(state.prev));
   if (changed) guesses = [];
   const first = !state.prev || changed;
+
+  // the picture's letters correct the noted ones: a letter in the wrong blanks, or one noted as missed
+  const readAt = {};
+  reads.forEach((X, i) => { if (X) (readAt[X] = readAt[X] || []).push(i); });
+  guesses = guesses.flatMap(g => {
+    const unread = g.positions.filter(p => !reads[p]);
+    if (!g.positions.length) return readAt[g.letter] ? [] : [g];
+    const positions = g.positions.some(p => reads[p] === g.letter)
+      ? [...new Set([...readAt[g.letter], ...unread])].sort((a, b) => a - b) : unread;
+    const wrong = g.positions.filter(p => reads[p] && reads[p] !== g.letter);
+    if (wrong.length) events.push({ type: 'fixed', letter: g.letter, positions: wrong });
+    return positions.length ? [positions.join() === g.positions.join() ? g : { ...g, positions }] : [];
+  });
 
   const known = new Set(guesses.flatMap(g => g.positions));
   const fresh = filled.map((f, i) => (f && !known.has(i) ? i : -1)).filter(i => i >= 0);
@@ -69,13 +89,18 @@ export function applyShot(state, shot) {
   // blanks showing the same shape hold the same letter
   const groups = [];
   for (const i of fresh) {
-    const g = shot.slots[i].glyph;
-    const grp = groups.find(gr => glyphScore(gr.glyph, g) >= SAME_SHAPE);
-    if (grp) grp.positions.push(i); else groups.push({ positions: [i], glyph: g });
+    const g = shot.slots[i].glyph, read = reads[i];
+    const grp = groups.find(gr => (read || gr.read ? gr.read === read : glyphScore(gr.glyph, g) >= SAME_SHAPE));
+    if (grp) grp.positions.push(i); else groups.push({ positions: [i], glyph: g, read });
   }
 
   let pendingUsed = false;
-  for (const grp of groups) {
+  for (const grp of groups.filter(g => g.read)) {
+    guesses = [...guesses.filter(g => g.letter !== grp.read), { letter: grp.read, positions: grp.positions }];
+    events.push({ type: 'hit', letter: grp.read, positions: grp.positions, how: 'read' });
+    if (grp.read === state.pending) pendingUsed = true;
+  }
+  for (const grp of groups.filter(g => !g.read)) {
     const used = new Set(guesses.map(g => g.letter));
     const fits = X => !used.has(X) && candidates(state.words, [...guesses, { letter: X, positions: grp.positions }], L).length > 0;
     const listHasWords = candidates(state.words, guesses, L).length > 0;
@@ -95,7 +120,6 @@ export function applyShot(state, shot) {
     }
     if (!letter) { unresolved.push({ positions: grp.positions, options: [], glyph: grp.glyph }); continue; }
     guesses = [...guesses, { letter, positions: grp.positions.slice().sort((a, b) => a - b) }];
-    learned.push({ letter, glyph: grp.glyph });
     events.push({ type: 'hit', letter, positions: grp.positions, how });
   }
 
@@ -108,7 +132,10 @@ export function applyShot(state, shot) {
     if (grew || firstGuessMissed) {
       const used = new Set(guesses.map(g => g.letter));
       const P = state.pending;
-      if (P && !used.has(P)) {
+      const could = (state.missed || []).filter(X => !used.has(X));
+      if (could.length > 1) {
+        unresolved.push({ positions: [], options: could, glyph: null, strike: true });
+      } else if (P && !used.has(P)) {
         guesses = [...guesses, { letter: P, positions: [] }];
         events.push({ type: 'miss', letter: P });
       } else {
@@ -125,5 +152,44 @@ export function applyShot(state, shot) {
     const seen = new Set(guesses.map(g => g.letter)).size + unresolved.length;
     if (!(shot.figure.headOnly && seen === 1)) events.push({ type: 'started' });
   }
-  return { guesses, length: L, newBomb, events, unresolved, learned };
+  return { guesses, length: L, newBomb, events, unresolved };
+}
+
+const at = (letter, back) => LETTERS[((LETTERS.indexOf(letter) - back) % 26 + 26) % 26];
+
+/** The letters a suggestion can have counted as when the strikes went from `then` to `now` since it was
+ *  shown: itself, and one letter earlier for each strike the entered letter was behind. */
+export const missedOptions = (letter, then, now) =>
+  Array.from({ length: Math.max(0, now - then) + 1 }, (_, k) => at(letter, k));
+
+/** `entered` was entered and `shown` appeared: the strikes the game must have had (0–2), or null when
+ *  strikes don't explain it (the defuser entered something else). */
+export function strikesShown(entered, shown) {
+  for (let n = 0; n <= 2; n++) if (at(entered, n) === shown) return n;
+  return null;
+}
+
+/**
+ * No word fits: a strike nobody noted makes the letters noted as missed wrong (they counted as earlier
+ * ones). → [{ from, to, guesses, words }]: the misses from some guess on moved 1 or 2 letters back, for
+ * those that leave words; then { forget: true }: the misses left out, when that does.
+ */
+export function missRepairs(words, guesses, length) {
+  if (candidates(words, guesses, length).length || !guesses.some(g => !g.positions.length)) return [];
+  const out = [], seen = new Set();
+  for (let i = guesses.length - 1; i >= 0; i--) {
+    if (guesses[i].positions.length) continue;
+    for (const back of [1, 2]) {
+      const fixed = guesses.map((g, k) => (k >= i && !g.positions.length ? { ...g, letter: at(g.letter, back) } : g));
+      const found = candidates(words, fixed, length), key = found.join();
+      if (!found.length || seen.has(key)) continue;
+      seen.add(key);
+      out.push({ from: guesses[i].letter, to: at(guesses[i].letter, back), guesses: fixed, words: found });
+    }
+  }
+  const hits = guesses.filter(g => g.positions.length);
+  const left = candidates(words, hits, length);
+  const fixes = out.slice(0, 3);
+  if (left.length && !seen.has(left.join())) fixes.push({ forget: true, guesses: hits, words: left });
+  return fixes;
 }
