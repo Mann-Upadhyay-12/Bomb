@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { solveQueensPuzzle, queenSquare } from './queensSolver.js';
-import { parseQueensRegionsFromImage } from './queensVision.js';
+import { readQueensImage } from './queensVision.js';
+import { ReadError } from '../../core/readError.js';
 import { useAppState } from '../../core/AppStateContext.jsx';
 import { useStrikes } from '../../core/bombClock.js';
 import { useAnswerGate } from '../../core/useAnswerGate.js';
@@ -52,11 +53,16 @@ export function QueensModule({ isActive = true }) {
     setPreviewMeta(`${img.naturalWidth}×${img.naturalHeight} px source`);
     setLastImage(img, fileBlob);
 
-    const parsedRegions = parseQueensRegionsFromImage(img);
-    setRegionGrid(parsedRegions);
+    const read = readQueensImage(img);
+    if (!read) {
+      setRegionGrid([]); setQueensMap([]); setFound(null); // the last board's queens don't answer for this one
+      throw new ReadError('Couldn’t find the 8×8 board in that picture. The whole board has to be in it, straight.');
+    }
+    setRegionGrid(read.grid);
 
-    const solutions = solveQueensPuzzle(parsedRegions);
-    setFound({ solutions: solutions.length, regions: new Set((parsedRegions || []).flat()).size });
+    // not 8 colours: misread, so no answer from it
+    const solutions = read.regions === 8 ? solveQueensPuzzle(read.grid) : [];
+    setFound({ solutions: solutions.length, regions: read.regions });
     const newMap = Array.from({ length: 8 }, () => Array(8).fill(false));
     if (solutions && solutions.length > 0) {
       const sol = solutions[0];
@@ -68,7 +74,7 @@ export function QueensModule({ isActive = true }) {
   };
 
   const handleSample = () => {
-    // Region ids are 1-based, matching parseQueensRegionsFromImage()
+    // Region ids are 1-based, matching readQueensImage()
     const sampleRegions = [
       [1, 1, 2, 2, 2, 3, 3, 3],
       [1, 1, 1, 2, 2, 3, 3, 3],

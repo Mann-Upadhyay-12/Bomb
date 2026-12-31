@@ -4,6 +4,20 @@ Newest first. Dates are when the work was committed. Both games also show a shor
 players under About → CHANGELOG: Heist's in `src/heist/heistMarkup.html` (its v1.27 is this
 session's), the bomb app's in `src/core/bombChangelog.js`. Add a line there when a change ships.
 
+## 2027-01-01 — Wires' working, Button region, manuals in two tabs
+
+- Wires: the working panel is always there (`wires/index.jsx`): the rules with each clause true / false / unknown, and the
+  reason when there is no answer (`wiresMissing`). An unread wire is undecided in the rules instead of counting as "no colour".
+- The Button: "Button region too small". `findButton` (`buttonVision.js`) takes the biggest patch around the centre; the fill
+  from the centre pixel alone stayed in the hole of ABORT's O. A new picture clears the last button's number as well.
+  Real picture: `tests/fixtures/button_yellow_abort.png`.
+- Queens: `readQueensPixels` looks for the 8×8 board (its place was fixed at 15–85 % of any picture that wasn't 440 × 440, so
+  a screenshot's cells were read beside it) and groups the colours; added to `BOARD_READS`. No board or not 8 colours: no answer.
+- Wires: the caps and wires are measured from the panel, not from the picture's edges (432 crops and zooms of one
+  screenshot: 282 right before, all now). `tests/screenshots.test.js`.
+- Rooms: `roomSync.js` skipped a teammate's manual when another tab of the same browser had saved it already, so this tab
+  stayed on NOT LOADED. It compares with what the tab shows now.
+
 ## 2026-12-31 — Phones: the top bar with the ROOM button
 
 - On the website the ROOM button pushed the phone header into three uneven rows. Level, timer, New game and ROOM now share

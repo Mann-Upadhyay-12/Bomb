@@ -421,6 +421,20 @@ test('a re-read of the room doesn\'t put back an older value (a manual, a tap); 
   server.items = [];
 });
 
+// Report 2027-01-01: "0 RULES · PASTE THE CHECKLIST" while the browser had the room's checklist saved
+test('two tabs in one room: a manual the other tab has saved already still shows in this one', () => {
+  const NAME = 'bombvision_knob_rules', K = `set:${NAME}`, t = Date.now();
+  live.deliver(msg({ t: 'put', key: K, value: 'OLD GAME', mid: 'mid-tabs-0000', fast: 1, sent: t }));
+  assert.equal(shared.shownSharedSetting(NAME), 'OLD GAME');
+  store.set(NAME, 'CAT = DOG'); // the other tab got the room's message first and saved it
+  live.deliver(msg({ t: 'put', key: K, value: 'CAT = DOG', mid: 'mid-tabs-0001', fast: 1, sent: t + 1000 }));
+  assert.equal(shared.shownSharedSetting(NAME), 'CAT = DOG');
+  // and cleared there: it goes here too
+  store.delete(NAME);
+  live.deliver(msg({ t: 'put', key: K, value: null, mid: 'mid-tabs-0002', fast: 1, sent: t + 2000 }));
+  assert.notEqual(shared.shownSharedSetting(NAME), 'CAT = DOG');
+});
+
 test('level: anyone\'s pick moves this app (not only the host\'s); an older pick doesn\'t', async () => {
   const A = { id: 'board-1', label: 'Board 12:00', custom: true, modules: ['Pipes', 'Wires'] };
   const B = { id: '1.2', label: '1.2', custom: false, modules: ['Wires', 'Memory', 'The Button'] };

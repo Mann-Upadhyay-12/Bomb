@@ -121,3 +121,36 @@ test('button: the game\'s amber yellow is yellow, a real orange stays orange', a
   assert.equal(colorBucket(0xF0, 0x8A, 0x24), 'orange'); // the app's own orange swatch
   assert.equal(colorBucket(0xFF, 0xD7, 0x00), 'yellow');
 });
+
+// Report 2027-01-01 ("Button region too small"): the picture's centre is the hole of ABORT's O, and the
+// search for the button stayed inside that letter
+test('button: found whole whatever letter of the label is at the centre', async () => {
+  const { readPng } = await import('./pngDecode.js');
+  const { findButton } = await import('../src/modules/button/buttonVision.js');
+  for (const file of ['button_yellow_abort.png', 'button_yellow_green.png']) {
+    const { data, width: W, height: H } = readPng(new URL(`./fixtures/${file}`, import.meta.url).pathname);
+    const r = findButton(data, W, H, data.length / (W * H));
+    assert.equal(r.ok, true, file);
+    const [x0, y0, x1, y1] = r.box;
+    assert.ok(Math.abs(x0 - 109) < 5 && Math.abs(x1 - 331) < 5 && Math.abs(y0 - 164) < 5 && Math.abs(y1 - 276) < 5, `${file}: ${r.box}`);
+    assert.equal(Object.entries(r.buckets).sort((a, b) => b[1].n - a[1].n)[0][0], 'yellow', file);
+  }
+  // a panel with nothing on it is still refused
+  const empty = new Uint8Array(100 * 100 * 3).fill(32);
+  assert.equal(findButton(empty, 100, 100, 3).ok, false);
+});
+
+test('button: the checklist of that report (QS16TJYR): a yellow ABORT', () => {
+  const { rules } = parseChecklist(`button is blue and label says Punch: 2s
+there are at least 2 needy modules, button is yellow, and label says White: 3s
+non-needy module count is odd, button is blue, and label says Detonate: 5s
+serial has at least as many letters as digits and label says Yellow: 8s
+serial digit sum is odd and label says White: 10s
+serial has at least 2 vowels and button is blue: 7s
+label is a color word different from the button color: 2s
+Otherwise: 7s
+
+Strikes: Add 2s to the wait for each strike.`);
+  assert.equal(rules.length, 8);
+  assert.equal(evaluateRules(rules, { color: 'yellow', label: 'ABORT', serial: 'QS16TJYR' }).match.seconds, 7);
+});

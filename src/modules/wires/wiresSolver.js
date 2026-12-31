@@ -3,7 +3,7 @@
 // red wire"). Some rules test the serial's last digit (its rightmost digit, letters after it or not).
 // Some test the number of modules on the bomb (the open level knows it; 2026-12-15). The lists change
 // between games, so they are parsed from the pasted manual.
-import { compileClause } from '../button/buttonSolver.js';
+import { compileClause, FACT_LABELS } from '../button/buttonSolver.js';
 
 export const WIRE_COLORS = ['red', 'white', 'blue', 'yellow', 'black'];
 export const WIRE_SWATCH = { red: '#e0393b', white: '#f2f2f2', blue: '#2f7fe0', yellow: '#f2c230', black: '#1b1b1f' };
@@ -47,7 +47,7 @@ export function compileWireClause(raw) {
   const t = raw.trim().toLowerCase().replace(/[“”"'*]/g, '').replace(/\.$/, '').replace(/^(?:if|when)\s+/, '').replace(/^the\s+/, '');
   let m;
   if (!t) return null;
-  if (/^(?:otherwise|else|in all other cases|any other case|none of the above)/.test(t)) return { desc: 'otherwise', eval: () => true };
+  if (/^(?:otherwise|else|in all other cases|any other case|none of the above)/.test(t)) return { desc: 'otherwise', always: true, eval: () => true };
   const count = (c, col) => c.wires.filter(w => w === col).length;
   const n = '(no|none|zero|one|a|an|single|two|three|four|five|six|\\d+)';
   // "there are no yellow wires", "no red wires", "there is exactly one blue wire", "there is one red wire"
@@ -143,6 +143,8 @@ export function parseWiresManual(text) {
 /**
  * wires: colours left → right; counts: { total, needy, nonNeedy } modules on the bomb (a missing one
  * leaves its rules undecided). → { rows, match, blocked, cut (0-based) }
+ * A wire whose colour isn't known is '': a clause about colours is then decided only when every colour
+ * it could be gives the same (3 blues + ? is "more than one blue" already).
  * rows: per rule { rule, vals (per clause true/false/null), result true/false/null }.
  * match: the first rule that is true while every rule above it is false; blocked: the first rule
  * that can't be decided (a fact missing, a clause not understood).
@@ -150,10 +152,17 @@ export function parseWiresManual(text) {
 export function solveWires(parsed, wires, serial, counts = {}) {
   const list = (parsed && parsed.sections && parsed.sections[wires.length]) || [];
   const ctx = { wires, serial, counts };
+  const fills = wires.some(w => !w) ? colourFills(wires) : null;
+  const value = (c) => {
+    if (!fills || c.always || c.serial || c.fact || c.unknown) return c.eval(ctx);
+    if (!fills.length) return null;
+    const first = c.eval({ ...ctx, wires: fills[0] });
+    return fills.every(f => c.eval({ ...ctx, wires: f }) === first) ? first : null;
+  };
   const rows = [];
   let match = null, blocked = null;
   for (const rule of list) {
-    const vals = rule.clauses.map(c => c.eval(ctx));
+    const vals = rule.clauses.map(value);
     const result = vals.some(v => v === false) ? false : vals.every(v => v === true) ? true : null;
     rows.push({ rule, vals, result });
     if (match || blocked) continue;
@@ -162,6 +171,32 @@ export function solveWires(parsed, wires, serial, counts = {}) {
   }
   const cut = match && match.cut ? match.cut.pick(wires) : -1;
   return { rows, match, blocked, cut, section: list.length ? wires.length : null };
+}
+
+/** Every way to colour the unread wires; [] when there are too many (nothing is decided then). */
+function colourFills(wires) {
+  if (wires.filter(w => !w).length > 3) return [];
+  let out = [[]];
+  for (const w of wires) out = out.flatMap(f => (w ? [w] : WIRE_COLORS).map(c => [...f, c]));
+  return out;
+}
+
+/**
+ * What the blocked rule still needs, in words: 'colour of wire 2', 'serial', 'number of needy modules',
+ * 'rule 3 wording ("…")'. [] when nothing is blocked.
+ */
+export function wiresMissing(r, wires) {
+  if (!r.blocked) return [];
+  const vals = r.rows.find(x => x.rule === r.blocked).vals;
+  const out = [];
+  r.blocked.clauses.forEach((c, i) => {
+    if (vals[i] !== null) return;
+    if (c.unknown) out.push(`rule ${r.blocked.n} wording ("${c.desc}")`);
+    else if (c.serial) out.push('serial');
+    else if (c.fact) out.push(`number of ${FACT_LABELS[c.fact]}`);
+    else wires.forEach((w, j) => { if (!w) out.push(`colour of wire ${j + 1}`); });
+  });
+  return [...new Set(out)];
 }
 
 /** The module counts the manual's rules ask about ('total', 'needy', 'nonNeedy'), in that order. */

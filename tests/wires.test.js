@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readPng } from './pngDecode.js';
-import { SAMPLE_MANUAL, parseWiresManual, solveWires, compileWireClause } from '../src/modules/wires/wiresSolver.js';
+import { SAMPLE_MANUAL, parseWiresManual, solveWires, wiresMissing, compileWireClause } from '../src/modules/wires/wiresSolver.js';
 import { readWiresPixels } from '../src/modules/wires/wiresVision.js';
 
 test('wires: the manual — a list per wire count, every rule understood', () => {
@@ -110,4 +110,25 @@ test('wires: rules on the number of modules use the open level\'s count (2026-12
   assert.equal(wiresCounts({ total: '4', needy: '', nonNeedy: '' }, { total: 6, needy: 1, nonNeedy: 5 }).total, 4); // typed wins
   assert.deepEqual(wiresCounts({ total: '', needy: '1', nonNeedy: '3' }, null), { total: 4, needy: 1, nonNeedy: 3 });
   assert.deepEqual(wiresCounts({ total: '', needy: '', nonNeedy: '' }, { total: 6, needy: 1, nonNeedy: 5 }), { total: 6, needy: 1, nonNeedy: 5 });
+});
+
+test('wires: says what is still unknown, and an unread wire is never guessed (2027-01-01)', () => {
+  const p = parseWiresManual(SAMPLE_MANUAL);
+  const need = (wires, serial = '', counts = {}, man = p) => wiresMissing(solveWires(man, wires, serial, counts), wires);
+  assert.deepEqual(need(['red', 'red', 'blue', 'yellow']), ['serial']);
+  assert.deepEqual(need(['red', 'red', 'blue', 'yellow'], 'X7'), []);
+  // "no yellow wires" can't be said while one isn't read (it used to show as true)
+  const open = solveWires(p, ['red', '', 'blue'], 'X7');
+  assert.equal(open.rows[0].vals[0], null);
+  assert.equal(open.match, null);
+  assert.deepEqual(need(['red', '', 'blue'], 'X7'), ['colour of wire 2']);
+  // decided whatever the unread wire is
+  assert.equal(solveWires(p, ['yellow', '', 'blue'], 'X7').rows[0].vals[0], false);
+  // nothing read yet: only what doesn't depend on the wires is decided
+  const none = solveWires(p, ['', '', '', ''], 'X7');
+  assert.deepEqual(none.rows[0].vals, [null, true]);
+  assert.equal(none.match, null);
+  const q = parseWiresManual('3 wires:\nIf there are at least 2 needy modules, cut the first wire.\nIf the moon is full, cut the second wire.\nOtherwise, cut the last wire.');
+  assert.deepEqual(need(['red', 'red', 'red'], '', {}, q), ['number of needy modules']);
+  assert.deepEqual(need(['red', 'red', 'red'], '', { needy: 0 }, q), ['rule 2 wording ("the moon is full")']);
 });

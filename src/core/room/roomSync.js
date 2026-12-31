@@ -5,7 +5,7 @@
 import { useSyncExternalStore } from 'react';
 import {
   watchSharedChanges, setSharedSetting, resetSharedSetting, setSharedState,
-  peekSharedSetting, peekSharedState, sharedStateChanged,
+  peekSharedSetting, shownSharedSetting, peekSharedState, sharedStateChanged,
 } from '../sharedSetting.js';
 import { roomPart, roomWrite, inRoom, TAB, myId, sendSoon, liveSoon, cancelSoon, changeTime, ownChange, newerChange, itemChange } from './roomClient.js';
 import { roomKeyOk, ROOM_SETTINGS, ROOM_KEPT, ROOM_MEMORY } from './roomKeys.js';
@@ -95,8 +95,12 @@ function apply(key, value, who, at, change = null) {
   } else if (pending.has(key) || inflight.get(key)) return; // our own change is on its way: newer
   noteFrom(key, who, at);
   const v = value === undefined ? null : value;
-  if (localJson(key) === asJson(key.startsWith('set:') && v != null ? String(v) : v)) return;
   const name = key.slice(4);
+  // Already here? Saved isn't enough: another tab in the same room may have saved it (localStorage is the
+  // browser's), and this tab went on showing NOT LOADED next to it (report 2027-01-01)
+  const shown = key.startsWith('set:') ? shownSharedSetting(name) : undefined;
+  const stale = typeof shown === 'string' && (v == null || v === '' ? shown.trim() !== '' : shown !== String(v));
+  if (!stale && localJson(key) === asJson(key.startsWith('set:') && v != null ? String(v) : v)) return;
   applying = true;
   try {
     if (key.startsWith('set:')) {

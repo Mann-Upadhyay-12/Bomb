@@ -1,5 +1,5 @@
 // The Button — screenshot reader.
-//  1. flood-fill the button from the image centre (everything that differs from the dark panel)
+//  1. the button = the biggest patch around the image centre that differs from the dark panel
 //  2. physical colour = dominant colour bucket of the button pixels
 //  3. label = OCR of the pixels that contrast with the button colour, snapped to the label vocabulary
 //  4. stage = the dots under the button (green = done, other lit colour = current)
@@ -44,15 +44,16 @@ export function colorBucket(r, g, b) {
 
 const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 
-export function analyzeButtonImage(img) {
-  const iw = img.naturalWidth || img.width, ih = img.naturalHeight || img.height;
-  const sc = Math.min(1, 600 / Math.max(iw, ih));
-  const W = Math.max(1, Math.round(iw * sc)), H = Math.max(1, Math.round(ih * sc));
-  const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
-  const ctx = cv.getContext('2d', { willReadFrequently: true });
-  ctx.drawImage(img, 0, 0, W, H);
-  const d = ctx.getImageData(0, 0, W, H).data;
-  const px = (x, y) => { const i = (y * W + x) * 4; return [d[i], d[i + 1], d[i + 2]]; };
+/**
+ * The button in a module picture's pixels (RGBA, or RGB with ch = 3) → { ok, bg, box, area, buckets } or
+ * { ok: false, reason }. Pure, so the tests can run it on a real picture.
+ *
+ * It is the biggest patch around the centre that isn't panel. The centre pixel alone doesn't do: the label
+ * is there, its dark letters look like the panel, and the fill got stuck inside a letter (the hole of
+ * ABORT's O: 228 px, "Button region too small", report 2027-01-01, tests/fixtures/button_yellow_abort.png).
+ */
+export function findButton(d, W, H, ch = 4) {
+  const px = (x, y) => { const i = (y * W + x) * ch; return [d[i], d[i + 1], d[i + 2]]; };
 
   // Panel background: most common dark-ish colour in a ring around the centre
   const tally = new Map();
@@ -66,38 +67,55 @@ export function analyzeButtonImage(img) {
   tally.forEach((n, k) => { if (n > bgN) { bgN = n; bgKey = k; } });
   const bg = bgKey ? bgKey.split(',').map(v => Number(v) * 8 + 4) : [31, 34, 40];
 
-  // Flood fill from the centre over "not background" pixels
   const x0 = Math.floor(W * 0.06), x1 = Math.ceil(W * 0.94), y0 = Math.floor(H * 0.18), y1 = Math.ceil(H * 0.9);
   const isFg = (x, y) => dist(px(x, y), bg) > 38;
-  let sx = Math.floor(W / 2), sy = Math.floor(H / 2);
-  if (!isFg(sx, sy)) {
-    // search a small neighbourhood for a seed
-    let found = false;
-    for (let r = 2; r < Math.min(W, H) * 0.15 && !found; r += 2) {
-      for (const [dx, dy] of [[r, 0], [-r, 0], [0, r], [0, -r]]) {
-        if (isFg(sx + dx, sy + dy)) { sx += dx; sy += dy; found = true; break; }
+  const seen = new Uint8Array(W * H);
+  const fill = (sx, sy) => {
+    const stack = [sy * W + sx]; seen[sy * W + sx] = 1;
+    let bx0 = W, by0 = H, bx1 = 0, by1 = 0, area = 0;
+    const buckets = {};
+    while (stack.length) {
+      const k = stack.pop(), x = k % W, y = (k / W) | 0;
+      area++;
+      if (x < bx0) bx0 = x; if (x > bx1) bx1 = x; if (y < by0) by0 = y; if (y > by1) by1 = y;
+      const p = px(x, y), bk = colorBucket(...p);
+      (buckets[bk] = buckets[bk] || { n: 0, r: 0, g: 0, b: 0 });
+      buckets[bk].n++; buckets[bk].r += p[0]; buckets[bk].g += p[1]; buckets[bk].b += p[2];
+      for (const [nx, ny] of [[x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]]) {
+        if (nx < x0 || nx >= x1 || ny < y0 || ny >= y1) continue;
+        const q = ny * W + nx;
+        if (!seen[q] && isFg(nx, ny)) { seen[q] = 1; stack.push(q); }
       }
     }
-    if (!found) return { ok: false, reason: 'Could not find the button in the screenshot.' };
-  }
-  const seen = new Uint8Array(W * H);
-  const stack = [sy * W + sx]; seen[sy * W + sx] = 1;
-  let bx0 = W, by0 = H, bx1 = 0, by1 = 0, area = 0;
-  const buckets = {};
-  while (stack.length) {
-    const k = stack.pop(), x = k % W, y = (k / W) | 0;
-    area++;
-    if (x < bx0) bx0 = x; if (x > bx1) bx1 = x; if (y < by0) by0 = y; if (y > by1) by1 = y;
-    const p = px(x, y), bk = colorBucket(...p);
-    (buckets[bk] = buckets[bk] || { n: 0, r: 0, g: 0, b: 0 });
-    buckets[bk].n++; buckets[bk].r += p[0]; buckets[bk].g += p[1]; buckets[bk].b += p[2];
-    for (const [nx, ny] of [[x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]]) {
-      if (nx < x0 || nx >= x1 || ny < y0 || ny >= y1) continue;
-      const q = ny * W + nx;
-      if (!seen[q] && isFg(nx, ny)) { seen[q] = 1; stack.push(q); }
+    return { area, buckets, box: [bx0, by0, bx1, by1] };
+  };
+  let best = null;
+  const step = Math.max(1, Math.round(Math.min(W, H) / 60));
+  for (let y = Math.floor(H * 0.35); y <= H * 0.65; y += step) {
+    for (let x = Math.floor(W * 0.35); x <= W * 0.65; x += step) {
+      if (seen[y * W + x] || !isFg(x, y)) continue;
+      const r = fill(x, y);
+      if (!best || r.area > best.area) best = r;
     }
   }
-  if (area < W * H * 0.02) return { ok: false, reason: 'Button region too small — crop the screenshot to the module.' };
+  if (!best || best.area < W * H * 0.02) return { ok: false, reason: 'Could not find the button in that picture. Paste it again, or set the colour and label below.' };
+  return { ok: true, bg, ...best };
+}
+
+export function analyzeButtonImage(img) {
+  const iw = img.naturalWidth || img.width, ih = img.naturalHeight || img.height;
+  const sc = Math.min(1, 600 / Math.max(iw, ih));
+  const W = Math.max(1, Math.round(iw * sc)), H = Math.max(1, Math.round(ih * sc));
+  const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  const ctx = cv.getContext('2d', { willReadFrequently: true });
+  ctx.drawImage(img, 0, 0, W, H);
+  const d = ctx.getImageData(0, 0, W, H).data;
+  const px = (x, y) => { const i = (y * W + x) * 4; return [d[i], d[i + 1], d[i + 2]]; };
+
+  const found = findButton(d, W, H);
+  if (!found.ok) return found;
+  const { bg, area, buckets, box: [bx0, by0, bx1, by1] } = found;
+  const x0 = Math.floor(W * 0.06), x1 = Math.ceil(W * 0.94);
 
   const ranked = Object.entries(buckets).sort((a, b) => b[1].n - a[1].n);
   const [color, cb] = ranked[0];

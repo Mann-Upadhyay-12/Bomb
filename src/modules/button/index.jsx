@@ -176,9 +176,10 @@ export function ButtonModule({ isActive = true }) {
   };
 
   const readPicture = async (img, wanted) => {
-    // the last button's colour and label must not answer for this one
+    // the last button's colour, label and number must not answer for this one
     setColor('');
     setLabel('');
+    setStage(null);
     setWarn({ color: false, label: false });
     setStatus({ text: 'Reading button…', ok: null });
     try {

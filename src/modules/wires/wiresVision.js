@@ -13,6 +13,42 @@ export function classifyWirePixel(r, g, b) {
   return null;
 }
 
+// The dark panel's place on a 440 px module picture, as parts of its size
+const PANEL = { x0: 30 / 440, x1: 410 / 440, y0: 74 / 440, y1: 410 / 440 };
+
+/**
+ * The dark panel the wires hang on: the biggest patch of the panel's colour that starts in the middle of
+ * the picture. A hand-made screenshot has it anywhere; with places taken from the picture's edges, a
+ * third of the crops and zooms of one screenshot were misread (2027-01-01, wires5_screenshot.png).
+ * Not found (cropped inside the panel): where it is on a module picture.
+ */
+function findPanel(isPanel, W, H) {
+  const seen = new Uint8Array(W * H), stack = [];
+  let best = null;
+  for (let y = Math.round(H * 0.4); y < H * 0.7; y += 3) for (let x = Math.round(W * 0.1); x < W * 0.9; x += 3) {
+    const s = y * W + x;
+    if (seen[s] || !isPanel(s)) continue;
+    let x0 = W, x1 = 0, y0 = H, y1 = 0, n = 0;
+    const add = (k) => { if (!seen[k] && isPanel(k)) { seen[k] = 1; stack.push(k); } };
+    add(s);
+    while (stack.length) {
+      const k = stack.pop(), kx = k % W, ky = (k - kx) / W;
+      n++;
+      if (kx < x0) x0 = kx; if (kx > x1) x1 = kx; if (ky < y0) y0 = ky; if (ky > y1) y1 = ky;
+      if (kx > 0) add(k - 1);
+      if (kx < W - 1) add(k + 1);
+      if (ky > 0) add(k - W);
+      if (ky < H - 1) add(k + W);
+    }
+    if (!best || n > best.n) best = { x0, x1, y0, y1, n };
+  }
+  if (best) {
+    const ratio = (best.x1 - best.x0) / (best.y1 - best.y0);
+    if (best.x1 - best.x0 > W * 0.3 && ratio > 1.03 && ratio < 1.24) return best; // 380 × 336 on a module picture
+  }
+  return { x0: PANEL.x0 * W, x1: PANEL.x1 * W, y0: PANEL.y0 * H, y1: PANEL.y1 * H };
+}
+
 /** { data, width, height } → { wires: [colour], places: [x], sure } or { reason } */
 export function readWiresPixels({ data, width: W, height: H }) {
   const px = (x, y) => { const i = (y * W + x) * 4; return [data[i], data[i + 1], data[i + 2]]; };
@@ -25,18 +61,21 @@ export function readWiresPixels({ data, width: W, height: H }) {
   const [BR, BG, BB] = bgKey.split(',').map(v => Number(v) * 4 + 2);
 
   // the caps: columns of the top band with ink that isn't panel
-  const yA = Math.round(H * 0.15), yB = Math.round(H * 0.4);
+  const P = findPanel((k) => dist(data[k * 4], data[k * 4 + 1], data[k * 4 + 2], BR, BG, BB) < 9, W, H);
+  const pw = P.x1 - P.x0, ph = P.y1 - P.y0, size = pw / (PANEL.x1 - PANEL.x0); // size: the module's, in px
+  const yAt = (f) => Math.max(0, Math.min(H, Math.round(P.y0 + ph * f)));
+  const yA = yAt(0.03), yB = yAt(0.3);
   const ink = new Int32Array(W);
-  for (let x = Math.round(W * 0.06); x < W * 0.94; x++) for (let y = yA; y < yB; y++) { const [r, g, b] = px(x, y); if (dist(r, g, b, BR, BG, BB) > 25) ink[x]++; }
+  for (let x = Math.max(0, Math.round(P.x0 + pw * 0.02)); x < Math.min(W, P.x1 - pw * 0.02); x++) for (let y = yA; y < yB; y++) { const [r, g, b] = px(x, y); if (dist(r, g, b, BR, BG, BB) > 25) ink[x]++; }
   const runs = [];
   let cur = null;
   for (let x = 0; x < W; x++) {
-    if (ink[x] >= 3) { if (!cur) cur = { x0: x, x1: x }; cur.x1 = x; }
+    if (ink[x] >= size * 0.007) { if (!cur) cur = { x0: x, x1: x }; cur.x1 = x; }
     else if (cur) { runs.push(cur); cur = null; }
   }
   if (cur) runs.push(cur);
   // a cap is about 6% of the picture wide; drop slivers (an edge, a screw) and anything far wider
-  const caps = runs.filter(r => r.x1 - r.x0 + 1 >= W * 0.03 && r.x1 - r.x0 + 1 <= W * 0.12);
+  const caps = runs.filter(r => r.x1 - r.x0 + 1 >= size * 0.03 && r.x1 - r.x0 + 1 <= size * 0.12);
   if (caps.length < 3 || caps.length > 6) return { reason: `Found ${caps.length} wire${caps.length === 1 ? '' : 's'} — is this the Wires module? Tap the colours below.` };
 
   // each wire's colour, voted along its length
@@ -45,7 +84,7 @@ export function readWiresPixels({ data, width: W, height: H }) {
     const xc = (c.x0 + c.x1) / 2, half = (c.x1 - c.x0 + 1) * 0.6;
     const tally = {};
     let n = 0;
-    for (let y = Math.round(H * 0.4); y < H * 0.72; y += 2) {
+    for (let y = yAt(0.3); y < yAt(0.72); y += 2) {
       let best = null, bd = 0;
       for (let x = Math.max(0, Math.round(xc - half)); x <= Math.min(W - 1, Math.round(xc + half)); x++) {
         const [r, g, b] = px(x, y); const d = dist(r, g, b, BR, BG, BB);

@@ -11,3 +11,5 @@
 .wires-line { width: 8px; height: 100%; border-radius: 4px; background: var(--wc); box-shadow: inset 0 0 0 1px rgba(255,255,255,.25), 0 0 0 1px rgba(0,0,0,.4); }
 .wires-wire select { font: 11px ui-monospace, Consolas, monospace; background: var(--paper); color: var(--ink); border: 1px solid var(--line); border-radius: 6px; padding: 2px; }
 .wires-x { border: 0; background: transparent; color: var(--ink-soft); cursor: pointer; font-size: 11px; padding: 0 4px; }
+.btn-rules + .wires-why { margin-top: 12px; }
+.wires-list { margin-top: 14px; display: flex; flex-direction: column; gap: 6px; }

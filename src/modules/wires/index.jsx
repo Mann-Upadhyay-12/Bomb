@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useId } from 'react';
-import { WIRE_COLORS, WIRE_SWATCH, SAMPLE_MANUAL, parseWiresManual, solveWires, wiresCountFacts, wiresCounts } from './wiresSolver.js';
+import { WIRE_COLORS, WIRE_SWATCH, SAMPLE_MANUAL, parseWiresManual, solveWires, wiresMissing, wiresCountFacts, wiresCounts } from './wiresSolver.js';
 import { readWiresImage } from './wiresVision.js';
 import { useAppState } from '../../core/AppStateContext.jsx';
 import { useStrikes } from '../../core/bombClock.js';
@@ -76,18 +76,25 @@ export function WiresModule({ isActive = true }) {
   const handleSample = () => { setManual(SAMPLE_MANUAL); setWires(['yellow', 'black', 'blue', 'red', 'black', 'white']); setStatus({ text: '', ok: null }); };
 
   // what is still needed to decide
-  const blockedBy = r.blocked ? r.blocked.clauses.filter((c, i) => r.rows.find(x => x.rule === r.blocked).vals[i] === null) : [];
+  const missing = wiresMissing(r, wires);
+  const lists = counts.map(n => `${n}`).join(', ');
   const placeholder = !manual.trim() ? 'PASTE THE WIRES MANUAL'
+    : !counts.length ? 'NO WIRE LISTS FOUND IN THE MANUAL'
     : !wires.length ? 'PASTE THE WIRES PICTURE'
     : wires.length < 3 ? 'ADD THE WIRES (3–6)'
-    : unread.length ? `SET THE COLOUR OF WIRE ${unread.join(' AND ')}`
-    : !r.section ? `NO ${wires.length}-WIRE SECTION IN THE MANUAL`
-    : r.blocked ? (blockedBy.some(c => c.serial) ? 'NEED: SERIAL'
-      : blockedBy.some(c => c.fact) ? 'NEED: NUMBER OF MODULES (OPEN THE LEVEL OR TYPE IT)'
-      : `RULE ${r.blocked.n} UNCLEAR — CHECK IT BELOW`)
+    : !r.section ? `NO ${wires.length}-WIRE LIST IN THE MANUAL`
+    : unread.length ? `NEED: COLOUR OF WIRE ${unread.join(' AND ')}`
+    : r.blocked ? `NEED: ${missing.join(', ').toUpperCase()}`
     : r.match && !r.match.cut ? `RULE ${r.match.n}: CUT NOT UNDERSTOOD`
     : r.match ? 'THAT WIRE ISN\'T THERE — CHECK THE COLOURS'
     : 'NO RULE MATCHED';
+  // the same under the rules, in a sentence
+  const why = answer || !r.section ? ''
+    : unread.length ? `Set the colour of wire ${unread.join(' and ')} above (it wasn't read from the picture).`
+    : r.blocked ? `Rule ${r.blocked.n} can't be decided yet: it needs the ${missing.join(' and the ')}. The rules under it wait for it, since the first match wins.`
+    : r.match && !r.match.cut ? `Rule ${r.match.n} matches, but which wire it says to cut wasn't understood: "${r.match.text}"`
+    : r.match ? `Rule ${r.match.n} matches, but there is no ${r.match.cut.desc}. Check the colours above against the picture.`
+    : 'None of the rules match. Check the colours above, and that the whole list was pasted (it should end with "otherwise").';
 
   const copyItems = answer ? [
     { label: `COPY (${answer})`, value: answer },
@@ -183,12 +190,38 @@ export function WiresModule({ isActive = true }) {
         </>
       }
       copylines={<CopyLines items={copyItems} />}
-      working={r.section ? (
-        <WorkingPanel title={`${wires.length}-WIRE RULES — the first one that matches wins`}>
-          <RuleRows rows={r.rows} match={r.match} blocked={r.blocked} />
+      working={
+        <WorkingPanel title={r.section ? `${wires.length}-WIRE RULES — the first one that matches wins` : 'RULES — the first one that matches wins'}>
+          {!counts.length ? (
+            <div className="shared-empty-state">
+              <span className="shared-empty-text">{manual.trim()
+                ? 'No wire lists found in the manual: each one starts with a line like “3 wires:”, with its rules under it.'
+                : 'Paste the Helper manual: its lists for 3, 4, 5 and 6 wires, with lines like “If there are no yellow wires, cut the second wire.”'}</span>
+            </div>
+          ) : r.section ? (
+            <>
+              <RuleRows rows={r.rows} match={r.match} blocked={r.blocked} />
+              {why && <div className="module-hint bad wires-why">{why}</div>}
+            </>
+          ) : (
+            <>
+              <div className="module-hint wires-why">{wires.length >= 3
+                ? `The manual has no list for ${wires.length} wires (only for ${lists}). Check the number of wires, or paste the missing list.`
+                : 'Needs the wires: paste the picture or add their colours above. Until then, every list with what is known so far:'}</div>
+              {counts.map(n => {
+                const all = solveWires(parsed, Array(n).fill(''), serial, moduleCounts);
+                return (
+                  <div key={n} className="wires-list">
+                    <span className="search-config-label">{n} WIRES</span>
+                    <RuleRows rows={all.rows} match={null} blocked={null} />
+                  </div>
+                );
+              })}
+            </>
+          )}
           {parsed.unclear.length > 0 && <div className="bsod-note">Not understood: {parsed.unclear.map((l, i) => <div key={i}>• {l}</div>)}</div>}
         </WorkingPanel>
-      ) : null}
+      }
     />
   );
 }
