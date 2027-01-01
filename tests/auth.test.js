@@ -195,7 +195,7 @@ test('a sealed page holds no readable code, only the loader', async () => {
 test('the deploy keeps only the site pages and refuses a build without them', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'lock-'));
   for (const f of ['dixie.html', 'yuza.html', 'bomb.html']) writeFileSync(join(dir, f), HTML);
-  for (const f of ['login.html', 'stockfish.js', 'bombs.html', 'maze.html', 'HeistMannHiHiHellowHi.html']) writeFileSync(join(dir, f), 'x');
+  for (const f of ['login.html', 'stockfish.js', 'version.json', 'bombs.html', 'maze.html', 'HeistMannHiHiHellowHi.html']) writeFileSync(join(dir, f), 'x');
   await lockSite(dir, SECRET, SITE);
   assert.deepEqual(readdirSync(dir).sort(), [...PUBLISHED].sort());
   assert.ok(!readFileSync(join(dir, 'bomb.html'), 'utf8').includes('syReadKeypadTile'));

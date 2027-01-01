@@ -8,7 +8,7 @@ import { BombTimer } from './core/components/BombTimer.jsx';
 import { StrikeBar } from './core/components/StrikeBar.jsx';
 import { SerialBar } from './core/components/SerialBar.jsx';
 import { NewGameButton } from './core/components/NewGameButton.jsx';
-import { RoomBar } from './core/room/RoomBar.jsx';
+import { RoomBar, OldPageNote } from './core/room/RoomBar.jsx';
 import { RoomCard } from './core/room/RoomCard.jsx';
 import { useRoomCounts } from './core/room/roomCards.js';
 import { setOpenModule } from './core/room/roomClient.js';
@@ -505,6 +505,7 @@ export function App() {
           />
           </div>
 
+          <OldPageNote />
           {/* Module Header */}
           <div className="module-head-bar">
             <h1 id="appTitle">{currentMeta.title}</h1>

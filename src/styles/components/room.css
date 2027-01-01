@@ -87,6 +87,14 @@ a.room-btn { display: inline-block; text-decoration: none; }
 }
 .room-tag.host { border-color: var(--brass); color: var(--brass); }
 .room-tag.direct { border-color: #5fd38a; color: #5fd38a; }
+.room-tag.old { border-color: #F59E0B; color: #F59E0B; }
+[data-theme="parchment"] .room-tag.old { border-color: #9A5B13; color: #9A5B13; }
+.room-old-page {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+  margin: 0 0 14px; padding: 10px 14px; border: 1px solid #F59E0B; border-radius: 12px;
+  background: rgba(245,158,11,0.12); color: var(--ink); font-size: 14px; line-height: 1.45;
+}
+.room-old-page > span { flex: 1 1 260px; }
 .room-where { color: var(--ink-soft); font-size: 12px; }
 .room-where::before { content: '· '; }
 

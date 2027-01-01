@@ -6,7 +6,7 @@
 //    /api/unlock for the key, which any page on this site gets (logged in or not: login is only for
 //    rooms), and runs the code from memory. A Ctrl+S copy, a copy opened from a file or put on another
 //    site has only the encrypted block, so it shows "this only runs on <site>" instead of the app.
-// 2. Only what the site needs is published: the app pages, /login and stockfish.js. The old standalone
+// 2. Only what the site needs is published: the app pages, /login, stockfish.js and version.json. The old standalone
 //    pages in public/ (bombs, maze, …) are left out of the deploy.
 //
 // The key is HMAC(SESSION_SECRET, salt): nothing secret is written to the build. Changing
@@ -21,7 +21,7 @@ import { pathToFileURL } from 'node:url';
 import { lockKey, sessionSecret } from '../lib/session.js';
 
 export const APP_PAGES = ['dixie.html', 'yuza.html', 'bomb.html'];
-export const PUBLISHED = new Set([...APP_PAGES, 'login.html', 'stockfish.js']);
+export const PUBLISHED = new Set([...APP_PAGES, 'login.html', 'stockfish.js', 'version.json']);
 
 /** The page shown instead of the app, and the unlock-and-run step. Plain script, runs in <head>. */
 export function loaderSource(site) {

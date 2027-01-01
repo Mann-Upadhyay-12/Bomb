@@ -5,6 +5,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 
 const ME = '300000000000000001', MATE = '300000000000000002';
+globalThis.__CODE_ID__ = 'code-now'; // the code this page runs (scripts/code-id.mjs)
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // ── stand-ins: the browser bits these files use, the live channel and /api/room ─────────────────
@@ -27,6 +28,7 @@ const posts = [];
 // `delay` holds an action's answer back (ms), `items` / `game` are what GET state answers
 const server = { fail: [], delay: {}, items: [], game: 1 };
 globalThis.fetch = async (url, init = {}) => {
+  if (String(url) === '/version.json') { server.asked = (server.asked || 0) + 1; return new Response(JSON.stringify({ code: server.code }), { status: 200 }); }
   const action = /action=([a-z-]+)/.exec(String(url))[1];
   let body = null;
   if (init.body instanceof FormData) body = Object.fromEntries([...init.body.entries()].filter(([k]) => k !== 'image'));
@@ -366,6 +368,48 @@ test('which module a teammate has open comes as a live message at once, and an o
   assert.equal(client.roomNow().online[MATE].module, 'mines');
   live.deliver({ t: 'where', from: '399999999999999999', module: 'maze', at: Date.now() }); // not a member
   assert.equal(client.roomNow().online['399999999999999999'], undefined);
+});
+
+test('a page from before an update is said, and only when the pages in the room differ', async () => {
+  const at = (v, t = Date.now()) => live.deliver({ t: 'where', from: MATE, tab: 'mate-tab', module: 'echo', at: t, ...(v ? { v } : {}) });
+  const old = () => client.oldPages(client.roomNow());
+  live.presence({ 'mate-tab': [{ id: MATE, module: 'echo', at: Date.now() - 50, v: 'code-now' }] });
+  server.code = 'code-next'; server.asked = 0;
+  at('code-now'); await wait(10);
+  assert.deepEqual(old(), { mine: false, mates: [] }); // the same: an update meanwhile doesn't matter
+  assert.equal(server.asked, 0);
+  // the teammate reloaded and has the update: ours is the old one
+  at('code-next'); await wait(10);
+  assert.deepEqual(old(), { mine: true, mates: [] });
+  for (let i = 0; i < 5; i++) at('code-next');
+  await wait(10);
+  assert.equal(server.asked, 1, 'asked once');
+  // the other way round, and a page from before pages said their code
+  server.code = 'code-now';
+  at('code-before'); await wait(10);
+  assert.deepEqual(old(), { mine: false, mates: [MATE] });
+  at(''); await wait(10);
+  assert.deepEqual(old(), { mine: false, mates: [MATE] });
+  // right after their reload the old tab can still be in the presence list: the newer one counts
+  live.presence({ old: [{ id: MATE, module: 'echo', at: Date.now() - 9000 }], new: [{ id: MATE, module: 'echo', at: Date.now() + 1, v: 'code-now' }] });
+  await wait(10);
+  assert.deepEqual(old(), { mine: false, mates: [] });
+  live.presence({ new: [{ id: MATE, module: 'echo', at: Date.now() + 1, v: 'code-now' }], old: [{ id: MATE, module: 'echo', at: Date.now() - 9000 }] });
+  await wait(10);
+  assert.deepEqual(old(), { mine: false, mates: [] });
+  // this page says its own
+  client.setOpenModule('wires'); await wait(5); client.setOpenModule('echo'); await wait(5);
+  assert.equal(live.sent.filter((m) => m.t === 'where').pop().v, 'code-now');
+});
+
+test('what the teammates\' pages answer for a card: the same, another, or the last stage\'s', () => {
+  const rows = (a) => [{ module: 'echo', card: 0, answers: [{ member: ME, answer: 'X' }, { member: MATE, answer: a }] }];
+  const where = { module: 'echo', card: 0 };
+  assert.deepEqual(board.teamAnswers(rows('Tawny '), where, ME, 'TAWNY'), { same: [MATE], other: [] });
+  assert.deepEqual(board.teamAnswers(rows('TAWNY'), where, ME, ''), { same: [], other: [{ member: MATE, answer: 'TAWNY' }] });
+  assert.deepEqual(board.teamAnswers(rows('TAWNY'), where, ME, '', 'tawny'), { same: [], other: [] }, 'the last stage’s');
+  assert.deepEqual(board.teamAnswers(rows('TAWNY'), where, ME, 'BRISK', 'BRISK').other.length, 1);
+  assert.deepEqual(board.teamAnswers(rows('TAWNY'), { module: 'echo', card: 1 }, ME, ''), { same: [], other: [] });
 });
 
 test('the answers board: an answer goes at once, a quick correction 300 ms later', async () => {

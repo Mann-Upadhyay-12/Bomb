@@ -103,6 +103,7 @@ roomPart({
 });
 
 // ── the board ───────────────────────────────────────────────────────────────────────────────────
+export const plainAnswer = (s) => String(s || '').toUpperCase().replace(/\s+/g, ' ').trim();
 let cache = { v: -1, me: null, rows: [] };
 /** → [{ module, card, answers: [{ member, answer }], differ }], one row per card anyone has an answer
  *  for, in module then card order. This app's own answers come from what it shows now. */
@@ -120,14 +121,27 @@ function boardRows() {
     if (!members.size) continue;
     const [module, card] = key.split(':');
     const answers = [...members].map(([member, answer]) => ({ member, answer }));
-    const norm = (s) => s.toUpperCase().replace(/\s+/g, ' ').trim();
-    rows.push({ module, card: Number(card), answers, differ: new Set(answers.map((a) => norm(a.answer))).size > 1 });
+    rows.push({ module, card: Number(card), answers, differ: new Set(answers.map((a) => plainAnswer(a.answer))).size > 1 });
   }
   rows.sort((a, b) => (a.module < b.module ? -1 : a.module > b.module ? 1 : a.card - b.card));
   cache = { v: version, me, rows };
   return rows;
 }
 export const useAnswerBoard = () => useSyncExternalStore((l) => { listeners.add(l); return () => listeners.delete(l); }, boardRows);
+
+/**
+ * What the teammates' pages answer for one card (components/TeamAnswer.jsx) → { same: [member], other:
+ * [{ member, answer }] }. mine: this page's answer ('' = none). last: the last stage's answer, which isn't
+ * news while this page waits for the next one.
+ */
+export function teamAnswers(rows, where, me, mine, last = '') {
+  const row = where && rows.find((r) => r.module === where.module && r.card === (Number(where.card) || 0));
+  const mates = row ? row.answers.filter((a) => a.member !== me) : [];
+  return {
+    same: mates.filter((a) => mine && plainAnswer(a.answer) === plainAnswer(mine)).map((a) => a.member),
+    other: mates.filter((a) => plainAnswer(a.answer) !== plainAnswer(mine) && !(!mine && plainAnswer(a.answer) === plainAnswer(last))),
+  };
+}
 
 /** Opens a module card (the board's rows): App.jsx switches to the module and shows the card. */
 export function openCard(module, card) {

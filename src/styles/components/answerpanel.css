@@ -202,3 +202,13 @@
   .report-send, .report-cancel { padding: 11px 16px; font-size: 12px; }
   .report-note-input { font-size: 16px; } /* an iPhone zooms into a smaller text box */
 }
+
+/* in a room: what the teammates' pages answer (components/TeamAnswer.jsx) */
+.stamp-team { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; margin-top: 10px; cursor: default; }
+.stamp-team-same, .stamp-team-other { font-family: ui-monospace, 'Cascadia Code', Consolas, monospace; font-size: 12px; font-weight: 700; letter-spacing: .06em; }
+.stamp-team-same { color: #68D391; }
+[data-theme="parchment"] .stamp-team-same { color: #2F7D4F; }
+.stamp-team-other { background: none; border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; color: var(--ink); cursor: pointer; }
+.stamp-team-other b { font-size: 17px; color: #68D391; margin-left: 4px; }
+[data-theme="parchment"] .stamp-team-other b { color: #2F7D4F; }
+.stamp-team-other.differs { border-color: #F59E0B; }

@@ -17,6 +17,9 @@ import { createPeers, peerSupported, p2pWanted, setP2pWanted } from './roomPeer.
 /** This page load (two tabs of one person are two tabs, one member). */
 export const TAB = (typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : String(Math.random()).slice(2)).slice(0, 18);
 
+/** The bomb code this page runs (scripts/code-id.mjs); '' in a build without one (the dev server). */
+export const CODE = typeof __CODE_ID__ === 'string' ? __CODE_ID__ : '';
+
 const POLL_MS = 4000;
 // Even with a live connection, the room is read again every 30 s (when the tab is on screen): anything
 // the live channel lost (a connection that died quietly, a missed New game) is caught up within 30 s.
@@ -31,7 +34,8 @@ let S = {
   gate: null,        // why rooms can't be used yet: null (not checked) · '' (they can) · guest · waiting · blocked · expired · error
   status: 'off',     // off · joining · live · polling (no live connection: reads state every few s)
   room: null,        // roomView from the server
-  online: {},        // discord id → { module }
+  online: {},        // discord id → { module, v } (v: the code their page runs, none from before 2027-01-01)
+  latest: '',        // the code the site has now, asked for when the pages in the room differ (checkCode)
   error: '',         // the last thing that went wrong, said in the bar (no toasts in the bomb app)
   note: '',          // the last thing that happened ("The host ended the room")
   newGame: null,     // { game, by, at }: the last New game, for the button's "✓ NEW GAME STARTED (by …)"
@@ -341,7 +345,8 @@ function gone(note) {
   lanes.clear();
   for (const id of Object.keys(said)) delete said[id];
   each('onLeave');
-  set({ room: null, status: 'off', online: {}, note, error: '' });
+  askedFor = '';
+  set({ room: null, status: 'off', online: {}, latest: '', note, error: '' });
 }
 
 // ── New game (host only) ────────────────────────────────────────────────────────────────────────
@@ -541,15 +546,19 @@ function showOnline() {
   for (const [id, p] of Object.entries(presence)) {
     const w = said[id];
     const pick = w && w.at >= (p.at || 0) ? w : p;
-    out[id] = { module: pick.module || '' };
+    out[id] = { module: pick.module || '', ...(pick.v ? { v: pick.v } : {}) };
   }
   set({ online: out });
+  checkCode();
 }
 function online(state) {
   // presence: key = a tab; several tabs of one person show as one member
   const out = {};
   for (const metas of Object.values(state || {})) {
-    for (const m of metas) if (m && m.id) out[m.id] = { module: m.module || '', at: Number(m.at) || 0 };
+    for (const m of metas) {
+      // (the newest tab: right after a reload the old one can still be listed)
+      if (m && m.id && !(out[m.id] && out[m.id].at > (Number(m.at) || 0))) out[m.id] = { module: m.module || '', at: Number(m.at) || 0, v: codeOf(m.v) };
+    }
   }
   presence = out;
   showOnline();
@@ -558,11 +567,42 @@ function heardWhere(msg) {
   if (!S.room.members.some((m) => m.id === msg.from) || !Number.isFinite(msg.at)) return;
   const old = said[msg.from];
   if (old && old.at > msg.at) return;
-  said[msg.from] = { module: String(msg.module || '').slice(0, 20), at: msg.at };
+  said[msg.from] = { module: String(msg.module || '').slice(0, 20), at: msg.at, v: codeOf(msg.v) };
   if (presence[msg.from]) showOnline();
 }
 function sayWhere() {
-  if (live && live.send && S.status === 'live' && S.room) live.send({ t: 'where', from: S.room.me, tab: TAB, module: S.module, at: Date.now() });
+  if (live && live.send && S.status === 'live' && S.room) live.send({ t: 'where', from: S.room.me, tab: TAB, module: S.module, at: Date.now(), v: CODE });
+}
+
+// ── do all pages in the room run the same code? ─────────────────────────────────────────────────
+// A tab opened before an update keeps the old code until it is reloaded, and then some of what the
+// teammates do doesn't show in it (scripts/code-id.mjs). Nobody is told while all pages are the same:
+// an update in the middle of a bomb doesn't ask anyone to reload.
+const codeOf = (v) => (typeof v === 'string' && /^[a-z0-9-]{1,20}$/i.test(v) ? v : '');
+let askedFor = ''; // the codes in the room the site was last asked about
+async function checkCode() {
+  if (!CODE || !S.room) return;
+  const codes = Object.entries(S.online).filter(([id]) => id !== S.room.me).map(([, o]) => o.v || '-');
+  const mix = codes.some((v) => v !== CODE) ? [...new Set(codes)].sort().join(' ') : '';
+  if (mix === askedFor) return;
+  askedFor = mix;
+  if (S.latest) set({ latest: '' }); // (a page newer than what we last heard of isn't an old one)
+  if (!mix) return;
+  let latest = '';
+  try { latest = codeOf((await (await fetch('/version.json', { cache: 'no-store' })).json()).code); } catch (e) { /* asked again below */ }
+  if (askedFor !== mix) return;
+  if (latest) set({ latest });
+  else askedFor = ''; // the next time someone opens a module
+}
+/** Whose page runs old code? → { mine: bool, mates: [discord id] } */
+export function oldPages(s, code = CODE) {
+  const out = { mine: false, mates: [] };
+  if (!code || !s.room) return out;
+  const differ = Object.entries(s.online).filter(([id, o]) => id !== s.room.me && o.v !== code);
+  if (!differ.length) return out;
+  out.mine = Boolean(s.latest) && s.latest !== code;
+  out.mates = differ.filter(([, o]) => !o.v || (s.latest && o.v !== s.latest)).map(([id]) => id);
+  return out;
 }
 
 let trackTimer = null, lastTrack = 0;
@@ -573,7 +613,7 @@ function track() {
   const wait = Math.max(0, lastTrack + 6000 - Date.now());
   trackTimer = setTimeout(() => {
     lastTrack = Date.now();
-    if (live && S.room) live.track({ id: S.room.me, module: S.module, at: Date.now() });
+    if (live && S.room) live.track({ id: S.room.me, module: S.module, at: Date.now(), v: CODE });
   }, wait);
 }
 

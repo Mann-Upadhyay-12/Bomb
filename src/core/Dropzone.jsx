@@ -196,6 +196,9 @@ export function Dropzone({
   const [roomWhere, setRoomWhere] = useState(null);
   const roomPics = useCardPictures(shareReading ? roomWhere : null);
   const updating = useCardUpdatingKey(roomWhere ? roomWhere.key : '');
+  // a teammate's picture came: what went wrong with our own last paste is over
+  const newestPic = roomPics.length ? roomPics[roomPics.length - 1].id : '';
+  useEffect(() => { if (newestPic) { setLoadErrorText(''); setAgain(null); } }, [newestPic]);
   const took = (src, origin, remote) => {
     noteInput(containerRef.current, src);
     if (remote) return null;

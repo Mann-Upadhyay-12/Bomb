@@ -8,6 +8,7 @@ import { useRoomCardId } from '../room/RoomCard.jsx';
 import { noteAnswer } from '../room/roomBoard.js';
 import { useCardUpdating } from '../room/roomCards.js';
 import { nameOf } from '../room/roomClient.js';
+import { TeamAnswer } from './TeamAnswer.jsx';
 
 const DEFAULT_HINT = 'CLICK TO COPY';
 
@@ -19,7 +20,8 @@ export function AnswerPanel({
   placeholder = '— — —',
   copyValue = null,
   report = true, // false: the module reports its own summary (e.g. two panels side by side)
-  tones = null // optional, one per answer: null or 'bad' (a red chip: Logic's false results)
+  tones = null, // optional, one per answer: null or 'bad' (a red chip: Logic's false results)
+  team = null // { last }: in a room, say what the teammates' pages answer (TeamAnswer.jsx)
 }) {
   const { copy, formatClipboardText } = useClipboard();
   const flash = useToastFlash();
@@ -96,6 +98,7 @@ export function AnswerPanel({
           <span className="safe-tag">{answers}</span>
         )}
       </div>
+      {team && card && !updating && <TeamAnswer where={card} mine={summary} last={team.last} />}
     </div>
   );
 }

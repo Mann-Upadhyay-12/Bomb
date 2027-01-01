@@ -4,6 +4,19 @@ Newest first. Dates are when the work was committed. Both games also show a shor
 players under About → CHANGELOG: Heist's in `src/heist/heistMarkup.html` (its v1.27 is this
 session's), the bomb app's in `src/core/bombChangelog.js`. Add a line there when a change ships.
 
+## 2027-01-01 — Rooms: pages from before an update; Echo shows what the teammate's page answers
+
+- **Reported**: in a real game the defuser had every Echo answer and the helper none ("NOT ON THE LIST", stage 1, the first word).
+  The helper's tab was open since before `afb249e`, which renamed the word Echo shares (`word` → `shot`), so none of the defuser's words
+  reached it. Replayed with that old build: the same screen.
+- **Every page says which code it runs**: `scripts/code-id.mjs` hashes the bomb's source into the page (`__CODE_ID__`) and into
+  `dist/version.json`; the live channel carries it with who is where. When the pages in a room differ, the site is asked which is
+  current: the old page gets a RELOAD NOW bar, the others a line with whose page it is (also for tabs that say nothing, so the ones
+  open now are found too). While all pages are the same nobody is told, so an update doesn't interrupt a bomb.
+- **Echo**: the answer panel says "✓ … SEES THIS TOO", or what the teammate's page answers when ours has none or another
+  (`TeamAnswer.jsx`, `AnswerPanel team`). A reload in the middle of a stage no longer takes this stage's list for the last one's.
+  A failed paste's red line and our own old picture go when a teammate's new picture comes.
+
 ## 2027-01-01 — Mafia wiki: four more rules confirmed by the owner
 
 - The Sheriff finds the Arsonist too, which the card doesn't say. A Lookout sees the Necromancer's dead player visit, not the

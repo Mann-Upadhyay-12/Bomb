@@ -6,7 +6,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   useRoom, roomsAvailable, bootRoom, createRoom, joinRoom, leaveRoom, endRoom, lockRoom, nameOf,
   inviteLine, setNewGameFn, loginHref, recheckAccess, pendingInvite, kickMember,
-  directLinksSupported, directLinksWanted, setDirectLinks,
+  directLinksSupported, directLinksWanted, setDirectLinks, oldPages,
 } from './roomClient.js';
 import { useAnswerBoard, openCard } from './roomBoard.js';
 import { useRoomFromAll, shareMine } from './roomSync.js';
@@ -201,8 +201,29 @@ function Timing({ room }) {
   );
 }
 
+/** Under the page's header: someone in the room still has a page from before an update open. */
+export function OldPageNote() {
+  const S = useRoom();
+  const { mine, mates } = oldPages(S);
+  if (!mine && !mates.length) return null;
+  const names = mates.map(nameOf);
+  return (
+    <div className="room-old-page" role="alert">
+      {mine ? (
+        <>
+          <span>⚠ <b>Your page is out of date.</b> Some of your teammates’ words and answers don’t show on it. Manuals and pictures stay in the room.</span>
+          <button type="button" className="room-btn primary" onClick={() => window.location.reload()}>RELOAD NOW</button>
+        </>
+      ) : (
+        <span>⚠ <b>{names.join(' and ')} {names.length === 1 ? 'has an old page' : 'have old pages'} open.</b> Some of what you paste doesn’t show there. Ask them to reload it (F5).</span>
+      )}
+    </div>
+  );
+}
+
 function InRoom({ S }) {
   const { room, online, peers = {} } = S;
+  const old = oldPages(S);
   const host = room.host === room.me;
   const [direct, setDirect] = useState(() => directLinksWanted());
   const from = useRoomFromAll();
@@ -243,6 +264,7 @@ function InRoom({ S }) {
               <span className="room-dot" title={on ? 'online' : 'not connected'} />
               <span className="room-name">{m.name}{m.id === room.me ? ' (you)' : ''}</span>
               {m.id === room.host && <span className="room-tag host">HOST</span>}
+              {(old.mates.includes(m.id) || (old.mine && m.id === room.me)) && <span className="room-tag old" title="Opened before the last update: reload it">⚠ OLD PAGE</span>}
               {on && on.module && <span className="room-where">{moduleLabel(on.module)}</span>}
               {m.id !== room.me && peers[m.id] === 'direct' && <span className="room-tag direct" title="A direct link to their app (WebRTC): changes come this way first, the relay and the server as backups">⚡ DIRECT</span>}
               {m.id !== room.me && peers[m.id] === 'trying' && <span className="room-tag" title="Setting up a direct link (WebRTC)">⚡…</span>}

@@ -12,6 +12,7 @@ import { manualBoxPaste } from '../../core/airPaste.js';
 import { useInstance } from '../../core/InstanceContext.jsx';
 import { Dropzone } from '../../core/Dropzone.jsx';
 import { useCardState, useShareWork, textId } from '../../core/room/useCardState.js';
+import { useRoomFrom } from '../../core/room/roomSync.js';
 import { ModuleLayout } from '../../core/components/ModuleLayout.jsx';
 import { ModuleInput } from '../../core/components/ModuleInput.jsx';
 import { AnswerPanel } from '../../core/components/AnswerPanel.jsx';
@@ -58,11 +59,15 @@ export function EchoModule({ isActive = true }) {
   const strikes = useStrikes();
   const hit = lookupEcho(parsed, word, strikes); // each strike: the right word one row lower
   const list1 = listId(parsed);
+  // after a reload in a room: a list pasted in this room's game isn't from "before". Whether it has been
+  // answered with is in the room too (`pair`), so a helper can reload in the middle of a stage
+  const roomList = useRoomFrom(`set:${KEY}`);
+  const spent = used.shot === 'before' && roomList ? null : used;
   seen(list1);
   if (shot) seen(shot.id, shot.took);
   const stage = echoStage({
     at: (id) => pastedAt.get(id),
-    pair, used, list: list1, shot: shot && shot.id, word, typed: Boolean(shot && shot.typed), found: Boolean(hit && hit.to),
+    pair, used: spent, list: list1, shot: shot && shot.id, word, typed: Boolean(shot && shot.typed), found: Boolean(hit && hit.to),
     age: pair && used.shot === pair.shot && used.list === pair.list ? performance.now() - used.at : Infinity,
   });
   const { wait } = stage; // 'list' / 'picture': that half is still the last stage's, so no answer
@@ -92,6 +97,9 @@ export function EchoModule({ isActive = true }) {
     setLastCopyString(answer);
     if (copyOnDecode && fresh && answer) copy(answer);
   }, [answer, isActive]);
+
+  // a teammate's picture is the newest now: ours of an earlier stage isn't shown big beside it
+  useEffect(() => { if (shot && !mine.current.has(shot.id)) setPreviewUri(''); }, [shot && shot.id]);
 
   // the stages so far (the same picture or list again: still that stage)
   useEffect(() => {
@@ -217,6 +225,7 @@ export function EchoModule({ isActive = true }) {
           answers={answer ? [answer] : []}
           copyValue={answer}
           placeholder={placeholder}
+          team={{ last: log.length ? log[log.length - 1].to : '' }}
         />
         </>
       }
