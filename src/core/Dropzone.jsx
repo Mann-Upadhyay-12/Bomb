@@ -8,7 +8,7 @@ import { AIR_PASTE_EVENT, pasteInAir } from './airPaste.js';
 import { noteInput } from './report.js';
 import { attachCardZone, useCardPictures, useCardUpdatingKey, pictureUrl } from './room/roomCards.js';
 import { nameOf } from './room/roomClient.js';
-import { inspectPicture, otherModules, ownStrip } from './pictureCheck.js';
+import { inspectPicture, otherModules, ownStrip, framed, framedFile } from './pictureCheck.js';
 import { takeBoardPicture, useBoardCard, BOARD_WHOLE } from './level/boardDrop.js';
 import { MODULE_REGISTRY } from './moduleRegistry.js';
 import { ReadError } from './readError.js';
@@ -198,12 +198,12 @@ export function Dropzone({
   const updating = useCardUpdatingKey(roomWhere ? roomWhere.key : '');
   const took = (src, origin, remote) => {
     noteInput(containerRef.current, src);
-    if (remote) return;
+    if (remote) return null;
     setRoomFrom(null);
-    if (roomZone.current) roomZone.current.took(origin, src);
+    return roomZone.current ? roomZone.current.took(origin, src) : null;
   };
   // the module's reading of a picture this app took is done: a shared reading goes to the room
-  const readDone = (result) => whenRead(result, () => { if (roomZone.current) roomZone.current.readDone(); });
+  const readDone = (result, ids) => whenRead(result, () => { if (roomZone.current) roomZone.current.readDone(ids.filter(Boolean)); });
   // which module this box belongs to (its window's data-module) and which copy of it (data-card, or
   // the card in a group): '' outside a module window (the level generator)
   const whereAmI = () => {
@@ -240,10 +240,11 @@ export function Dropzone({
     setRefused(null);
     setBoardNote('');
     // a picture pasted here (not a teammate's, already looked at in their app): is it this module's?
+    const { module } = whereAmI();
+    let info = null;
+    // (a teammate's too, and READ IT ANYWAY: looked at only to cut the card out the same way)
+    try { info = module && onImage ? inspectPicture(img) : null; } catch (e) { info = null; }
     if (!remote && !force && onImage) {
-      const { module } = whereAmI();
-      let info = null;
-      try { info = module ? inspectPicture(img) : null; } catch (e) { info = null; }
       if (info && info.kind === 'board' && !ownStrip(info, module)) {
         // a module that reads the whole bomb itself (Bluescreen: the lights) reads it here too, and is
         // offered it as well (making the level can reopen this window: the new one reads it then)
@@ -258,27 +259,33 @@ export function Dropzone({
         return undefined;
       }
     }
-    took(fileBlob || dataUri, origin || (fileBlob ? { type: 'file', file: fileBlob } : null), remote);
-    const result = onImage ? runReader(() => reader.current.onImage(img, dataUri, fileBlob)) : undefined;
-    if (!remote) readDone(result);
+    const id = took(fileBlob || dataUri, origin || (fileBlob ? { type: 'file', file: fileBlob } : null), remote);
+    const result = onImage ? runReader(() => (fileBlob && fileBlob.type === 'image/gif'
+      ? reader.current.onImage(img, dataUri, fileBlob)
+      : reader.current.onImage(framed(img, info), dataUri, framedFile(img, info, fileBlob)))) : undefined;
+    if (!remote) readDone(result, [id]);
     return result;
   };
-  const readFiles = (files, remote) => {
-    for (const f of files.slice(-3)) took(f, { type: 'file', file: f }, remote);
-    const result = runReader(() => reader.current.onFiles(files));
-    if (!remote) readDone(result);
+  // cut: the same files with the card cut out of its surroundings (the room gets them as they came)
+  const readFiles = (files, remote, cut = null) => {
+    const ids = files.slice(-3).map((f) => took(f, { type: 'file', file: f }, remote));
+    const result = runReader(async () => reader.current.onFiles(cut || await Promise.all(files.map(async (f) => (await lookAt(f)).cut))));
+    if (!remote) readDone(result, ids);
     return result;
   };
-  // Is this file for this module? (another module's: said in the box; the whole bomb: its cards go out)
-  const isMine = async (file) => {
-    const { module } = whereAmI();
-    if (!module || (file.type && !file.type.startsWith('image/'))) return true;
-    let img = null, info = null;
+  const lookAt = async (file) => {
+    if (!whereAmI().module || (file.type && !file.type.startsWith('image/')) || file.type === 'image/gif') return { cut: file, info: null };
     const url = URL.createObjectURL(file);
     try {
-      img = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = url; });
-      info = inspectPicture(img);
-    } catch (e) { return true; } finally { URL.revokeObjectURL(url); } // not a picture: the module says so
+      const img = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = url; });
+      const info = inspectPicture(img);
+      return { cut: framedFile(img, info, file), info };
+    } catch (e) { return { cut: file, info: null }; } finally { URL.revokeObjectURL(url); } // not a picture: the module says so
+  };
+  // Is this file for this module? (another module's: said in the box; the whole bomb: its cards go out)
+  const isMine = async (file, info) => {
+    const { module } = whereAmI();
+    if (!info) return true;
     if (info.kind === 'board' && !ownStrip(info, module)) {
       setBoardNote('Whole-bomb picture: reading it…');
       takeBoardPicture(info).then((line) => setBoardNote(line), (e) => { console.error(e); setBoardNote(''); });
@@ -299,12 +306,15 @@ export function Dropzone({
     setBoardNote('');
     setLoadError('');
     const looked = looks.current.then(async () => {
-      const keep = [];
-      for (const f of list) if (await isMine(f)) keep.push(f);
-      return keep;
+      const keep = [], cut = [];
+      for (const f of list) {
+        const look = await lookAt(f);
+        if (await isMine(f, look.info)) { keep.push(f); cut.push(look.cut); }
+      }
+      return { keep, cut };
     });
     looks.current = looked.catch(() => {});
-    return looked.then((keep) => (keep.length ? readFiles(keep, remote) : undefined));
+    return looked.then(({ keep, cut }) => (keep.length ? readFiles(keep, remote, cut) : undefined));
   };
 
   const handleFileChange = (e) => {

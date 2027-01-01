@@ -5,6 +5,11 @@ export const BOMB_CHANGELOG = [
   {
     date: '1 Jan',
     items: [
+      ['Screenshots and phone pictures', 'a JPEG, a zoomed picture or a screenshot with Discord around the module could be read wrong without a word: Mines got wrong numbers, Hangman one blank too few, Pipes extra rows, Piano the wrong clef, and a whole-bomb picture lost modules. The module is now cut out of the picture first. If it still can\'t be read for sure, it says so.'],
+      ['Rooms: five more modules share what you change by hand', 'Chess pieces, Mines squares, Blackjack cards, Simon colours, and the buttons and counts in Symbols. Symbols cells you correct inside a grid still stay on your own screen.'],
+      ['Rooms: corrections stay when a teammate opens the module', 'in Symbols and Batteries, someone opening it later could be shown an answer without your corrections.'],
+      ['Rooms: several pictures at once', 'dropping a few files together, or pasting a second one while the first was still being read, could take half a minute to reach your teammates. They get it as soon as it is read now.'],
+      ['Simon puts the stages in order', 'GIFs pasted out of order are sorted by their stage, and it tells you when a stage is missing.'],
       ['Rooms: what you tap or type reaches everyone', 'in Hangman, Logic, Queens, Maze, Diagram, Circuit, Limbo, Wires, Wire Sequences, Wire Placement, Pipes and Astrology, only pictures were shared: a letter tapped in Hangman, a formula typed in Logic or a corrected colour stayed on your own screen. Now your teammates see it at once, and it is still there after a reload.'],
       ['Hangman takes five-letter lists', 'a manual made of common words (LARGE, WORLD, HOUSE …) was taken for the Password list and refused, so nobody in the room got it. It also no longer notes a missed letter that was only suggested from the last bomb\'s list.'],
       ['Paste a manual from any module', 'the text goes to the module it belongs to, and a line says where it went. Before, it only worked with that module open.'],

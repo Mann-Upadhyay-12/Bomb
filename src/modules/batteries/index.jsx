@@ -14,7 +14,7 @@ import { useSharedState } from '../../core/sharedSetting.js';
 import { useBombClock, bombSecondsLeft, parseClock, typeClock, useNow } from '../../core/bombClock.js';
 import { useInstance } from '../../core/InstanceContext.jsx';
 import { Dropzone, ManualPasteBox } from '../../core/Dropzone.jsx';
-import { useCardState } from '../../core/room/useCardState.js';
+import { useCardState, useCardStateFor, textId } from '../../core/room/useCardState.js';
 import { ModuleLayout } from '../../core/components/ModuleLayout.jsx';
 import { ModuleInput } from '../../core/components/ModuleInput.jsx';
 import { AnswerPanel } from '../../core/components/AnswerPanel.jsx';
@@ -101,6 +101,8 @@ function TimerHelp({ timer }) {
   );
 }
 
+const NO_ROWS = {};
+
 export function BatteriesModule({ isActive = true }) {
   React.useEffect(() => { preWarmOCR(); }, []);
   const inst = useInstance();
@@ -114,13 +116,11 @@ export function BatteriesModule({ isActive = true }) {
   // in a room, the batteries read from a picture and the rows set by hand are the card's, the room's:
   // only the app that took the picture reads it (core/room/useCardState.js)
   const [batteries, setBatteries] = useCardState('batteries', []);
-  const [overrides, setOverrides] = useCardState('overrides', {}); // row → true / false set by hand
+  // row → true / false set by hand, for this table: a new one (new game) drops them
+  const [overrides, setOverrides] = useCardStateFor('overrides', table ? textId(JSON.stringify(table)) : '', NO_ROWS);
   const [status, setStatus] = useCardState('status', { text: '', ok: null });
   const { busy, add: queuePictures, drop: dropPictures } = usePictureQueue({ every: true }); // one paste after the other
   const [thumbs, setThumbs] = useState({ table: '', batteries: '' });
-
-  // a new table (new game) drops the hand-set rows
-  React.useEffect(() => { setOverrides({}); }, [table]);
 
   const res = table ? solveBatteries(table, batteries, overrides) : null;
   const answer = res && res.ready ? res.copy : '';

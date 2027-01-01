@@ -18,6 +18,7 @@ import { WorkingPanel } from '../../core/components/WorkingPanel.jsx';
 import { SymbolsWorking } from './working.jsx';
 import { stripStore, useStrip, addGrids } from './stripStore.js';
 import { pressOrder } from './pressOrder.js';
+import { useCardState, useCardStateFor, textId } from '../../core/room/useCardState.js';
 
 const MAX_GRIDS = 18; // 1–3 helper images, each a single grid or a strip with one grid per Symbols module
 const EMPTY_BUTTONS = [null, null, null, null];
@@ -43,6 +44,8 @@ function cropThumb(cv, x, y, w, h, max = 150) {
   return t.toDataURL('image/jpeg', 0.8);
 }
 
+const NO_ADJ = {};
+
 export function SymbolsModule({ isActive = true, instance = 0, instanceCount = 1 }) {
   const { copyOnDecode, setLastCopyString, setLastImage } = useAppState();
   const { showToast } = useToast();
@@ -53,20 +56,19 @@ export function SymbolsModule({ isActive = true, instance = 0, instanceCount = 1
   // The strip is shared by every Symbols window. Its grids are split into puzzles: the grids in the
   // top section (under the first header / in the top row) are puzzle #1, the next section #2 …
   // This window adds up every grid of puzzle #(instance + 1) by default, and can be pointed at another.
-  const { grids, version } = useStrip();
-  const [gridIdx, setGridIdx] = useState(instance); // = the puzzle number this window counts (0-based)
-  const [buttons, setButtons] = useState(EMPTY_BUTTONS);
-  const [adj, setAdj] = useState({});
+  const { grids } = useStrip();
+  // (the puzzle picked and the ± corrections are for these grids: another strip starts without them)
+  const strip = React.useMemo(() => textId(grids.map(g => `${g.group ?? 0}:${g.cells.join()}`).sort().join('|')), [grids]);
+  const [gridIdx, setGridIdx] = useCardStateFor('puzzle', strip, instance); // = the puzzle number this window counts (0-based)
+  const [buttons, setButtons] = useCardState('buttons', EMPTY_BUTTONS);
+  const [adj, setAdj] = useCardStateFor('adj', strip, NO_ADJ);
   const [keypadThumb, setKeypadThumb] = useState('');
   // 'mine' = only this puzzle's grids; 'all' = add up every grid in the strip (old app)
-  const [countFrom, setCountFrom] = useState('mine');
+  const [countFrom, setCountFrom] = useCardState('countFrom', 'mine');
 
   // Grids are added up across pastes, so a level change must start from an empty strip
   // (each mission remounts its modules; window #1 owns the reset)
   React.useEffect(() => { if (instance === 0) stripStore.setGrids([]); }, []);
-
-  // A new strip resets this window's ± corrections and goes back to its own grid number
-  React.useEffect(() => { setAdj({}); setGridIdx(instance); }, [version, instance]);
 
   const groupOf = g => (g.group ?? 0);
   const groups = grids.length ? Math.max(...grids.map(groupOf)) + 1 : 0;
@@ -188,6 +190,7 @@ export function SymbolsModule({ isActive = true, instance = 0, instanceCount = 1
     stripStore.setGrids([]); // the strip is shared — clearing it clears every Symbols window
     setButtons(EMPTY_BUTTONS);
     setAdj({});
+    setGridIdx(instance);
     setKeypadThumb('');
     setPreviewUri('');
     setPreviewMeta('');

@@ -80,6 +80,7 @@ export function readWiresPixels({ data, width: W, height: H }) {
 
   // each wire's colour, voted along its length
   const wires = [], votes = [];
+  const dark = BR + BG + BB < 3 * 60;
   for (const c of caps) {
     const xc = (c.x0 + c.x1) / 2, half = (c.x1 - c.x0 + 1) * 0.6;
     const tally = {};
@@ -91,7 +92,10 @@ export function readWiresPixels({ data, width: W, height: H }) {
         if (d > bd) { bd = d; best = [r, g, b]; }
       }
       if (!best || bd < 10) continue;
-      const k = classifyWirePixel(...best);
+      let k = classifyWirePixel(...best);
+      // a black wire's shine is a thin grey line, brighter in an enlarged picture: still no colour, and far
+      // from white (six wires came back with two unread, 2027-01-01)
+      if (!k && dark && Math.max(...best) < 120 && Math.max(...best) - Math.min(...best) <= 8) k = 'black';
       if (k) { tally[k] = (tally[k] || 0) + 1; n++; }
     }
     const [top, cnt] = Object.entries(tally).sort((a, b) => b[1] - a[1])[0] || [null, 0];

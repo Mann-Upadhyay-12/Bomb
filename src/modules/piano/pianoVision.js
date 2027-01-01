@@ -68,7 +68,11 @@ export function pnAnalyze(d, w, h) {
   const cf = info[ci];
   const sm = info.filter(q => q !== cf && q.x0 >= cf.x0 - 2 && q.x0 <= cf.x1 + 0.8 * s && q.x1 - q.x0 < 0.5 * s && q.y1 - q.y0 < 0.5 * s && q.y0 > top - 0.2 * s && q.y1 < bot + 0.2 * s);
   const dots = sm.some((p, i) => sm.some((q, j) => j > i && Math.abs(p.x0 - q.x0) <= 3 && Math.abs((p.y0 + p.y1) / 2 - (q.y0 + q.y1) / 2) > 0.4 * s && Math.abs((p.y0 + p.y1) / 2 - (q.y0 + q.y1) / 2) < 1.1 * s));
-  const clef = (cf.y0 < top - 0.6 * s && cf.y1 > bot + 0.6 * s) || !dots ? 'treble' : 'bass';
+  // The treble clef reaches the staff's bottom line, the bass clef ends a space above it. In a small or
+  // compressed picture the treble clef breaks into pieces, two of which pass for the bass clef's dots (it
+  // read as bass, 2027-01-01): so a piece of the clef down at that line settles it.
+  const low = info.some(q => q.x0 <= cf.x1 && q.x1 >= cf.x0 && q.y0 > top && q.y1 > bot - 0.45 * s && q.y1 < bot + 2.5 * s && q.n >= 0.1 * s * s);
+  const clef = low || !dots ? 'treble' : 'bass';
   const heads = [], accs = [];
 
   for (const c of info) {
@@ -89,7 +93,9 @@ export function pnAnalyze(d, w, h) {
       }
       // ♭: no ink top right (only the bowl). ♯: both strokes full height. ♮: the left stroke stops
       // short of the bottom and the right one starts below the top — 'n', it cancels the key's ♯ / ♭
-      const acc = rt < 0.25 * rb ? -1 : ro < 0.15 ? 1 : (ro >= 0.15 && lBot < 0.85) ? 'n' : 0;
+      // (a small picture can lose the top of the ♯'s right stroke: the left one's length still tells, ♯ ≥ 0.93
+      // and ♮ ≤ 0.72 of the height on every test picture; it was left out as "no sign", 2027-01-01)
+      const acc = rt < 0.25 * rb ? -1 : ro < 0.15 ? 1 : lBot < 0.85 ? 'n' : rt > 0.6 * rb && rt < 1.8 * rb ? 1 : 0;
       accs.push({ x1: c.x1, y: (c.y0 + c.y1) / 2, acc, used: false });
     }
   }

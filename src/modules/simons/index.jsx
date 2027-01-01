@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { SINAMES, simonRules, simonStrikeRules, siAnalyzeFrames, siReadManual } from './simonsSolver.js';
+import { SINAMES, simonRules, simonStrikeRules, siAnalyzeFrames, siReadManual, inStageOrder, missingStages } from './simonsSolver.js';
 import { decodeGIFRGBA } from '../../utils/gif.js';
 import { useAppState } from '../../core/AppStateContext.jsx';
 import { ReadError } from '../../core/readError.js';
@@ -10,6 +10,7 @@ import { useAnswerGate } from '../../core/useAnswerGate.js';
 import { usePictureQueue } from '../../core/usePictureQueue.js';
 import { useSharedSetting, useSharedState } from '../../core/sharedSetting.js';
 import { useInstance } from '../../core/InstanceContext.jsx';
+import { useCardState } from '../../core/room/useCardState.js';
 import { useBombSerial, serialHasVowel } from '../../core/bombSerial.js';
 import { Dropzone, ManualPasteBox } from '../../core/Dropzone.jsx';
 import { ModuleLayout } from '../../core/components/ModuleLayout.jsx';
@@ -24,7 +25,7 @@ function thumbFrom(data, W, H) {
   c.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(data), W, H), 0, 0);
   const t = document.createElement('canvas'); t.width = t.height = THUMB;
   t.getContext('2d').drawImage(c, 0, 0, THUMB, THUMB);
-  return t.toDataURL();
+  return t.toDataURL('image/jpeg', 0.7); // small: it goes to the teammates with the list
 }
 
 const isGifBytes = (u8) => u8.length > 3 && u8[0] === 0x47 && u8[1] === 0x49 && u8[2] === 0x46;
@@ -89,13 +90,16 @@ export function SimonsModule({ isActive = true }) {
   const ready = Boolean(table && hasSerial);
   // Which answer COPY ON DECODE puts on the clipboard (both are always shown)
   const [autoCopy, setAutoCopy] = useSharedSetting('bombvision_simon_autocopy', 'odd');
-  const [entries, setEntries] = useState([]);
+  // in a room: everyone's list, read by the app that took the picture (a late joiner reading the old
+  // pictures again would have added stages twice)
+  const [entries, setEntries] = useCardState('entries', []);
   const { busy, add: queuePictures, drop: dropPictures } = usePictureQueue({ every: true }); // one paste after the other
   // the latest entries, for a picture handler that is an older copy of this function
   const entriesRef = React.useRef(entries);
   entriesRef.current = entries;
 
   const counted = entries.filter(e => e.color);
+  const missing = missingStages(counted);
   // No manual or no serial yet → no answer (it would be a guess)
   const pressSeq = ready && strikeRules ? counted.map(e => strikeRules[e.color]) : [];
   const pressStr = pressSeq.join(' ');
@@ -143,7 +147,7 @@ export function SimonsModule({ isActive = true }) {
         const at = k.stage ? out.findIndex(e => e.stage === k.stage) : -1;
         if (at >= 0) out[at] = k; else out.push(k);
       }
-      return out;
+      return inStageOrder(out);
     };
     const before = entriesRef.current;
     const after = add(before);
@@ -236,6 +240,7 @@ export function SimonsModule({ isActive = true }) {
         <ModuleInput
           dropzone={
             <Dropzone
+              shareReading
               onImage={handleImage}
               onFiles={handleFiles}
               multiple
@@ -262,6 +267,7 @@ export function SimonsModule({ isActive = true }) {
                 ? <>Manual read ✓ · serial <b>{serial}</b> → <b>{vowel ? 'VOWEL' : 'NO VOWEL'}</b>{oddEven ? ' rows' : <>, <b>{strikesText.toUpperCase()}</b> row</>}</>
                 : <>Manual read ✓ · its rows are picked by the serial — set it in the top bar.</>}
           </div>
+          {missing.length > 0 && <div className="simon-status warn">⚠ Stage {missing.join(', ')} isn’t in the list, so the answer is too short: paste its GIF too.</div>}
           <ManualPasteBox what="Simon manual table" card={multi ? inst.index : null} />
         </ModuleInput>
       }

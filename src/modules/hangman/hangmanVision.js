@@ -11,6 +11,11 @@ import { regionFeature, matchGlyph, SEARCH_GLYPHS } from '../search/searchGlyphs
 export const GLYPH_W = 12, GLYPH_H = 16;
 
 const isSlot = (r, g, b) => Math.abs(r - 43) <= 4 && Math.abs(g - 48) <= 4 && Math.abs(b - 56) <= 4;
+// In a JPEG (a phone's picture) every pixel is a few shades off: 9 blanks came back as 8, and nothing
+// said so (2027-01-01). Then: nearer to a blank's colour than to the panel's behind it.
+const off = (r, g, b, c) => Math.abs(r - c[0]) + Math.abs(g - c[1]) + Math.abs(b - c[2]);
+const SLOT = [43, 48, 56], PANEL = [31, 34, 40];
+const nearSlot = (r, g, b) => { const d = off(r, g, b, SLOT); return d <= 30 && d < off(r, g, b, PANEL); };
 const isInk = (r, g, b) => Math.max(r, g, b) > 130;     // the underscore peaks around 87
 const isFigure = (r, g, b) => Math.min(r, g, b) > 200; // white stick figure
 
@@ -90,6 +95,26 @@ export const SEED_GLYPHS = {
  * → { ok, reason?, length, slots: [{ x0, x1, filled, glyph, read: a letter | null (not sure) }], figure: { ink, headOnly } }
  */
 export function readHangman(data, W, H) {
+  const exact = readWith(data, W, H, isSlot);
+  if (exact.ok && exact.even) return exact;
+  // how much of a column has to be a blank's colour: the gaps between the blanks blur in a small JPEG
+  let soft = null;
+  for (const min of [0.2, 0.4, 0.55, 0.7]) {
+    soft = readWith(data, W, H, nearSlot, min);
+    if (soft.ok && soft.even) return soft;
+  }
+  return { ok: false, reason: exact.ok || soft.ok ? 'the blanks can’t be told apart in this picture' : 'could not find the blanks' };
+}
+
+/** The blanks are all one width, evenly spaced: anything else is a misread row (a wrong word length). */
+function evenSpans(spans) {
+  const mid = (v) => [...v].sort((a, b) => a - b)[v.length >> 1];
+  const wide = spans.map(([a, b]) => b - a), step = spans.slice(1).map(([a], i) => a - spans[i][0]);
+  const w = mid(wide), s = mid(step);
+  return wide.every((v) => Math.abs(v - w) <= Math.max(2, w * 0.15)) && step.every((v) => Math.abs(v - s) <= Math.max(2, s * 0.1));
+}
+
+function readWith(data, W, H, isSlot, min = 0.2) {
   const ix0 = Math.round(W * 0.08), ix1 = Math.round(W * 0.92);
   // the row of blanks: lower part of the picture, slot colour over ≥30% of the inner width
   let by0 = -1, by1 = -1;
@@ -110,7 +135,7 @@ export function readHangman(data, W, H) {
       const p = (y * W + x) * 4;
       if (isSlot(data[p], data[p + 1], data[p + 2])) n++;
     }
-    col[x] = n > bh * 0.2;
+    col[x] = n > bh * min;
   }
   const spans = runs(col, Math.max(6, Math.round(W * 0.03)));
   if (spans.length < 3) return { ok: false, reason: 'could not find the blanks' };
@@ -144,5 +169,5 @@ export function readHangman(data, W, H) {
     ink: Math.round(ink / scale), // in 440×440 pixels, so pictures of other sizes compare
     headOnly: ink > 0 && (fy1 - fy0 + 1) <= (fx1 - fx0 + 1) * 1.25
   };
-  return { ok: true, length: slots.length, slots, figure };
+  return { ok: true, length: slots.length, slots, figure, even: evenSpans(spans) };
 }

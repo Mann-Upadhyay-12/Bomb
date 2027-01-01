@@ -10,6 +10,7 @@ import { useClipboard } from '../../core/useClipboard.js';
 import { useAnswerGate } from '../../core/useAnswerGate.js';
 import { useSharedSetting } from '../../core/sharedSetting.js';
 import { useInstance } from '../../core/InstanceContext.jsx';
+import { useCardState } from '../../core/room/useCardState.js';
 import { Dropzone } from '../../core/Dropzone.jsx';
 import { ModuleLayout } from '../../core/components/ModuleLayout.jsx';
 import { ModuleInput } from '../../core/components/ModuleInput.jsx';
@@ -24,7 +25,7 @@ function cropUri(img, b, pad = 2) {
   const w = b.x1 - b.x0 + pad * 2, h = Math.round((b.y1 - b.y0) * 0.55) + pad * 2; // the top half: rank + suit
   c.width = w; c.height = h;
   c.getContext('2d').drawImage(img, b.x0 - pad, b.y0 - pad, w, h, 0, 0, w, h);
-  return c.toDataURL();
+  return c.toDataURL('image/jpeg', 0.7); // small: it goes to the teammates with the card
 }
 
 /** One card: picture (when read from a screenshot) + its rank, which can be corrected. */
@@ -58,9 +59,10 @@ export function BlackjackModule({ isActive = true }) {
   const { copy } = useClipboard();
   const answerChanged = useAnswerGate();
 
-  const [player, setPlayer] = useState([]); // [{ rank, unsure, thumb, glyph, red }]
-  const [dealer, setDealer] = useState(null);
-  const [status, setStatus] = useState({ text: '', ok: null });
+  // in a room: everyone's hand
+  const [player, setPlayer] = useCardState('player', []); // [{ rank, unsure, thumb, glyph: its shape as text, red }]
+  const [dealer, setDealer] = useCardState('dealer', null);
+  const [status, setStatus] = useCardState('status', { text: '', ok: null });
   const [learnedJson, setLearnedJson] = useSharedSetting(SHAPES_KEY, '');
   const learned = React.useMemo(() => { try { return learnedJson ? JSON.parse(learnedJson) : {}; } catch (e) { return {}; } }, [learnedJson]);
 
@@ -78,7 +80,7 @@ export function BlackjackModule({ isActive = true }) {
   }, [answer, isActive]);
 
   const cardFrom = (img, c) => ({
-    rank: c.rank, red: c.red, glyph: c.glyph, thumb: cropUri(img, c.box),
+    rank: c.rank, red: c.red, glyph: c.glyph ? encodeShape(c.glyph.v) : '', thumb: cropUri(img, c.box),
     unsure: !c.rank || c.score < 0.6 || c.margin < 0.1
   });
 
@@ -110,7 +112,7 @@ export function BlackjackModule({ isActive = true }) {
   // a corrected rank teaches the reader that shape
   const learn = (card, rank) => {
     if (!card.glyph || card.rank === rank) return;
-    const next = { ...learned, [rank]: [encodeShape(card.glyph.v), ...(learned[rank] || [])].slice(0, 4) };
+    const next = { ...learned, [rank]: [card.glyph, ...(learned[rank] || [])].slice(0, 4) };
     setLearnedJson(JSON.stringify(next));
   };
   const setPlayerRank = (i, rank) => {
@@ -151,6 +153,7 @@ export function BlackjackModule({ isActive = true }) {
           }
           dropzone={
             <Dropzone
+              shareReading
               onImage={handleImage}
               icon="🃏"
               title={multi ? 'Drop / paste a Blackjack screenshot' : 'Click here, then paste the helper’s cards or the defuser’s screen'}

@@ -221,3 +221,13 @@ export function siAnalyzeFrames(frames, W, H) {
     notSimon: false
   };
 }
+
+/** The stages in order when every one says which it is (pasted out of order); else as they came. */
+export const inStageOrder = (list) => (list.every(e => e.stage) ? [...list].sort((a, b) => a.stage - b.stage) : list);
+
+/** Stages not in the list although a later one is ([] when some don't say which they are). */
+export function missingStages(list) {
+  if (!list.length || !list.every(e => e.stage)) return [];
+  const have = new Set(list.map(e => e.stage));
+  return Array.from({ length: Math.max(...have) }, (_, i) => i + 1).filter(n => !have.has(n));
+}

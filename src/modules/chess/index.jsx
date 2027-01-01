@@ -23,6 +23,7 @@ import { useStrikes } from '../../core/bombClock.js';
 import { strikeFlips } from '../../core/strikeRules.js';
 import { useToast } from '../../core/ToastContext.jsx';
 import { useClipboard } from '../../core/useClipboard.js';
+import { useCardState } from '../../core/room/useCardState.js';
 import { useInstance } from '../../core/InstanceContext.jsx';
 import { Dropzone } from '../../core/Dropzone.jsx';
 import { ModuleLayout } from '../../core/components/ModuleLayout.jsx';
@@ -64,15 +65,18 @@ function blunderOf(fen, list) {
   };
 }
 
+const EMPTY = Array(64).fill('');
+
 export function ChessModule({ isActive = true }) {
   const touch = useTouchScreen();
   const { copyOnDecode, setLastCopyString, setLastImage } = useAppState();
   const { showToast } = useToast();
   const { copy } = useClipboard();
 
-  const [merged, setMerged] = useState(() => Array(64).fill(''));
-  const [whiteBoard, setWhiteBoard] = useState(() => Array(64).fill(''));
-  const [blackBoard, setBlackBoard] = useState(() => Array(64).fill(''));
+  // in a room: everyone's board. Each app asks its own engine for the moves (the effect below solvePosition)
+  const [merged, setMerged] = useCardState('board', EMPTY);
+  const [whiteBoard, setWhiteBoard] = useCardState('white', EMPTY);
+  const [blackBoard, setBlackBoard] = useCardState('black', EMPTY);
   const [engineStatus, setEngineStatus] = useState('Engine offline');
   const [previewUri, setPreviewUri] = useState('');
   const [previewMeta, setPreviewMeta] = useState('');
@@ -99,7 +103,9 @@ export function ChessModule({ isActive = true }) {
     return () => { stopEngineListener(onStatus); cancelSearch(engineOwner); };
   }, []);
 
+  const asked = React.useRef(EMPTY.join()); // the position the moves shown are for
   const solvePosition = async (positionArray = merged) => {
+    asked.current = positionArray.join();
     const wKings = positionArray.filter(p => p === 'K').length;
     const bKings = positionArray.filter(p => p === 'k').length;
     if (wKings !== 1 || bKings !== 1) {
@@ -184,6 +190,16 @@ export function ChessModule({ isActive = true }) {
     }
     setEngineStatus(ready);
   };
+
+  // a teammate changed a piece (or this app came back to the room): the moves are for the old board
+  useEffect(() => {
+    if (merged.join() === asked.current) return;
+    if (merged.some(Boolean)) { solvePosition(merged); return; }
+    asked.current = merged.join();
+    cancelSearch(engineOwner);
+    setMoves({});
+    setBlunders({});
+  }, [merged]);
 
   const mergeAndSolve = (wb, bb) => {
     const nextMerged = Array(64).fill('');
@@ -279,6 +295,7 @@ export function ChessModule({ isActive = true }) {
   };
 
   const handleClear = () => {
+    asked.current = EMPTY.join();
     cancelSearch(engineOwner);
     setEngineStatus('Ready ✓');
     setMerged(Array(64).fill(''));

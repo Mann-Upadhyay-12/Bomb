@@ -1,7 +1,7 @@
 // Regression tests for the tester-reported bugs (Simon, Wire Sequences, Logic, Balance).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { siAnalyzeFrames, siReadManual, SI_POS, SI_REF } from '../src/modules/simons/simonsSolver.js';
+import { siAnalyzeFrames, siReadManual, SI_POS, SI_REF, inStageOrder, missingStages } from '../src/modules/simons/simonsSolver.js';
 import { wsReadImage } from '../src/modules/wireseq/wireseqRules.js';
 import { evaluateExpression, classify } from '../src/modules/logic/logicSolver.js';
 import { fixOcrFormulaSide, balanceEquation } from '../src/modules/balance/balanceSolver.js';
@@ -173,4 +173,15 @@ test('mines: the last safe squares are flagged as the input that solves the boar
   assert.equal(f2.solves, false);
   assert.equal(f2.allKnown, true);
   assert.deepEqual(f2.earlier, ['A2']);
+});
+
+test('simon: stages pasted out of order are put in order, and a missing one is named', () => {
+  const s = (stage, color) => ({ stage, color });
+  assert.deepEqual(inStageOrder([s(1, 'R'), s(3, 'G'), s(2, 'B')]).map(e => e.color), ['R', 'B', 'G']);
+  assert.deepEqual(missingStages([s(1, 'R'), s(3, 'G')]), [2]);
+  assert.deepEqual(missingStages([s(1, 'R'), s(2, 'G')]), []);
+  // one that doesn't say its stage (a still, added by hand): the order they came in is all there is
+  const mixed = [s(2, 'R'), s(0, 'G'), s(1, 'B')];
+  assert.deepEqual(inStageOrder(mixed), mixed);
+  assert.deepEqual(missingStages(mixed), []);
 });

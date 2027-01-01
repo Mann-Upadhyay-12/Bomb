@@ -140,17 +140,62 @@ function classify(fp, refs) {
  */
 const REF_TITLE_H = 15; // title cap height (px) in the reference screenshots
 
-function rescale(imgData, f) {
-  const src = document.createElement('canvas');
-  src.width = imgData.width; src.height = imgData.height;
-  src.getContext('2d').putImageData(imgData, 0, 0);
-  const W = Math.max(1, Math.round(imgData.width * f)), H = Math.max(1, Math.round(imgData.height * f));
-  const cv = document.createElement('canvas');
-  cv.width = W; cv.height = H;
-  const g = cv.getContext('2d', { willReadFrequently: true });
-  g.imageSmoothingQuality = 'high';
-  g.drawImage(src, 0, 0, W, H);
-  return g.getImageData(0, 0, W, H);
+/** The picture at f times its size (bilinear; each pixel averaged over its area when it gets smaller). */
+export function rescale({ data, width: w, height: h }, f) {
+  const W = Math.max(1, Math.round(w * f)), H = Math.max(1, Math.round(h * f));
+  // per output pixel: the source pixels it covers and how much of each
+  const spread = (n, N) => Array.from({ length: N }, (_, i) => {
+    const c = (i + 0.5) * n / N - 0.5, r = Math.max(1, n / N), at = [];
+    let sum = 0;
+    for (let k = Math.ceil(c - r); k <= Math.floor(c + r); k++) {
+      const v = 1 - Math.abs(k - c) / r;
+      if (v > 0) { at.push([Math.min(n - 1, Math.max(0, k)), v]); sum += v; }
+    }
+    return at.map(([k, v]) => [k, v / sum]);
+  });
+  const xs = spread(w, W), ys = spread(h, H);
+  const mid = new Float32Array(W * h * 3), out = new Uint8ClampedArray(W * H * 4);
+  for (let y = 0; y < h; y++) for (let x = 0; x < W; x++) {
+    const o = (y * W + x) * 3;
+    for (const [k, v] of xs[x]) { const i = (y * w + k) * 4; mid[o] += data[i] * v; mid[o + 1] += data[i + 1] * v; mid[o + 2] += data[i + 2] * v; }
+  }
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    let r = 0, g = 0, b = 0;
+    for (const [k, v] of ys[y]) { const i = (k * W + x) * 3; r += mid[i] * v; g += mid[i + 1] * v; b += mid[i + 2] * v; }
+    const o = (y * W + x) * 4;
+    out[o] = r; out[o + 1] = g; out[o + 2] = b; out[o + 3] = 255;
+  }
+  return { data: out, width: W, height: H };
+}
+
+const strictInk = ({ data, width: W, height: H }) => {
+  const mask = new Uint8Array(W * H);
+  for (let i = 0, p = 0; p < W * H; p++, i += 4) if (isTitleInk(data[i], data[i + 1], data[i + 2])) mask[p] = 1;
+  return mask;
+};
+
+/**
+ * Title ink in a JPEG (a phone's picture). JPEG keeps each pixel's brightness but shares its colour with
+ * the pixels around it, so the thin letters come out nearly white next to an orange haze and isTitleInk
+ * loses them: a board of 7 came back as 4, with nothing said (2027-01-01). Here a pixel is ink when it
+ * is bright and the colour AROUND it is the titles' orange.
+ */
+function softInk({ data, width: W, height: H }) {
+  const R = 3, mask = new Uint8Array(W * H);
+  const sums = (f) => { // summed-area table of f(pixel)
+    const s = new Float64Array((W + 1) * (H + 1));
+    for (let y = 0; y < H; y++) { let run = 0; for (let x = 0; x < W; x++) { run += f((y * W + x) * 4); s[(y + 1) * (W + 1) + x + 1] = s[y * (W + 1) + x + 1] + run; } }
+    return (x0, y0, x1, y1) => s[y1 * (W + 1) + x1] - s[y0 * (W + 1) + x1] - s[y1 * (W + 1) + x0] + s[y0 * (W + 1) + x0];
+  };
+  const rb = sums((i) => data[i] - data[i + 2]), rg = sums((i) => data[i] - data[i + 1]);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const i = (y * W + x) * 4;
+    if (0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2] < 128 || data[i] <= data[i + 2]) continue;
+    const x0 = Math.max(0, x - R), y0 = Math.max(0, y - R), x1 = Math.min(W, x + R + 1), y1 = Math.min(H, y + R + 1), n = (x1 - x0) * (y1 - y0);
+    const b = rb(x0, y0, x1, y1) / n, g = rg(x0, y0, x1, y1) / n;
+    if (b > 16 && b < 105 && g > 4 && g < 0.62 * b) mask[y * W + x] = 1;
+  }
+  return mask;
 }
 
 // A bomb with batteries has a red board (red frame, dark red between the cards) instead of a grey one.
@@ -256,24 +301,30 @@ function recoverDimmedTitles(imgData, kept, titleH, refs) {
       const pw = px1 - px0 + 1, ph = py1 - py0 + 1;
       if (pw <= 0 || ph <= 0) continue;
 
-      const pmask = new Uint8Array(pw * ph);
-      for (let y = 0; y < ph; y++) {
-        for (let x = 0; x < pw; x++) {
-          const i = ((py0 + y) * W + (px0 + x)) * 4;
-          if (isDimTitleInk(data[i], data[i + 1], data[i + 2])) pmask[y * pw + x] = 1;
-        }
-      }
-      const cands = mergeLines(letterBoxes(pmask, pw, ph)).filter(l => {
-        const bw = l.x1 - l.x0 + 1, bh = l.y1 - l.y0 + 1;
-        return bw > bh * 2.0 && bh > titleH * 0.72 && bh < titleH * 1.5;
-      });
-      if (!cands.length) continue;
+      // by colour; and for a JPEG, which smears the colour of such thin dim letters (softInk), by
+      // brightness: clearly above the card behind them
+      const at = (x, y) => ((py0 + y) * W + (px0 + x)) * 4;
+      const lum = (i) => 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+      const lums = [];
+      for (let y = 0; y < ph; y++) for (let x = 0; x < pw; x++) lums.push(lum(at(x, y)));
+      lums.sort((a, b) => a - b);
+      const card = lums[lums.length >> 1], ink = lums[Math.floor(lums.length * 0.98)];
+      const tests = [(i) => isDimTitleInk(data[i], data[i + 1], data[i + 2])];
+      if (ink - card >= 20 && card < 60) tests.push((i) => lum(i) > card + 0.45 * (ink - card));
 
       let best = null;
-      for (const cand of cands) {
-        const fp = fingerprint(pmask, pw, cand);
-        const c = classify(fp, refs);
-        if (!best || c.score > best.c.score) best = { cand, fp, c };
+      for (const test of tests) {
+        const pmask = new Uint8Array(pw * ph);
+        for (let y = 0; y < ph; y++) for (let x = 0; x < pw; x++) if (test(at(x, y))) pmask[y * pw + x] = 1;
+        const cands = mergeLines(letterBoxes(pmask, pw, ph)).filter(l => {
+          const bw = l.x1 - l.x0 + 1, bh = l.y1 - l.y0 + 1;
+          return bw > bh * 2.0 && bh > titleH * 0.72 && bh < titleH * 1.5;
+        });
+        for (const cand of cands) {
+          const fp = fingerprint(pmask, pw, cand);
+          const c = classify(fp, refs);
+          if (!best || c.score > best.c.score) best = { cand, fp, c };
+        }
       }
       if (!best || best.c.score < 0.45) continue;
 
@@ -303,12 +354,19 @@ function recoverDimmedTitles(imgData, kept, titleH, refs) {
   return [...kept, ...extra].sort((a, b) => a.row - b.row || (a.box.x0 + a.box.x1) - (b.box.x0 + b.box.x1));
 }
 
-export function readBoard(imgData, { refs = REFS, pass = 0 } = {}) {
-  const { data, width: W, height: H } = imgData;
-  const mask = new Uint8Array(W * H);
-  for (let i = 0, p = 0; p < W * H; p++, i += 4) {
-    if (isTitleInk(data[i], data[i + 1], data[i + 2])) mask[p] = 1;
-  }
+/** How well a reading went: each title counts for how clearly it was read. */
+const readingWorth = ({ titles }) => titles.reduce((s, t) => s + (t.name ? Math.max(0, t.score - 0.4) * (t.unsure ? 0.5 : 1) : 0), 0);
+
+export function readBoard(imgData, opts = {}) {
+  const strict = readWith(imgData, strictInk, opts);
+  if (opts.refs && !opts.refs.length) return strict;
+  const soft = readWith(imgData, softInk, opts);
+  return readingWorth(soft) > readingWorth(strict) + 0.25 ? soft : strict;
+}
+
+/** inkOf: strictInk or softInk */
+function readWith(imgData, inkOf, { refs = REFS, pass = 0 } = {}, mask = inkOf(imgData)) {
+  const { width: W, height: H } = imgData;
   // letters leave gaps in their box (a title fills 37-60 % of it): a full box is a block of colour. Queens'
   // orange squares are the titles' very colour, and rows of them, taller than the titles, set the size a
   // title must have: every real title was then too small (a whole-bomb picture read as "QUEENS / COMPLEX
@@ -329,7 +387,13 @@ export function readBoard(imgData, { refs = REFS, pass = 0 } = {}) {
   // fingerprints only compare well at the reference size: rescale the screenshot once so titles match it
   if (pass === 0) {
     const f = REF_TITLE_H / titleH;
-    if (f < 0.85 || f > 1.15) return readBoard(rescale(imgData, f), { refs, pass: 1 });
+    if ((f < 0.85 || f > 1.15) && f > 0.3 && f < 3) {
+      const r = readWith(rescale(imgData, f), inkOf, { refs, pass: 1 });
+      const back = (b) => ({ ...b, x0: Math.round(b.x0 / f), x1: Math.round(b.x1 / f), y0: Math.round(b.y0 / f), y1: Math.round(b.y1 / f) });
+      const resized = { titles: r.titles.map(t => ({ ...t, box: back(t.box) })) }; // places on the picture that was given
+      const asItIs = readWith(imgData, inkOf, { refs, pass: 1 }, mask);
+      return readingWorth(asItIs) > readingWorth(resized) ? asItIs : resized;
+    }
   }
 
   // board order: rows (by title y), then columns

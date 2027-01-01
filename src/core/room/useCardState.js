@@ -244,6 +244,26 @@ export function useCardState(name, initial) {
 }
 
 /**
+ * useCardState for something set by hand about something else that can change: a count corrected on these
+ * grids, a row decided in this table. `of` says what it was set for (textId); once that changes, the value
+ * is `initial` again. Not an effect that resets it: an effect also runs when a teammate opens the card,
+ * and wiped everyone's corrections there (2027-01-01).
+ */
+export function useCardStateFor(name, of, initial) {
+  const [kept, setKept] = useCardState(name, null);
+  const ours = (k) => (k && k.of === of ? k.v : initial);
+  const set = useCallback((next) => setKept((k) => ({ of, v: typeof next === 'function' ? next(ours(k)) : next })), [of, setKept]);
+  return [ours(kept), set];
+}
+
+/** A short id of a text, the same in every app (FNV-1a). */
+export function textId(text) {
+  let h = 2166136261;
+  for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 16777619);
+  return (h >>> 0).toString(36);
+}
+
+/**
  * A card's value changed in this app (useCardState's setter). In a room it's the room's value now, and
  * it goes to the room: with the card's reading when one is on (all at once), else when a person made
  * the change. person: defaults to "a user input event is being handled".

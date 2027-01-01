@@ -353,7 +353,8 @@ function flushWaiting() {
 }
 
 /** Sends a picture this card took to the room. reading: its reading is shared (the card's values follow
- *  in one write); false for one taken before the room was in (it was read alone: the teammates read it). */
+ *  in one write); false for one taken before the room was in (it was read alone: the teammates read it).
+ *  → the picture's id */
 function share(z, source, blob, reading = z.shared) {
   const id = newId();
   z.taken.add(id);
@@ -362,7 +363,7 @@ function share(z, source, blob, reading = z.shared) {
   z.onFrom(null);
   endIncoming(z.key); // this app's own picture is the newest now
   // shared: what this app reads from it goes to the room in one write (useCardState.js)
-  if (reading) { z.reading = id; cardState.startReading(z.module, z.card, id); }
+  if (reading) { z.reading.add(id); cardState.startReading(z.module, z.card, id); }
   const fields = { module: z.module, card: z.card, zone: z.zone, id };
   const added = { id, zone: z.zone, from: myId(), at: Date.now() };
   // one card's pictures go to the server one after another: two sent side by side (a table and its
@@ -371,52 +372,52 @@ function share(z, source, blob, reading = z.shared) {
   if (source.type === 'url' && /^https:\/\//i.test(source.url || '')) {
     const fast = { t: 'card', key: z.key, added: { ...added, kind: 'link', url: source.url } };
     roomWrite('card', { ...fields, url: source.url }, null, fast, lane).catch(() => {});
-    return;
+    return id;
   }
   const file = blob instanceof Blob ? blob : source.file;
-  if (!(file instanceof Blob)) return;
-  if (!PICTURE_TYPES.includes(file.type) || file.size > MAX_PICTURE_BYTES) return; // the room keeps going without it
+  if (!(file instanceof Blob)) return id;
+  if (!PICTURE_TYPES.includes(file.type) || file.size > MAX_PICTURE_BYTES) return id; // the room keeps going without it
   const form = new FormData();
   form.set('image', file, file.name || 'picture');
   // shared: the live channel only says a picture is coming (the reading follows); the server keeps it
-  if (reading) { roomWrite('picture', fields, form, { t: 'card', key: z.key, added: { ...added, kind: 'pic', type: file.type } }, lane).catch(() => {}); return; }
-  if (file.size > FAST_PIC_BYTES) { roomWrite('picture', fields, form, null, lane).catch(() => {}); return; }
+  if (reading) { roomWrite('picture', fields, form, { t: 'card', key: z.key, added: { ...added, kind: 'pic', type: file.type } }, lane).catch(() => {}); return id; }
+  if (file.size > FAST_PIC_BYTES) { roomWrite('picture', fields, form, null, lane).catch(() => {}); return id; }
   base64Of(file)
     .then((data) => ({ t: 'card', key: z.key, added: { ...added, kind: 'pic', type: file.type, data } }), () => null)
     .then((fast) => roomWrite('picture', fields, form, fast, lane))
     .catch(() => {});
+  return id;
 }
 
 /**
  * Dropzone.jsx calls this when it mounts. load(src, done) loads a picture as if it was pasted, but
  * without sending it back to the room. onFrom(discordId) says whose picture the card shows.
  * shared: the card's reading is shared (only the app that took a picture reads it).
- * → { took(source, blob), readDone(), where, detach() }
+ * → { took(source, blob) → the picture's id, readDone(ids), where, detach() }
  */
 export function attachCardZone(el, load, onFrom = () => {}, { shared = false } = {}) {
   const where = whereIs(el);
   if (!where) return { took() {}, readDone() {}, where: null, detach() {} };
-  const z = { ...where, load, onFrom, shared, taken: new Set(), chain: Promise.resolve(), alive: true, from: null, reading: null };
+  const z = { ...where, load, onFrom, shared, taken: new Set(), chain: Promise.resolve(), alive: true, from: null, reading: new Set() };
   zones.add(z);
   feed(z);
   return {
     where: { key: z.key, zone: z.zone },
-    /** This card took a picture here: share it with the room. */
+    /** This card took a picture here: share it with the room. → its id, for readDone (null: no room) */
     took(source, blob) {
-      if (!source) return;
+      if (!source) return null;
       if (!inRoom()) {
         // a room on its way (a reload, a join): this picture goes to it once it's in
         if (roomExpected()) waiting.push({ z, source, blob, at: Date.now() });
-        return;
+        return null;
       }
-      share(z, source, blob);
+      return share(z, source, blob);
     },
-    /** The module has read the picture it took (its onImage is done): the reading goes to the room. */
-    readDone() {
-      if (!z.reading) return;
-      const id = z.reading;
-      z.reading = null;
-      cardState.endReading(z.module, z.card, id);
+    /** The module has read the pictures it took (its onImage / onFiles is done): the reading goes to the
+     *  room. Each paste ends its own pictures: with one id kept for the card, several files dropped at once
+     *  (or a second paste during the first) left the others "being read", and the room waited 30 s. */
+    readDone(ids = [...z.reading]) {
+      for (const id of ids) if (z.reading.delete(id)) cardState.endReading(z.module, z.card, id);
     },
     detach() { z.alive = false; zones.delete(z); },
   };

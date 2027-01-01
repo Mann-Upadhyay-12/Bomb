@@ -233,6 +233,32 @@ const zoneEl = (module, card = 0) => {
   return el;
 };
 
+test('shared reading: several files at once, and a paste during another, go to the room as soon as they are read', async () => {
+  const zone = cards.attachCardZone(zoneEl('simons', 2), (src, done) => done(true), () => {}, { shared: true });
+  const take = (n) => { const file = new File([new Uint8Array(900 + n)], `stage${n}.png`, { type: 'image/png' }); return zone.took({ type: 'file', file }, file); };
+  const puts = () => live.sent.filter((m) => m.t === 'puts' && m.key === 'card:simons:2');
+  live.sent.length = 0;
+  const three = [take(1), take(2), take(3)];
+  assert.equal(new Set(three).size, 3);
+  cardState.writeCardValue('simons', 2, 'entries', ['R', 'G', 'B'], false);
+  zone.readDone(three);
+  await wait(10);
+  assert.equal(puts().length, 1); // not 30 s later
+  assert.deepEqual(puts()[0].items.map((it) => it.value), [['R', 'G', 'B'], three[2]]);
+  // a second paste while the first is still read: the first one done doesn't end the second's reading
+  live.sent.length = 0;
+  const a = take(4), b = take(5);
+  cardState.writeCardValue('simons', 2, 'entries', ['R', 'G', 'B', 'Y'], false);
+  zone.readDone([a]);
+  await wait(10);
+  assert.equal(puts().length, 0);
+  cardState.writeCardValue('simons', 2, 'entries', ['R', 'G', 'B', 'Y', 'R'], false);
+  zone.readDone([b]);
+  await wait(10);
+  assert.deepEqual(puts().map((m) => m.items.map((it) => it.value)), [[['R', 'G', 'B', 'Y', 'R'], b]]);
+  zone.detach();
+});
+
 test('shared reading, the app that took the picture: the live channel says a picture is coming (no bytes), then the reading in one message', async () => {
   const loads = [];
   const zone = cards.attachCardZone(zoneEl('cube'), (src, done) => { loads.push(src); done(true); }, () => {}, { shared: true });

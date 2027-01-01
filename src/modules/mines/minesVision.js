@@ -2,6 +2,7 @@
 
 import { MINES_ROWS, MINES_COLS } from './minesSolver.js';
 import { getWorkCanvas, getWorkContext } from '../../utils/canvas.js';
+import { cropScaled, CARD_SIZE } from '../../core/level/boardCards.js';
 
 /** Hue in degrees (0–359) of an RGB colour; 0 for a grey. */
 function hueOf(r, g, b) {
@@ -47,7 +48,13 @@ export function parseMinesBoardFromImage(img) {
   const ctx = getWorkContext();
   ctx.clearRect(0, 0, w, h);
   ctx.drawImage(img, 0, 0, w, h);
-  const data = ctx.getImageData(0, 0, w, h).data;
+  let data = ctx.getImageData(0, 0, w, h).data;
+  // the numbers' sizes below are for the game's 440 px: an enlarged or a phone's smaller picture is read at
+  // that size (a board at 1.5× came out a row off, full of 1s, 2027-01-01)
+  if (w !== CARD_SIZE && Math.abs(w - h) < 0.04 * w) {
+    data = cropScaled({ data, width: w, height: h }, { x: 0, y: 0, size: (w + h) / 2 }).data;
+    w = h = CARD_SIZE;
+  }
 
   let minX = 33 * (w / 440), maxX = 409 * (w / 440), minY = 73 * (h / 440), maxY = 409 * (h / 440);
   if (w !== h || w > 600) {
@@ -182,7 +189,20 @@ export function parseMinesBoardFromImage(img) {
       if (v > maxV) { maxV = v; winner = parseInt(k, 10); }
     }
     if (maxV < 8) return 0;
-    if (winner === 3 || winner === 5) return warmDigit(strong, winner);
+    if (winner === 3 || winner === 5) {
+      // the game draws a digit in one flat colour, which tells them apart. A JPEG smears it, and darkens the
+      // 3's red to the 5's: then by shape, in the digit's upper part a 5's stroke is on the left, a 3's right
+      const mid = strong.slice().sort((p, q) => (p.pr + p.pg + p.pb) - (q.pr + q.pg + q.pb))[strong.length >> 1];
+      const flat = mid ? strong.filter(p => Math.abs(p.pr - mid.pr) + Math.abs(p.pg - mid.pg) + Math.abs(p.pb - mid.pb) <= 6).length : 0;
+      if (flat >= strong.length * 0.5) return warmDigit(strong, winner);
+      let l = 0, rt = 0;
+      for (const p of strong) {
+        const fy = (p.py - minPY) / charH, fx = (p.px - minPX) / charW;
+        if (fy > 0.2 && fy < 0.45) { if (fx < 0.36) l++; else if (fx > 0.64) rt++; }
+      }
+      if (Math.max(l, rt) >= 4 && Math.max(l, rt) > 2 * Math.min(l, rt)) return l > rt ? 5 : 3;
+      return warmDigit(strong, winner);
+    }
     return winner;
   }
 

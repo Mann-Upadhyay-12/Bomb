@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect } from 'react';
 import { MINES_ROWS, MINES_COLS, MINES_TOTAL, solveMinesGrid, finishCheck, sameMinesBoard } from './minesSolver.js';
 import { parseMinesBoardFromImage } from './minesVision.js';
 import { useAppState } from '../../core/AppStateContext.jsx';
@@ -6,6 +6,8 @@ import { useStrikes } from '../../core/bombClock.js';
 import { MAX_STRIKES } from '../../core/strikeRules.js';
 import { useToast } from '../../core/ToastContext.jsx';
 import { useClipboard } from '../../core/useClipboard.js';
+import { useAnswerGate } from '../../core/useAnswerGate.js';
+import { useCardState } from '../../core/room/useCardState.js';
 import { Dropzone } from '../../core/Dropzone.jsx';
 import { ModuleLayout } from '../../core/components/ModuleLayout.jsx';
 import { ModuleInput } from '../../core/components/ModuleInput.jsx';
@@ -15,23 +17,50 @@ import { CopyLines } from '../../core/components/CopyLines.jsx';
 import { WorkingPanel } from '../../core/components/WorkingPanel.jsx';
 import { MinesWorking } from './working.jsx';
 
+const nameAt = (i) => String.fromCharCode(65 + (i % MINES_COLS)) + (Math.floor(i / MINES_COLS) + 1);
+const textOf = (grid) => grid.map(row => row.map(c => String(c.state)).join('')).join('');
+const gridOf = (text) => Array.from({ length: MINES_ROWS }, (_, r) => Array.from({ length: MINES_COLS }, (_, c) => {
+  const ch = text[r * MINES_COLS + c] || '#';
+  return { r, c, name: nameAt(r * MINES_COLS + c), state: /\d/.test(ch) ? Number(ch) : ch, isSafe: false, isMine: false };
+}));
+const bySquare = (a, b) => a[0].localeCompare(b[0]) || Number(a.slice(1)) - Number(b.slice(1));
+
 export function MinesModule({ isActive = true }) {
   const { copyOnDecode, setLastCopyString, setLastImage } = useAppState();
   const { showToast } = useToast();
   const { copy } = useClipboard();
 
-  const [gridData, setGridData] = useState([]);
-  const [iteration, setIteration] = useState(0);
-  const [prevSafeSet, setPrevSafeSet] = useState(new Set());
-  const [currentSafeSet, setCurrentSafeSet] = useState(new Set());
-  const [countInfo, setCountInfo] = useState(null); // what the mine total decided: { countOk, byCount }
+  // In a room these are everyone's: only the app that took a picture reads it (shareReading), and a square
+  // fixed by hand is fixed for all. The rest (safe squares, mines) is worked out from them.
+  const [board, setBoard] = useCardState('board', ''); // the 80 squares in reading order: # F 0–8
+  const [known, setKnown] = useCardState('known', []); // safe squares of this board's earlier pictures
+  const [iteration, setIteration] = useCardState('round', 0);
   const [previewUri, setPreviewUri] = useState('');
   const [previewMeta, setPreviewMeta] = useState('');
 
   // Strikes make every number too high by that many. The picture keeps the count it was taken under:
   // after a new strike the numbers on it are still the old ones, until a new picture comes.
   const strikes = useStrikes();
-  const [tooHigh, setTooHigh] = useState(0);
+  const [tooHigh, setTooHigh] = useCardState('tooHigh', 0);
+
+  // the game always hides the same number of mines: that settles end-of-board 50/50s the numbers can't
+  const { gridData, safeList, countInfo } = React.useMemo(() => {
+    if (!board) return { gridData: [], safeList: [], countInfo: null };
+    const grid = gridOf(board);
+    const r = solveMinesGrid(grid, { totalMines: MINES_TOTAL, tooHigh });
+    return { gridData: grid, safeList: r.safeList, countInfo: { countOk: r.countOk, byCount: r.byCount } };
+  }, [board, tooHigh]);
+  const prevSafeSet = React.useMemo(() => new Set(known), [known]);
+  const currentSafeSet = React.useMemo(() => new Set(safeList.filter(n => !prevSafeSet.has(n)).sort(bySquare)), [safeList, prevSafeSet]);
+
+  const copyString = [...currentSafeSet].join(' ');
+  const answerChanged = useAnswerGate();
+  useEffect(() => {
+    const fresh = answerChanged(copyString);
+    if (!isActive) return;
+    setLastCopyString(copyString);
+    if (copyOnDecode && fresh && copyString) copy(copyString);
+  }, [copyString, isActive]);
 
   // Process image when supplied
   const handleImage = (img, dataUri, fileBlob) => {
@@ -39,120 +68,49 @@ export function MinesModule({ isActive = true }) {
     setPreviewMeta(`${img.naturalWidth}×${img.naturalHeight} px source`);
     setLastImage(img, fileBlob);
 
-    const parsedGrid = parseMinesBoardFromImage(img);
-    let nextPrev = new Set(prevSafeSet);
+    const parsed = parseMinesBoardFromImage(img);
     // a new bomb's board starts over: the last board's safe squares used to be left out of its answer
-    let nextIter = sameMinesBoard(gridData, parsedGrid) ? iteration : 0;
-
-    if (nextIter === 0) {
-      nextIter = 1;
-      nextPrev.clear();
-    } else {
-      currentSafeSet.forEach(s => nextPrev.add(s));
-      nextIter++;
-    }
-
+    const same = iteration > 0 && sameMinesBoard(gridData, parsed);
+    setKnown(same ? [...new Set([...known, ...currentSafeSet])] : []);
+    setIteration(same ? iteration + 1 : 1);
     setTooHigh(strikes);
-    runSolve(parsedGrid, nextPrev, nextIter, strikes);
-  };
-
-  const runSolve = (grid, prevSet, currentIter, high = tooHigh) => {
-    if (!grid || !grid.length) return;
-    // the game always hides the same number of mines: that settles end-of-board 50/50s the numbers can't
-    const { safeList, countOk, byCount } = solveMinesGrid(grid, { totalMines: MINES_TOTAL, tooHigh: high });
-
-    const newSafeList = safeList.filter(n => !prevSet.has(n));
-    newSafeList.sort((a, b) => {
-      const ca = a[0], cb = b[0], ra = parseInt(a.slice(1)), rb = parseInt(b.slice(1));
-      return ca !== cb ? ca.localeCompare(cb) : ra - rb;
-    });
-
-    const newSet = new Set(newSafeList);
-    setGridData([...grid]);
-    setPrevSafeSet(prevSet);
-    setCurrentSafeSet(newSet);
-    setCountInfo({ countOk, byCount });
-    setIteration(currentIter);
-
-    if (isActive) {
-      const copyString = newSafeList.join(' ');
-      setLastCopyString(copyString);
-
-      if (copyOnDecode && copyString) {
-        copy(copyString);
-      }
-    }
+    setBoard(textOf(parsed));
   };
 
   // the numbers on this picture are `n` too high after all (it was taken before / after the strike)
-  const changeTooHigh = (n) => {
-    setTooHigh(n);
-    runSolve(gridData.map(row => row.map(cell => ({ ...cell }))), prevSafeSet, iteration || 1, n);
-  };
+  const changeTooHigh = (n) => setTooHigh(n);
 
   // Reset actions
   const resetRound = (clearBoard = false) => {
+    setKnown([]);
     if (clearBoard) {
-      setGridData([]);
+      setBoard('');
       setIteration(0);
-      setPrevSafeSet(new Set());
-      setCurrentSafeSet(new Set());
-      setCountInfo(null);
       setPreviewUri('');
       setPreviewMeta('');
       setLastImage(null, null);
-      setLastCopyString('');
       showToast('BOARD & HISTORY CLEARED ✓');
     } else {
-      if (gridData.length > 0) {
-        const clearedPrev = new Set();
-        setIteration(1);
-        runSolve(gridData, clearedPrev, 1);
-        showToast('ROUND RESET — HISTORY CLEARED ✓');
-      } else {
-        setIteration(0);
-        setPrevSafeSet(new Set());
-        setCurrentSafeSet(new Set());
-        setLastCopyString('');
-        showToast('HISTORY CLEARED ✓');
-      }
+      setIteration(board ? 1 : 0);
+      showToast(board ? 'ROUND RESET — HISTORY CLEARED ✓' : 'HISTORY CLEARED ✓');
     }
   };
 
   // Sample Mines board
   const handleSample = () => {
-    const sampleBoard = Array.from({ length: MINES_ROWS }, (_, r) =>
-      Array.from({ length: MINES_COLS }, (_, c) => ({
-        r,
-        c,
-        name: String.fromCharCode(65 + c) + (r + 1),
-        state: '#',
-        isSafe: false,
-        isMine: false
-      }))
-    );
-    sampleBoard[3][3].state = 0;
-    sampleBoard[3][4].state = 1;
-    sampleBoard[3][5].state = 1;
-    sampleBoard[4][3].state = 1;
-    sampleBoard[4][4].state = 1;
-    sampleBoard[4][5].state = 2;
-    sampleBoard[2][3].state = 0;
-    sampleBoard[2][4].state = 0;
-    sampleBoard[2][5].state = 1;
+    const rows = Array.from({ length: MINES_ROWS }, () => '#'.repeat(MINES_COLS));
+    rows[2] = '###001####'; rows[3] = '###011####'; rows[4] = '###112####';
+    setKnown([]);
     setIteration(1);
     setTooHigh(0);
-    runSolve(sampleBoard, new Set(), 1, 0);
+    setBoard(rows.join(''));
     showToast('SAMPLE MINES GRID LOADED ✓');
   };
 
   // Cell cycling
   const handleCellClick = (r, c) => {
-    const cycle = ['#', 'F', 0, 1, 2, 3, 4, 5, 6, 7, 8];
-    const newGrid = gridData.map(row => row.map(cell => ({ ...cell })));
-    const cell = newGrid[r][c];
-    cell.state = cycle[(cycle.indexOf(cell.state) + 1) % cycle.length];
-    runSolve(newGrid, prevSafeSet, iteration || 1);
+    const cycle = '#F012345678', at = r * MINES_COLS + c;
+    setBoard(board.slice(0, at) + cycle[(cycle.indexOf(board[at]) + 1) % cycle.length] + board.slice(at + 1));
   };
 
   // Copy all current safe
@@ -228,6 +186,7 @@ export function MinesModule({ isActive = true }) {
         <ModuleInput
           dropzone={
             <Dropzone
+              shareReading
               onImage={handleImage}
               icon="💣 🚩 1 2 3"
               title="Click here, then paste an image"

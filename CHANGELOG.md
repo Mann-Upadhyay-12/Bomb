@@ -4,6 +4,31 @@ Newest first. Dates are when the work was committed. Both games also show a shor
 players under About → CHANGELOG: Heist's in `src/heist/heistMarkup.html` (its v1.27 is this
 session's), the bomb app's in `src/core/bombChangelog.js`. Add a line there when a change ships.
 
+## 2027-01-01 — Pictures that aren't the game's own PNG; the last hand changes in rooms
+
+Every module's reader was run on its fixtures resized (×0.6 to ×2), saved as JPEG, cropped and with a margin of Discord around
+them. What was read wrong with nothing said is now read right or refused. Tests: `tests/pictureSizes.test.js`.
+
+- New `core/level/cardFrame.js`: a module's card is found by its title and light border and cut out of the picture before its
+  reader sees it (`pictureCheck.js` `framed` / `framedFile`, used by `Dropzone.jsx`, for teammates' pictures too). Nothing is
+  resized. A manual loses its margin only when the margin isn't one of the game's own page colours. GIFs are left alone.
+- Whole-bomb pictures: a JPEG shares colour among neighbouring pixels, so the exact orange of the titles was gone and modules went
+  missing (7 → 4) or the board wasn't recognised. `readBoard` also tries a soft colour test, and a board of another size is scaled
+  to the normal title size first (wrong names below about 420 px).
+- Mines: pictures of another size are brought to 440 px (10 of 16 variants were wrong). 3 and 5 are told apart by their flat colour,
+  and by shape when a JPEG has smeared it.
+- Hangman counted blanks wrong in a JPEG (9 → 8) and Pipes saw 7 rows: both check that the row / grid is even and refuse otherwise.
+- Piano: a small treble clef was read as bass. Symbols: ☆ counted as ¿ / Ѣ in a grid slightly under size; the helper grids use the
+  keypad's patterns now and the hand-drawn ones are gone. Wires: a black wire's shine in an enlarged picture.
+- Rooms: hand changes are shared in Chess, Mines, Blackjack, Simon and Symbols (puzzle, buttons, ± counts). Mines, Blackjack and Simon
+  also `shareReading`.
+- Symbols and Batteries reset hand corrections in an effect, which also ran when a teammate opened the card: two players could see
+  different answers. `useCardStateFor` keeps a correction with what it was made for instead; Complex Wires' switches use it too.
+- Several files dropped at once, or a second paste while the first was read, reached the teammates up to 30 s late
+  (`roomCards.js` kept one picture id per card as "being read"). Each paste ends its own pictures now.
+- Simon: stages that say their number are put in order, and a missing one is named.
+- Still per device: cells corrected by hand in the Symbols grids themselves.
+
 ## 2027-01-01 — Rooms and manuals, from a game that went wrong
 
 Checked with two players in two real browsers against the real `api/room.js` (fake database), with the game's own pictures.
@@ -19,7 +44,6 @@ Checked with two players in two real browsers against the real `api/room.js` (fa
   Diagram, Circuit, Limbo, Wires, Wire Placement, Pipes, Astrology. After a join or reload, the replayed pictures no longer undo what
   was set by hand after them.
 - Complex Wires' letters: likeness is the share of cells that agree, plus a margin to the runner-up. C and S could never reach "sure".
-- Still per device: Chess, Mines, Blackjack, Simon's list, and hand corrections to the Symbols grids (their pictures are shared).
 
 ## 2027-01-01 — Balance: small and tightly cropped pictures
 

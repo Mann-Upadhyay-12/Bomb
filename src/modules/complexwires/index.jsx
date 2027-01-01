@@ -21,7 +21,7 @@ import { WorkingPanel } from '../../core/components/WorkingPanel.jsx';
 import { ComplexWiresWorking } from './working.jsx';
 import { Dropzone } from '../../core/Dropzone.jsx';
 import { cwReadDiagramImage, cwReadWiresImage } from './complexwiresVision.js';
-import { useCardState } from '../../core/room/useCardState.js';
+import { useCardState, useCardStateFor } from '../../core/room/useCardState.js';
 
 const CW_PRESET_NAMES = { preset1: 'Preset 1', preset2: 'Preset 2', preset3: 'Preset 3', preset4: 'Preset 4' };
 const blankWires = () => Array.from({ length: 6 }, () => ({ active: true, color: 'white', star: false, led: false }));
@@ -36,7 +36,6 @@ export function ComplexWiresModule({ isActive = true }) {
   // a tap here shows on every teammate's Complex Wires. What a picture reads stays in each app (every
   // app reads the same mirrored picture), and EVEN/ODD follows the shared serial in each app
   const [rules, setRules] = useCardState('rules', () => ({ ...CW_PRESETS.preset1 }));
-  const [edge, setEdge] = useCardState('edge', { even: false, needy: false, gte5: true });
   const [wires, setWires] = useCardState('wires', blankWires);
   // the rule letters a diagram picture left unsure, and what the last picture said: the card's (an array
   // in the room: plain data), so the teammates see them too (only the app that took the picture reads it)
@@ -56,19 +55,17 @@ export function ComplexWiresModule({ isActive = true }) {
     setReadStatus({ text: `Loaded ${CW_PRESET_NAMES[k]}.`, ok: true });
   };
 
-  // The serial (here or in the top bar) sets EVEN/ODD from its last digit
+  // The serial (here or in the top bar) sets EVEN/ODD from its last digit; a tap changes it for this serial
   const lastDigit = serialLastDigit(serial);
-  React.useEffect(() => {
-    if (lastDigit !== null) setEdge(prev => ({ ...prev, even: lastDigit % 2 === 0 }));
-  }, [lastDigit]);
+  const [even, setEven] = useCardStateFor('even', String(lastDigit), lastDigit !== null && lastDigit % 2 === 0);
 
   // The open level knows whether the bomb has a needy module and how many modules there are (they used to
   // stay at "no needy, 5 or more" until set by hand). A tap still changes them
   const counts = levelModuleCounts(useLevel());
   const needy = counts ? counts.needy > 0 : null, gte5 = counts ? counts.total >= 5 : null;
-  React.useEffect(() => {
-    if (needy !== null) setEdge(prev => ({ ...prev, needy, gte5 }));
-  }, [needy, gte5]);
+  const [bomb, setBomb] = useCardStateFor('bomb', `${needy} ${gte5}`, { needy: needy === true, gte5: gte5 !== false });
+  const edge = { even, ...bomb };
+  const setEdge = (e) => { setEven(e.even); setBomb({ needy: e.needy, gte5: e.gte5 }); };
 
   // Wide image = Venn rule diagram, tall/square = wires panel (same heuristic as the original)
   const handleImage = (img, dataUri, fileBlob) => {
