@@ -9,6 +9,7 @@
 //   - the Vigilante's shot is Basic: it kills the Mafioso or a Vampire, not the Godfather (so they have Basic defense)
 //     and not the holder of the book. The Veteran's alert and the Jailor's execution are Unstoppable
 //   - an execution can be role blocked
+//   - the Mafia's and the Serial Killer's kills are stronger than Basic (so Powerful), but can't kill each other
 //   - a Pirate's duel: each side picks one of three, and the Pirate wins if both picked the same place
 //   - controlled, hexed and poisoned players are told
 //
@@ -59,7 +60,7 @@ export const ROLES = [
     card: 'Each night you may heal one person, giving them Powerful defense for that night. You may heal yourself only once per game.',
     goal: TOWN_GOAL,
     how: [
-      'Powerful defense stops Basic and Powerful attacks: nearly everything.',
+      'Powerful defense stops Basic and Powerful attacks. That includes the Mafia\'s kill and the [[serial-killer]]\'s.',
       'It does not stop **Unstoppable** ones: the [[arsonist]]\'s fire and the [[hex-master]]\'s final hex.',
       'A healed player also isn\'t turned into a [[vampire]], and is cured of the [[poisoner]]\'s poison (unless the Poisoner has the Necronomicon).',
       'You can\'t heal a [[mayor]] who has revealed.',
@@ -256,11 +257,13 @@ export const ROLES = [
       'You choose the target. The [[mafioso]] makes the visit while they are alive, and you do it after that.',
       'The [[sheriff]] always sees you as innocent.',
       'You have Basic defense, so a [[vigilante]]\'s shot doesn\'t kill you.',
+      'The Mafia\'s kill is **Powerful**: only a heal or a [[guardian-angel]] stops it. It never kills the [[serial-killer]], though.',
     ],
     play: [
       'Remove the ones who can find you. The Sheriff can\'t, but an [[investigator]] or a [[lookout]] can.',
       'Let the [[mafioso]] take the risks. They are the one a [[lookout]] sees and a [[veteran]] kills.',
       'You can be the public face of the team. Invite the Sheriff to check you, and use the result to lead votes.',
+      'Get the [[serial-killer]] voted out. You can\'t kill them at night, so don\'t waste a kill trying.',
       'Agree the target with the [[janitor]], or the clean is wasted.',
       'Kill a revealed [[mayor]] quickly. Doctors can\'t heal them.',
     ],
@@ -278,6 +281,7 @@ export const ROLES = [
     goal: MAFIA_GOAL,
     how: [
       'You make the kill, so you are the one who visits.',
+      'It is a **Powerful** attack, but it doesn\'t kill the [[serial-killer]].',
       'The Godfather\'s choice beats yours. If they die, you are promoted.',
       'The [[sheriff]] sees you as Mafia.',
     ],
@@ -624,7 +628,8 @@ export const ROLES = [
     card: 'Each night you may attack one person. You have Basic defense and you kill anyone who role blocks you. You win when nothing can stop you.',
     goal: 'Live to see everyone else dead. You win once no one is left who could stand against you.',
     how: [
-      'One attack a night, from Night 1.',
+      'One attack a night, from Night 1. It is **Powerful**, so Basic defense doesn\'t stop it.',
+      'You and the Mafia can\'t kill each other at night.',
       'You always have Basic defense, so Basic attacks on you fail.',
       'Role blocking you gets the blocker killed.',
       'The [[sheriff]] can find you.',
@@ -633,11 +638,11 @@ export const ROLES = [
       'Kill the [[sheriff]] early. They are the role most likely to name you.',
       'Let the Mafia take the blame. Two deaths in a night look like their work and someone else\'s, so stay out of that talk.',
       'Your real enemy is the vote. Have a Town claim with a believable story for each night.',
-      'Don\'t wipe out the Town too early. You want them to vote out the Mafia and Coven for you.',
+      'Don\'t wipe out the Town too early. You can\'t kill the Mafia yourself, so you need the Town\'s votes to get rid of them.',
     ],
     against: [
       'More than one death a night usually means a second killer. Tell the [[sheriff]] to look for it.',
-      'Don\'t send the [[escort]]. Use the [[jailor]] or the vote.',
+      'Don\'t send the [[escort]] or count on the [[vigilante]]. Use the [[jailor]] or the vote.',
       'If an Escort dies, read who they blocked.',
     ],
   },
@@ -734,12 +739,13 @@ export const ROLES = [
     goal: 'Survive until the end of the game. You win with whichever faction wins, so long as you are still breathing.',
     how: [
       'You have four vests. Each gives Basic defense for one night.',
-      'A vest doesn\'t stop Powerful or Unstoppable attacks, such as [[medusa]]\'s stone, the [[arsonist]]\'s fire or the final hex.',
+      'A vest stops the [[vigilante]], the [[vampire|Vampires]] and most Coven attacks.',
+      'It doesn\'t stop anything stronger: the Mafia, the [[serial-killer]], [[medusa]], the [[arsonist]]\'s fire or the final hex.',
       'You win with any side.',
     ],
     play: [
-      'Save your vests for the second half, when fewer players are left and you are more likely to be hit.',
-      'Wear one the night after you spoke up or claimed.',
+      'Save your vests for when a Basic attacker is about, such as the Coven or [[vampire|Vampires]]. Against the Mafia they don\'t help, so stay unnoticed.',
+      'Wear one the night after you were accused, in case a [[vigilante]] believed it.',
       'Be useful but not important. Nobody kills a player who threatens no one.',
       'Late in the game, your vote can decide it. Side with whoever is winning.',
     ],

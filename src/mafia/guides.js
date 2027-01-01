@@ -25,7 +25,7 @@ export const COVEN_GUIDE = {
       steps: [
         ['Nights 1 and 2', 'Nobody has it. Every Coven role is at its weakest.'],
         ['From Night 3', 'One member holds it. If there is a [[coven-leader]], they get it first.'],
-        ['The holder', 'Gets Basic defense, so Basic attacks fail on them. Their ability also gets better, in a different way for each role.'],
+        ['The holder', 'Gets Basic defense, so Basic attacks fail on them. The Mafia and the [[serial-killer]] hit harder and can still kill them. Their ability also gets better, in a different way for each role.'],
         ['The holder dies', 'The book moves to another living member. It is only gone when the whole Coven is.'],
       ],
     },
@@ -108,11 +108,11 @@ export const BASICS_GUIDE = {
         head: ['Level', 'Who attacks with it', 'Who has it as defense'],
         rows: [
           ['**Basic**', '[[vigilante]], [[bodyguard]], [[poisoner]], [[vampire]], [[potion-master]]\'s Kill, a ghoul, and the [[coven-leader]] and [[hex-master]] with the book', 'Always: [[godfather]], [[bodyguard]], [[serial-killer]], [[arsonist]]. Sometimes: [[veteran]] on alert, [[survivor]] in a vest, the holder of the Necronomicon'],
-          ['**Powerful**', '[[medusa]], and a [[pirate]] who wins the duel', 'Anyone healed by a [[doctor]] or by the [[potion-master]]'],
+          ['**Powerful**', 'The Mafia\'s kill, [[serial-killer]], [[medusa]], and a [[pirate]] who wins the duel', 'Anyone healed by a [[doctor]] or by the [[potion-master]]'],
           ['**Unstoppable**', '[[jailor]]\'s execution, [[veteran]] on alert, [[arsonist]]\'s fire, and the [[hex-master]]\'s final hex', 'Nobody. Only a [[guardian-angel]] says they ward off **any** attack'],
         ],
       },
-      after: ['Not known yet: the level of the Mafia\'s kill and of the [[serial-killer]]\'s.'],
+      after: ['One exception: the Mafia and the [[serial-killer]] can\'t kill each other, whatever the table says.'],
     },
     {
       id: 'visits', h: 'Visiting',
