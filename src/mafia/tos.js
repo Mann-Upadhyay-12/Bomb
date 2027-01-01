@@ -64,17 +64,9 @@ export const TOS = {
     ],
     open: ['The final hex needs a living Hex Master. If they are dead, a [[necromancer]] can use their body to set it off.'],
   },
-  'coven-leader': {
-    page: 'Witch_(ToS2)',
-    open: ['Someone with an ability that can\'t be aimed, or with no uses left, can\'t be made to use it. You still learn their role.'],
-  },
   'potion-master': {
     page: 'Sheriff_(ToS2)',
     tips: ['Claiming [[sheriff]] works well for you: Reveal tells you who is safe to call guilty.'],
-  },
-  necromancer: {
-    page: 'Necromancer_(ToS2)',
-    open: ['A [[lookout]] sees the dead player visit the target.'],
   },
   arsonist: {
     page: 'Arsonist_(ToS2)',
@@ -83,7 +75,7 @@ export const TOS = {
       'Being loud brings visitors, and each one is doused. Too loud looks like bait.',
       'If you may be doused yourself, wipe it off the night before you ignite.',
       'Against one: a Neutral killer should be in the game, but days pass without a kill? Think of an Arsonist.',
-      'Against one: watch players who claim to protect but visit odd people. A [[lookout]] is the best role to catch it.',
+      'Against one: watch players who claim to protect but visit odd people. A [[lookout]] can show it.',
       'After a fire, read the last wills of the dead. Someone they all visited, and who is still alive, is probably the Arsonist.',
     ],
   },

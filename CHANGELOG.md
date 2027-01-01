@@ -4,6 +4,12 @@ Newest first. Dates are when the work was committed. Both games also show a shor
 players under About → CHANGELOG: Heist's in `src/heist/heistMarkup.html` (its v1.27 is this
 session's), the bomb app's in `src/core/bombChangelog.js`. Add a line there when a change ships.
 
+## 2027-01-01 — Mafia wiki: three more rules confirmed by the owner
+
+- The Sheriff finds the Arsonist too, which the card doesn't say. A Lookout sees the Necromancer's dead player visit, not the
+  Necromancer. Controlling someone whose ability can't be aimed does nothing, but still shows their role.
+- The last two are now plain rules on their pages instead of "may be the same here" from Town of Salem 2 (13 pages have tips left).
+
 ## 2027-01-01 — Mafia wiki: tips from the Town of Salem 2 wiki
 
 - At the owner's request. Only our 32 roles, only what fits our cards and confirmed rules, reworded, in a section of its own on

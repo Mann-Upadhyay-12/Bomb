@@ -53,7 +53,7 @@ export const COVEN_GUIDE = {
           ['You are told that you were poisoned', '[[poisoner]]', 'Ask for a heal tonight, or vote out the Poisoner today.'],
           ['A dead player with no role **and** no last will', '[[medusa]]', 'Find out who they were going to visit.'],
           ['A dead player with no role, but with a last will', '[[janitor]] (Mafia)', 'Read the will, and ask the [[medium]].'],
-          ['A dead role seems to be at work', '[[necromancer]]', 'Count the dead killers they can still use.'],
+          ['A dead role seems to be at work, or a [[lookout]] sees a dead player visit', '[[necromancer]]', 'Count the dead killers they can still use.'],
           ['Someone survived an attack, and no one healed them', '[[potion-master]]', 'Ask who could have wanted them alive.'],
         ],
       },

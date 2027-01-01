@@ -3,7 +3,7 @@
 // Town of Salem: don't fill gaps from there (what its wiki adds is in tos.js, and shown apart). What the cards don't say was asked of the site's owner (1 Jan 2027):
 //   - defense is yes or no: any defense (Basic or Powerful makes no difference) stops Basic and Powerful attacks.
 //     Only Unstoppable ones go through it
-//   - the Sheriff sees Coven members as innocent
+//   - the Sheriff sees Coven members as innocent, and finds the Arsonist too (the card only names the Mafia and the SK)
 //   - Coven members know each other and have a private night chat; there is no shared kill
 //   - the Coven Leader is a leader in name only. The book passes on when the holder dies (probably at random: being tested)
 //   - poison does nothing if the Poisoner dies first (whether hexes stay without the Hex Master: not known)
@@ -14,6 +14,8 @@
 //     the same: a heal, a vest, the book. They can't kill each other
 //   - a Pirate's duel: each side picks one of three, and the Pirate wins if both picked the same place
 //   - controlled, hexed and poisoned players are told
+//   - controlling someone whose ability can't be aimed does nothing, but the Coven Leader still learns their role
+//   - a Lookout sees the Necromancer's dead player visit, not the Necromancer
 //
 // In the texts: [[medusa]] or [[medusa|Medusas]] links to a role, **bold** is bold.
 //   how      what the role does, only what its card says or what follows from it
@@ -39,16 +41,16 @@ export const ROLES = [
   // ── Town ──────────────────────────────────────────────────────────────────────────────────────────
   {
     id: 'sheriff', name: 'Sheriff', faction: 'town', type: 'Town Investigative', aka: ['sher', 'cop'],
-    short: 'Checks one person a night: Mafia, Serial Killer, or not?',
+    short: 'Checks one person a night: Mafia, Serial Killer, Arsonist, or not?',
     card: 'Each night you may check one person. You will learn if they are a member of the Mafia or a Serial Killer, but the Godfather will always seem innocent.',
     goal: TOWN_GOAL,
     how: [
-      'You only find the **Mafia** and the [[serial-killer]]. Every Coven member looks **innocent** to you.',
+      'You find the **Mafia**, the [[serial-killer]] and the [[arsonist]], who isn\'t named on the card. Every Coven member looks **innocent** to you.',
       'The [[godfather]] and [[vampire|Vampires]] always look innocent.',
       'A player marked by the [[framer]] looks like Mafia even when they are Town.',
     ],
     play: [
-      'Treat "innocent" as "not ordinary Mafia", never as "safe". All of the Coven gets that result too.',
+      '"Innocent" never means "safe". The [[godfather]], Vampires and the whole Coven get that result too.',
       'Write every result in your last will, with the night. If you die, the Town still gets them.',
       'Stay hidden while you only have innocent results. Come forward when you have a guilty one, or when you are about to be voted out.',
       'Before the vote, ask your guilty player for their role. If their story holds up, check them again: a frame is used up by the first check.',
@@ -102,7 +104,7 @@ export const ROLES = [
     goal: TOWN_GOAL,
     how: [
       'You get a list, not an answer. One role on it is the real one.',
-      'Your check isn\'t limited to the Mafia like the [[sheriff]]\'s, so you can also turn up Coven and Neutral roles.',
+      'Your check covers more than the [[sheriff]]\'s, so you can also turn up Coven and other Neutral roles.',
       'The [[framer]] can make a Townie look like Mafia to you.',
     ],
     play: [
@@ -181,6 +183,7 @@ export const ROLES = [
     how: [
       'If your person is killed, the killer is very likely among the visitors you saw.',
       'Being on the list proves a visit, not a murder. Doctors and Sheriffs visit as well.',
+      'A dead player on the list was sent by a [[necromancer]]. You don\'t see the Necromancer themselves.',
     ],
     play: [
       'Watch whoever the killers want most: a claimed [[sheriff]], or a revealed [[mayor]].',
@@ -386,6 +389,7 @@ export const ROLES = [
       'You pick two people. The **first** is your puppet. The **second** is who the puppet\'s ability is used on.',
       'The puppet does whatever their role does. A [[vigilante]] shoots the second person, a [[doctor]] heals them.',
       'You learn the puppet\'s role every time.',
+      'If their ability can\'t be aimed at someone, nothing happens. You still learn their role.',
       'Role blocks don\'t work on you.',
       'You are a leader in name only. If you die, the others play on as before.',
     ],
@@ -417,7 +421,6 @@ export const ROLES = [
       'Don\'t rely on the [[escort]]: the Leader can\'t be role blocked. Jail them instead.',
       'From Night 3 they have defense, so shots and night kills fail. Use the vote or an execution.',
     ],
-    unclear: ['What happens if the puppet has no ability that can be aimed at someone.'],
   },
   {
     id: 'hex-master', name: 'Hex Master', faction: 'coven', type: 'Coven Evil', unique: true, aka: ['hm', 'hex', 'hexmaster'],
@@ -589,6 +592,7 @@ export const ROLES = [
     how: [
       'You pick a dead player, then a living target. The dead player\'s ability is used on that target.',
       'Each body works **once**, then it is used up.',
+      'A [[lookout]] sees the dead player visit your target, not you.',
       'Nobody dead means nothing to do, so Night 1 is usually empty.',
       'The body must be **visible**. One hidden by the [[janitor]] or [[medusa]] probably doesn\'t count.',
     ],
@@ -615,12 +619,12 @@ export const ROLES = [
       '[[medusa]] hides the roles of her victims, which can leave the Necromancer with nothing. Talk about it.',
     ],
     against: [
-      'If someone is role blocked or attacked by a role that is **already dead**, there is a Necromancer.',
+      'If someone is role blocked or attacked by a role that is **already dead**, or a [[lookout]] sees a dead player visit, there is a Necromancer.',
       'Count the dead killers. Each is one more attack to expect, and only one.',
       'They get stronger with every death, so look for them early in the game.',
       'An [[amnesiac]] wants the graveyard too, and can say what is in it.',
     ],
-    unclear: ['Whether a [[lookout]] sees the dead player or the Necromancer.', 'Whether an [[amnesiac]] can still remember a used body.'],
+    unclear: ['Whether an [[amnesiac]] can still remember a used body.'],
   },
 
   // ── Neutral ───────────────────────────────────────────────────────────────────────────────────────
@@ -659,6 +663,7 @@ export const ROLES = [
       'The fire is Unstoppable, so heals and vests don\'t help.',
       'People who visit you get doused for free.',
       'You always have defense, so night kills on you fail unless they are Unstoppable.',
+      'The [[sheriff]] can find you.',
     ],
     play: [
       'Be patient. One big fire beats three small ones, because after the first the Town knows about you.',
@@ -668,6 +673,7 @@ export const ROLES = [
     ],
     against: [
       'A [[consigliere]] may see a doused player as an Arsonist, so that result isn\'t proof.',
+      'A [[sheriff]] can find them, and so can an [[investigator]].',
       'A quiet start and then many deaths at once is the sign. Find them before the second fire.',
       'A [[doctor]] can\'t stop it. A [[guardian-angel]] can, for the player they protect.',
     ],
