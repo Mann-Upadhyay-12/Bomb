@@ -3,7 +3,13 @@
 // Town of Salem: don't fill gaps from there. What the cards don't say was asked of the site's owner (1 Jan 2027):
 //   - an attack only kills if it is stronger than the defense (same level: they live)
 //   - the Sheriff sees Coven members as innocent
-//   - Coven members know each other and have a private night chat (a shared kill: not known)
+//   - Coven members know each other and have a private night chat; there is no shared kill
+//   - the Coven Leader is a leader in name only. The book passes on when the holder dies (probably at random: being tested)
+//   - poison does nothing if the Poisoner dies first (whether hexes stay without the Hex Master: not known)
+//   - the Vigilante's shot is Basic: it kills the Mafioso or a Vampire, not the Godfather (so they have Basic defense)
+//     and not the holder of the book. The Veteran's alert and the Jailor's execution are Unstoppable
+//   - an execution can be role blocked
+//   - a Pirate's duel: each side picks one of three, and the Pirate wins if both picked the same place
 //   - controlled, hexed and poisoned players are told
 //
 // In the texts: [[medusa]] or [[medusa|Medusas]] links to a role, **bold** is bold.
@@ -75,7 +81,7 @@ export const ROLES = [
     goal: TOWN_GOAL,
     how: [
       'If your person is attacked, you step in, hit the attacker with a Basic attack, and die.',
-      'An attacker with Basic defense survives your hit: the [[serial-killer]], the [[arsonist]], or whoever holds the Necronomicon.',
+      'An attacker with Basic defense survives your hit: the [[godfather]], the [[serial-killer]], the [[arsonist]], or whoever holds the Necronomicon.',
       'You have Basic defense yourself, so a Basic attack aimed at you fails.',
     ],
     play: [
@@ -113,7 +119,9 @@ export const ROLES = [
     how: [
       'A jailed player can\'t do anything that night, and nobody can reach them. It stops a killer and protects a friend equally well.',
       'Jail stops players who can\'t be role blocked. The [[bootlegger]]\'s card says so outright.',
+      'An execution is **Unstoppable**, so no defense helps against it. A [[guardian-angel]] can still ward it off.',
       'You have three executions. Execute one Townie and you lose the rest.',
+      'You can be role blocked, and then you can\'t execute.',
     ],
     play: [
       'Ask your prisoner for their role and what they did each night, then compare it with what was said in the day.',
@@ -123,7 +131,7 @@ export const ROLES = [
       'With nobody to suspect, jail a claimed [[sheriff]] to keep them alive. They lose their check that night.',
     ],
     team: ['Tell the Jailor the truth when you are jailed. They are your strongest role against the Coven: see [[coven-leader]] and [[medusa]].'],
-    against: ['Have a Town claim ready before you are jailed, with what you did each night. Hesitating gets you executed.'],
+    against: ['Have a Town claim ready before you are jailed, with what you did each night. Hesitating gets you executed.', 'A role block stops the execution, so the [[bootlegger]] can save a jailed teammate.'],
   },
   {
     id: 'medium', name: 'Medium', faction: 'town', type: 'Town Support', aka: ['med'],
@@ -205,17 +213,19 @@ export const ROLES = [
     goal: TOWN_GOAL,
     how: [
       'No shooting on Night 1. From Night 2, one shot a night.',
+      'Your shot is a **Basic** attack. It kills a [[mafioso]] or a [[vampire]].',
+      'It doesn\'t kill anyone with Basic defense: the [[godfather]], the [[serial-killer]], the [[arsonist]], or the Coven member who holds the Necronomicon.',
       'Shoot a Townie and you die the next night. The Town has then lost two.',
     ],
     play: [
       'Shoot on evidence, such as a Sheriff\'s result or a claim that has fallen apart. Never on a feeling.',
       'Shoot suspected [[jester|Jesters]]. Being shot isn\'t a win for them, being voted out is.',
       'Use your gun when the vote went wrong. If someone guilty got away by one vote, finish it at night.',
-      'From Night 3, a shot may not kill the holder of the Necronomicon, as they have Basic defense. Voting them out does.',
+      'If your target lives, that is a clue: they were protected, or they have Basic defense. Tell the Town and vote.',
     ],
     team: ['Give the Vigilante names with reasons. An informed one is a second vote every night.'],
     against: ['Make them shoot a Townie: push suspicion onto someone innocent, or force them with the [[coven-leader]].'],
-    unclear: ['How strong the shot is, and whether guilt counts if the [[coven-leader]] forced you to shoot.'],
+    unclear: ['Whether guilt counts if the [[coven-leader]] forced you to shoot.'],
   },
   {
     id: 'veteran', name: 'Veteran', faction: 'town', type: 'Town Killing', unique: true, aka: ['vet'],
@@ -223,7 +233,7 @@ export const ROLES = [
     card: 'You may go on alert up to three times. While on alert you gain Basic defense and kill anyone who visits you that night.',
     goal: TOWN_GOAL,
     how: [
-      'You have three alerts. On those nights every visitor dies, friends included.',
+      'You have three alerts. On those nights every visitor dies, friends included. The attack is **Unstoppable**, so a heal doesn\'t save them.',
       'You have Basic defense, but only on alert.',
     ],
     play: [
@@ -245,6 +255,7 @@ export const ROLES = [
     how: [
       'You choose the target. The [[mafioso]] makes the visit while they are alive, and you do it after that.',
       'The [[sheriff]] always sees you as innocent.',
+      'You have Basic defense, so a [[vigilante]]\'s shot doesn\'t kill you.',
     ],
     play: [
       'Remove the ones who can find you. The Sheriff can\'t, but an [[investigator]] or a [[lookout]] can.',
@@ -257,6 +268,7 @@ export const ROLES = [
     against: [
       'A Sheriff\'s "innocent" does not clear anyone. Look at who a dead Mafia member defended, and who they voted with.',
       'An [[investigator]]\'s list and the [[jailor]]\'s questions are the best ways to catch them.',
+      'Don\'t leave them to the [[vigilante]]. Vote them out, or let the [[jailor]] execute them.',
     ],
   },
   {
@@ -350,6 +362,7 @@ export const ROLES = [
     ],
     play: [
       'Block the one who could ruin tonight\'s kill: the [[doctor]], or a [[lookout]] watching the victim.',
+      'If a teammate is accused and may be jailed, block the [[jailor]]. That stops the execution.',
       'Claim [[escort]]. Your blocks look exactly the same.',
       'Late in the game, block the last rival killer, so that only your side\'s kill goes through.',
     ],
@@ -368,6 +381,7 @@ export const ROLES = [
       'The puppet does whatever their role does. A [[vigilante]] shoots the second person, a [[doctor]] heals them.',
       'You learn the puppet\'s role every time.',
       'Role blocks don\'t work on you.',
+      'You are a leader in name only. If you die, the others play on as before.',
     ],
     book: {
       before: 'Control a puppet and learn their role. You don\'t hurt anyone yourself.',
@@ -491,6 +505,7 @@ export const ROLES = [
       'A heal or protection on **either** of those nights cures it.',
       'You can poison someone new every night, so after Night 1 there can be an attack every night.',
       'It is a Basic attack, so a target with Basic defense survives it.',
+      'If you die before the attack comes, the poison does nothing.',
     ],
     book: {
       before: 'Attack one night later. The [[doctor]] has two chances to cure it.',
@@ -505,20 +520,22 @@ export const ROLES = [
       'Poison someone every night, starting on Night 1. The delay only hurts you once.',
       'Your poison tells you where the [[doctor]] goes: to the poisoned player. Have your Coven attack **someone else** that same night.',
       'The best target without the book is a revealed [[mayor]], as Doctors can\'t heal them. The second best is someone the Town won\'t spend a heal on.',
+      'Your poison needs you alive until the next night. Don\'t be the one who gets voted out the day after.',
       'Save well-protected targets for when you have the book.',
-      'Don\'t waste poison on Basic defense: the [[bodyguard]], the [[serial-killer]], the [[arsonist]].',
+      'Don\'t waste poison on Basic defense: the [[godfather]], the [[bodyguard]], the [[serial-killer]], the [[arsonist]].',
     ],
     team: [
       'Attack someone who isn\'t poisoned. The Doctor can\'t be in two places.',
       'Find the [[doctor]] for them. Without a Doctor, nearly every poison kills.',
+      'Defend them in the day. If they are voted out, last night\'s poison is gone too.',
     ],
     against: [
       'You are told when you are poisoned. **Say it in the day** and ask for a heal tonight.',
       '[[lookout|Lookouts]]: keep your old lists. Yesterday\'s visitor is the killer.',
       '[[doctor|Doctors]]: heal the poisoned player tonight. If there are two in danger, a [[bodyguard]] can take one.',
-      'Once the Poisoner has the book, heals don\'t cure it. If you are poisoned then, use the day to tell everything you know.',
+      'Once the Poisoner has the book, heals don\'t cure it. Getting rid of the Poisoner does.',
+      '**Vote the Poisoner out the same day** and the poisoned player is saved, even if the Poisoner had the book.',
     ],
-    unclear: ['Whether the poison still works if the Poisoner dies first.'],
   },
   {
     id: 'potion-master', name: 'Potion Master', faction: 'coven', type: 'Coven Evil', unique: true, aka: ['pm', 'potion', 'pot'],
@@ -757,17 +774,19 @@ export const ROLES = [
     goal: 'Win two duels. You then win alongside any faction, even if you die before the game ends.',
     how: [
       'You pick your opponent in the **day**. The duel is that night.',
+      'The duel is like rock, paper, scissors. You each pick one of three weapons, and you win if both picks are in the **same place**: first and first, second and second, third and third.',
+      'If nobody can read the other, that is a one in three chance.',
       'They are role blocked, and if you win they take a Powerful attack.',
       'You need two duel wins. After that you have won, even if you die.',
     ],
     play: [
-      'Start on the first day. Every duel you skip is a chance lost.',
+      'Duel every night, from the first day. At one win in three, two wins can take a while.',
+      'Look for habits. Many people pick the same place again, or always the first one.',
       'Duel people the Town won\'t miss. If you kill its [[doctor]], it will hunt you down.',
       'Dueling a suspected killer also blocks them that night, which the Town will like.',
     ],
     team: ['The Pirate needs two wins and has no side. Suggest opponents that suit you.'],
-    against: ['A [[doctor]]\'s heal saves the loser of a duel: Powerful defense holds against a Powerful attack.', 'If you were blocked and nobody admits it, a Pirate may have dueled you.'],
-    unclear: ['How a duel is decided.'],
+    against: ['You lose only if you pick the same place as the Pirate, so you win two out of three by luck alone. Don\'t pick by habit.', 'A [[doctor]]\'s heal saves the loser of a duel: Powerful defense holds against a Powerful attack.', 'If you were blocked and nobody admits it, a Pirate may have dueled you.'],
   },
   {
     id: 'vampire', name: 'Vampire', faction: 'neutral', type: 'Neutral Chaos', aka: ['vamp', 'vamps'],
