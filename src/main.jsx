@@ -7,6 +7,7 @@ import { App } from './App.jsx';
 
 import { GameChooser, SwitchGameLink, currentGame, chooserCss } from './core/GameChooser.jsx';
 import { installDropGuard } from './core/dropGuard.js';
+import { countGame } from './analytics.js';
 
 // a picture or link dropped where nothing takes it must never replace the app (core/dropGuard.js)
 installDropGuard();
@@ -96,6 +97,7 @@ function keepCssOf(g) {
 async function show(g) {
   if (!root || g === shown) return;
   shown = g;
+  countGame(g);
   if (!__BOMB_ONLY__ && g === 'heist') {
     const [{ HeistApp }, { default: heistCss }] = await Promise.all([
       import('./heist/HeistApp.jsx'),
