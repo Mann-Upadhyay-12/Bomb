@@ -31,7 +31,7 @@
     max-height: 78vh; overflow-y: auto; border-radius: 18px 18px 0 0;
     padding: 16px 16px calc(16px + env(safe-area-inset-bottom));
     box-shadow: 0 -10px 40px rgba(0,0,0,.45);
-    z-index: 100000; /* over the ⇄ GAMES corner link while open */
+    z-index: 100000; /* over the HEIST / BOMBS corner link while open */
   }
 }
 .room-blurb, .room-note { color: var(--ink-soft); line-height: 1.45; }

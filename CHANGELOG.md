@@ -12,7 +12,7 @@ session's), the bomb app's in `src/core/bombChangelog.js`. Add a line there when
 - It is a Discord version with its own rules: the texts come from its role cards and the owner's answers (top of `roles.js`),
   not from Town of Salem. What nobody knows is listed on the page as "Not on the card".
 - A role has its own address (`#play=mafia&role=medusa`), to link in the chat. The page uses the theme picked in Bombs.
-- The corner link is ⇄ GAMES now. `bomb.html` leaves the wiki out, like the heist.
+- Not on the start page yet: it opens only by its address, until the owner has confirmed the facts. `bomb.html` leaves it out.
 
 ## 2027-01-01 — Wires' working, Button region, manuals in two tabs
 
