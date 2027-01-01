@@ -382,3 +382,26 @@ export function repairEquation(lefts, rights, maxEdits = 2, accept = () => true)
   }
   return found && { equation: found.equation, edits: found.edits };
 }
+
+/**
+ * The numbers balancing can't confirm. `unclearLeft` / `unclearRight`: for each small number of that side,
+ * in order, whether it was read unclearly. Such a number is loose when the equation also balances with a
+ * neighbouring number in its place. → what to check, e.g. ["C9"] (the element or bracket and its number)
+ */
+export function looseNumbers(equation, unclearLeft, unclearRight) {
+  const sides = equation.split('→'), out = [];
+  [unclearLeft, unclearRight].forEach((unclear, s) => {
+    const nums = [...(sides[s] || '').matchAll(/([A-Z][a-z]?|[)\]])([0-9]+)/g)];
+    if (nums.length !== unclear.length) return; // the reading didn't come from these glyphs one to one
+    nums.forEach((m, i) => {
+      if (!unclear[i]) return;
+      const at = m.index + m[1].length, n = Number(m[2]);
+      const other = [n - 1, n + 1, n - 2, n + 2].filter(k => k > 1).some(k => {
+        const t = sides[s].slice(0, at) + k + sides[s].slice(at + m[2].length);
+        return readsBalanced(s ? `${sides[0]}→${t}` : `${t}→${sides[1]}`);
+      });
+      if (other) out.push(m[0]);
+    });
+  });
+  return out;
+}

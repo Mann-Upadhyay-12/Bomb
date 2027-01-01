@@ -5,6 +5,8 @@
 //   node scripts/check-balance.mjs          read each picture with every glyph sample
 //   node scripts/check-balance.mjs --loo    each picture with its own samples left out: how the reader
 //                                           does on a picture it hasn't learnt from (the honest number)
+//   node scripts/check-balance.mjs --crop   each picture cropped right around the equation, the way some players
+//                                           send it
 //   node scripts/check-balance.mjs --bank   rebuild src/modules/balance/balanceGlyphBank.js from the
 //                                           pictures: every glyph of a side whose cut-up glyphs line up
 //                                           one-to-one with the right equation becomes a sample
@@ -12,7 +14,8 @@
 // A new picture that reads wrong: save it as tests/fixtures/balance_<name>.png (as sent, not
 // re-screenshotted), add its right equation to balance_truth.json, run --bank, then the plain check.
 //
-// Chrome: Playwright's cached headless shell (~/.cache/ms-playwright), or CHROME=/path/to/chrome.
+// Chrome: Playwright's cached headless shell (~/.cache/ms-playwright), an installed Chromium browser,
+// or CHROME=/path/to/chrome. The plain check and --loo can run at the same time.
 // Starts its own Vite dev server.
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -23,7 +26,7 @@ import { fileURLToPath } from 'node:url';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const TRUTH = JSON.parse(fs.readFileSync(path.join(ROOT, 'tests/fixtures/balance_truth.json'), 'utf8'));
 const BANK_FILE = path.join(ROOT, 'src/modules/balance/balanceGlyphBank.js');
-const mode = process.argv.includes('--bank') ? 'bank' : process.argv.includes('--loo') ? 'loo' : 'read';
+const mode = process.argv.includes('--bank') ? 'bank' : process.argv.includes('--loo') ? 'loo' : process.argv.includes('--crop') ? 'crop' : 'read';
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 
 function findChrome() {
@@ -37,6 +40,11 @@ function findChrome() {
         if (fs.existsSync(p)) return p;
       }
     }
+  }
+  // any installed Chromium browser does as well (started with --headless below)
+  for (const name of ['chromium', 'google-chrome-stable', 'google-chrome', 'brave']) {
+    const p = (process.env.PATH || '').split(path.delimiter).map(d => path.join(d, name)).find(f => fs.existsSync(f));
+    if (p) return p;
   }
   throw new Error('No Chrome found: set CHROME=/path/to/chrome (or install one with `npx playwright install chromium`)');
 }
@@ -64,27 +72,38 @@ const PAGE_SRC = `async (truth, mode) => {
     }
     return { samples, report };
   }
+  const tight = (img) => {
+    const loc = V.locateEquation(img), gs = [...loc.leftN.glyphs, ...loc.rightN.glyphs].map(g => g.box);
+    const k = Math.max(1, Math.max(img.width, img.height) / 900), m = loc.leftN.capH * 0.3; // (the boxes are in a picture of at most 900 px)
+    const x0 = Math.max(0, Math.floor((Math.min(loc.arrow[0], ...gs.map(b => b[0])) - m) * k)), y0 = Math.max(0, Math.floor((Math.min(...gs.map(b => b[1])) - m) * k));
+    const c = document.createElement('canvas');
+    c.width = Math.min(img.width, Math.ceil((Math.max(loc.arrow[1], ...gs.map(b => b[2])) + m) * k)) - x0;
+    c.height = Math.min(img.height, Math.ceil((Math.max(...gs.map(b => b[3])) + m) * k)) - y0;
+    c.getContext('2d').drawImage(img, -x0, -y0);
+    return c;
+  };
   const lines = []; let right = 0;
   for (const [f, eq] of Object.entries(truth)) {
-    const img = await load(f);
+    const img = mode === 'crop' ? tight(await load(f)) : await load(f);
     const exclude = mode === 'loo' ? short(f) : null;
     const loc = V.locateEquation(img, { exclude });
     const gl = [...(loc.leftN ? loc.leftN.glyphs : []), ...(loc.rightN ? loc.rightN.glyphs : [])];
     const tess = gl.filter(g => !(g.shape && g.shape.sure)).length;
     let r; try { r = await V.readEquationImage(img, () => {}, { exclude }); } catch (e) { r = { equation: 'error: ' + e.message }; }
     const ok = r.equation === eq && r.parsed; if (ok) right++;
-    lines.push((ok ? '  ✓ ' : '  ✗ ') + short(f).padEnd(24) + ' ' + r.equation + (ok ? '' : '   (right: ' + eq + ')') + '   [' + tess + '/' + gl.length + ' glyphs by Tesseract]');
+    lines.push((ok ? '  ✓ ' : '  ✗ ') + short(f).padEnd(24) + ' ' + r.equation + (ok ? '' : '   (right: ' + eq + ')') + '   [' + tess + '/' + gl.length + ' glyphs by Tesseract]' + (r.warn ? '   ⚠ ' + r.warn : ''));
   }
   return { right, lines };
 }`;
 
 async function main() {
+  const browser = findChrome(); // before anything is started
   const port = 5300 + Math.floor(Math.random() * 400);
   const vite = spawn(process.execPath, [path.join(ROOT, 'node_modules/vite/bin/vite.js'), '--port', String(port), '--strictPort'], { cwd: ROOT, stdio: 'ignore' });
   // kept between runs, so Tesseract's language file is downloaded once
-  const prof = path.join(os.tmpdir(), 'check-balance-chrome');
+  const prof = path.join(os.tmpdir(), `check-balance-chrome-${mode}`);
   const cdpPort = 9400 + Math.floor(Math.random() * 400);
-  const chrome = spawn(findChrome(), [`--remote-debugging-port=${cdpPort}`, '--no-sandbox', `--user-data-dir=${prof}`, 'about:blank'], { stdio: 'ignore' });
+  const chrome = spawn(browser, ['--headless=new', '--no-first-run', `--remote-debugging-port=${cdpPort}`, '--no-sandbox', `--user-data-dir=${prof}`, 'about:blank'], { stdio: 'ignore' });
   const stop = () => { try { chrome.kill(); } catch (e) {} try { vite.kill(); } catch (e) {} };
   try {
     for (let i = 0; ; i++) { try { await fetch(`http://localhost:${port}/`); break; } catch (e) { if (i > 100) throw new Error('Vite did not start'); await sleep(200); } }

@@ -4,6 +4,17 @@ Newest first. Dates are when the work was committed. Both games also show a shor
 players under About → CHANGELOG: Heist's in `src/heist/heistMarkup.html` (its v1.27 is this
 session's), the bomb app's in `src/core/bombChangelog.js`. Add a line there when a change ships.
 
+## 2027-01-01 — Balance: small and tightly cropped pictures
+
+- A tester's 221 px crop read `C9H20` as `XH20`: at that size a subscript hangs 2 px below the letters and the cut wanted 2.4.
+  Such a borderline cut is taken when what comes off is digit-sized and the letter left is a known one. ₉ and ₀ are in the
+  glyph bank now. Real picture: `tests/fixtures/balance_c9h20_co_crop.png`.
+- The reader skipped the outer 22 % / 8 % / 4 % of any picture, so a tight crop lost letters (1 of 19 right, one wrong without a
+  word). Lines that run into a margin are taken whole: 19 of 19. `node scripts/check-balance.mjs --crop`.
+- Two warnings instead of "✓ Read": a digit that wasn't clear where other numbers balance as well (`looseNumbers`; C?H? + O₂
+  balances with anything), and text that touches the picture's edge.
+- `check-balance.mjs` uses any installed Chromium browser, and fails at once without one (it hung).
+
 ## 2027-01-01 — Mafia: a wiki of the roles
 
 - Third game, `#play=mafia` (`src/mafia/`): a wiki, no solver. All 32 roles in plain words, with how to win as, with and against

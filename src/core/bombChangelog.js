@@ -5,6 +5,7 @@ export const BOMB_CHANGELOG = [
   {
     date: '1 Jan',
     items: [
+      ['Balance reads small and cropped pictures', 'a small crop of C₉H₂₀ came out as XH20, because the tiny ₉ was taken for part of the C. Pictures cropped right around the equation used to lose letters at the edges, and are read whole now. It also warns you when a small number wasn\'t clear and balancing can\'t confirm it, or when the text is cut off at the edge.'],
       ['Wires shows its working', 'the rules are listed under the module like on The Button: what is true, what isn\'t and what is still unknown. Without an answer it says what is missing (the serial, the number of needy modules, the colour of wire 2 …), and before the picture is in you see every list.'],
       ['The Button: "Button region too small"', 'some labels (ABORT, for one) have a letter right in the middle of the picture, and the search for the button got stuck inside it. It reads them now. A new picture also no longer keeps the last button\'s number.'],
       ['Queens finds the board', 'a screenshot of any size or crop is read now; before, the board had to be in exactly one place or the colours came out wrong. A picture of the whole bomb fills Queens too, and the board below is drawn in its real colours so you can compare. Without 8 colours it gives no answer.'],

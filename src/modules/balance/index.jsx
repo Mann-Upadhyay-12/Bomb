@@ -61,12 +61,14 @@ export function BalanceModule({ isActive = true }) {
       if (!wanted()) return;
       if (!r.ok) { setStatus({ text: r.reason, ok: false }); return; }
       setEquation(r.equation);
-      setStatus(r.parsed
+      setStatus(r.parsed && r.warn
+        ? { text: `⚠ Read "${r.equation}", but ${r.warn} against the screenshot.`, ok: false }
+        : r.parsed
         ? { text: `✓ Read: ${r.equation}${r.repaired ? ` (${r.repaired === 1 ? 'one unclear character was' : `${r.repaired} unclear characters were`} filled in so it balances)` : ''} — check it matches the screenshot.`, ok: true }
         : r.doubtful
           ? { text: `⚠ Read "${r.equation}" — it balances, but part of it looks misread (a small number missing, or an element puzzles never use). Check it against the screenshot and fix the text below.`, ok: false }
-          : { text: `⚠ Read "${r.equation}" but it doesn't balance — fix the formula text below.`, ok: false });
-      if (r.parsed) showToast('EQUATION READ ✓');
+          : { text: `⚠ Read "${r.equation}" but it doesn't balance — ${r.cutOff ? 'the text reaches the edge of the picture, so part of it is probably cut off. Take a slightly bigger screenshot, or ' : ''}fix the formula text below.`, ok: false });
+      if (r.parsed && !r.warn) showToast('EQUATION READ ✓');
     } catch (e) {
       if (wanted()) setStatus({ text: `⚠ ${e.message} — type the equation below instead.`, ok: false });
     }

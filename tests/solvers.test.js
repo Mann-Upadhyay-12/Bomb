@@ -241,3 +241,14 @@ test('chess: side to move goes into the FEN; a side in check must be the one to 
   assert.equal(kingInCheck(sample, 'b'), false);
   assert.equal(kingInCheck(sample, 'w'), false);
 });
+
+test('balance: numbers that balancing cannot confirm', async () => {
+  const { looseNumbers } = await import('../src/modules/balance/balanceSolver.js');
+  // C?H? burns to CO + H2O whatever the numbers are
+  assert.deepEqual(looseNumbers('C9H20 + O2 → CO + H2O', [true, true, false], [false]), ['C9', 'H20']);
+  assert.deepEqual(looseNumbers('C9H20 + O2 → CO + H2O', [false, false, false], [false]), [], 'clear digits are left alone');
+  // here only 3 and 4 fit: balancing itself confirms them
+  assert.deepEqual(looseNumbers('AlCl3 + Na3PO4 → AlPO4 + NaCl', [false, false, true], [true]), []);
+  // the reading and the glyphs don't line up: nothing can be said
+  assert.deepEqual(looseNumbers('C9H20 + O2 → CO + H2O', [true], [false]), []);
+});

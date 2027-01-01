@@ -5,7 +5,7 @@
 // which is exactly what the formula parser wants ("KNO₃" → "KNO3").
 
 import { ensureOCRWorker } from '../search/searchOCR.js';
-import { fixOcrFormulaSide, readsBalanced, repairEquation } from './balanceSolver.js';
+import { fixOcrFormulaSide, readsBalanced, repairEquation, looseNumbers } from './balanceSolver.js';
 import { glyphFeature, classifyGlyph } from './balanceGlyphs.js';
 
 const isArrowPx = (r, g, b) => r > 190 && g > 140 && b < 175 && r - b > 55;
@@ -37,7 +37,19 @@ export function locateEquation(img, opts = {}) {
   const d = ctx.getImageData(0, 0, W, H).data;
 
   // Ignore the title bar (also brass) and the frame: look in the middle band only
-  const yA = Math.floor(H * 0.22), yB = Math.ceil(H * 0.92), xA = Math.floor(W * 0.04), xB = Math.ceil(W * 0.96);
+  // The card's title and frame are outside these margins. In a picture cropped close to the equation the
+  // text itself reaches into them: a line that crosses a margin is taken whole (below).
+  let yA = Math.floor(H * 0.22), yB = Math.ceil(H * 0.92), xA = Math.floor(W * 0.04), xB = Math.ceil(W * 0.96);
+  const inkAt = (x, y) => { const i = (y * W + x) * 4; return isTextPx(d[i], d[i + 1], d[i + 2]) || isArrowPx(d[i], d[i + 1], d[i + 2]); };
+  {
+    const rowHas = (y) => { let n = 0; for (let x = 0; x < W; x++) if (inkAt(x, y) && ++n > 1) return true; return false; };
+    const reach = Math.ceil(H * 0.4); // (something taller isn't a line of text)
+    let a = yA, b = yB;
+    while (a > 0 && yA - a <= reach && rowHas(a) && rowHas(a - 1)) a--;
+    while (b < H && b - yB <= reach && rowHas(b - 1) && rowHas(b)) b++;
+    if (yA - a <= reach) yA = a;
+    if (b - yB <= reach) yB = b;
+  }
 
   // Text rows: find the horizontal band with most white "ink"
   const rowInk = new Array(H).fill(0);
@@ -61,6 +73,28 @@ export function locateEquation(img, opts = {}) {
   if (!best) return { ok: false, reason: 'No equation text found — crop the screenshot to the module.' };
   const lineH = best.y1 - best.y0 + 1;
   const extraBands = allBands.filter(b => b !== best && b.y1 - b.y0 + 1 >= lineH * 0.5 && b.ink >= best.ink * 0.05);
+  // the same for the sides: each line is followed outwards from its middle, and where it runs on into a margin
+  // it is taken whole. A frame isn't text (it goes on above and below the line), nor is an ornament of the
+  // card further away than any gap between words.
+  let cutOff = false; // text runs right up to the picture's edge: the rest of it may be missing
+  for (const b of [best, ...extraBands]) {
+    const ink = (x) => { for (let y = b.y0; y <= b.y1; y++) if (inkAt(x, y)) return true; return false; };
+    const frame = (x) => b.y0 >= 3 && b.y1 + 3 < H && inkAt(x, b.y0 - 3) && inkAt(x, b.y1 + 3) && inkAt(x, (b.y0 + b.y1) >> 1);
+    const cols = [];
+    for (let x = xA; x < xB; x++) if (ink(x)) cols.push(x);
+    if (!cols.length) continue;
+    const follow = (step) => {
+      let edge = cols[cols.length >> 1];
+      for (let x = edge, gap = 0; x >= 0 && x < W && gap <= lineH * 1.5 && !frame(x); x += step) {
+        if (ink(x)) { edge = x; gap = 0; } else gap++;
+      }
+      return edge;
+    };
+    const from = follow(-1), to = follow(1);
+    if (from === 0 || to === W - 1 || b.y0 === 0 || b.y1 === H - 1) cutOff = true;
+    xA = Math.min(xA, from);
+    xB = Math.max(xB, to + 1);
+  }
   const pad = Math.max(3, Math.round((best.y1 - best.y0) * 0.25));
   const ty0 = Math.max(0, best.y0 - pad), ty1 = Math.min(H - 1, best.y1 + pad);
 
@@ -280,8 +314,12 @@ export function locateEquation(img, opts = {}) {
       };
       for (let k = clusters.length - 1; k >= 0; k--) {
         const c = clusters[k];
-        if (c.y1 < base + capH * 0.15 || c.x1 - c.x0 + 1 < capH * 0.75) continue;
+        if (c.y1 < base + Math.floor(capH * 0.15) || c.x1 - c.x0 + 1 < capH * 0.75) continue;
         own = c.ids;
+        // Less than a whole pixel short of hanging far enough: in a small picture a subscript hangs just 2 px
+        // below ("C₉" stayed one glyph and read "X"). Such a cut must prove itself (below): the curled foot
+        // of an "l" hangs about as far.
+        const barely = c.y1 < base + capH * 0.15;
         // column runs with ink below the baseline = subscripts ("₇H₁₆" has two, one each side of the H)
         const below = [];
         for (let x = c.x0; x <= c.x1; x++) {
@@ -387,6 +425,14 @@ export function locateEquation(img, opts = {}) {
             if (ink && s0 < 0) s0 = x;
             if (!ink && s0 >= 0) { const bb = bbox(s0, x - 1, keep); if (bb) parts.push(bb); s0 = -1; }
           }
+        }
+        if (barely) {
+          // what hangs is as big as a digit, and a letter left beside it is one we know
+          const hangs = (p) => p.y0 >= low - 1;
+          const known = (p) => classifyGlyph(
+            glyphFeature((x, y) => on((p.y0 + y) * w + p.x0 + x, p.keep), p.x1 - p.x0 + 1, p.y1 - p.y0 + 1, { top: p.y0, capTop, base, capH }),
+            { exclude: opts.exclude }).sure;
+          if (!parts.every(p => (hangs(p) ? p.y1 - p.y0 + 1 >= capH * 0.55 && p.x1 - p.x0 + 1 >= capH * 0.25 : known(p)))) continue;
         }
         if (parts.length > 1) clusters.splice(k, 1, ...parts);
       }
@@ -742,7 +788,9 @@ export function locateEquation(img, opts = {}) {
   }
   return {
     ok: true,
+    cutOff,
     hasArrow,
+    arrow: hasArrow ? [ax0, ax1] : null,
     whole: crop(tx0, tx1),
     left: hasArrow ? crop(tx0, leftX1) : null,
     right: hasArrow ? crop(rightX0, tx1) : null,
@@ -920,6 +968,8 @@ export async function ocrGlyph(worker, g) { // (exported for the browser checks)
   return '';
 }
 
+const sureGlyph = (g) => Boolean(g.shape && g.shape.sure);
+
 /**
  * Glyph-by-glyph reading: subscripts are read as digits, main glyphs as letters/symbols, and
  * upper/lower case is decided from the glyph's height (OCR alone often confuses c/C, o/O, s/S).
@@ -929,7 +979,7 @@ export async function readSideByGlyphs(worker, glyphs) { // (exported for the br
   // whitelist / page mode), then put the text together in order exactly as before
   // a glyph that clearly matches a real sample (balanceGlyphs.js) is that character: Tesseract is only
   // asked about the rest (characters with no sample yet, or glyphs cut oddly)
-  const sure = (g) => g.shape && g.shape.sure;
+  const sure = sureGlyph;
   const reads = await Promise.all(glyphs.map(async g => (sure(g) ? g.shape.ch : ocrGlyph(await ensureOCRWorker(), g))));
   let out = '';
   for (let i = 0; i < glyphs.length; i++) {
@@ -1041,5 +1091,20 @@ export async function readEquationImage(img, onStatus = () => {}, opts = {}) {
   const good = candidates.find(c => accept(c));
   // nothing passed, but a reading balances: show it, flagged — a subscript is likely missing
   const doubtful = !good && candidates.find(c => readsBalanced(c));
-  return { ok: true, equation: good || doubtful || candidates[0] || '', parsed: !!good, doubtful: !!doubtful, repaired: good && good === candidates[0] ? repaired : 0, raw: candidates, debug: loc };
+  // What balancing can't vouch for: a small number that matched no real sample, in an equation that
+  // balances with another number there too ("C₉H₂₀ + O₂ → CO₂ + H₂O" does with any), or text at the edge.
+  let warn = '';
+  if (good && loc.cutOff) warn = 'the text reaches the edge of the picture, so part of it may be cut off. Take a slightly bigger screenshot, or check it';
+  else if (good && loc.leftN && loc.rightN) {
+    // per number of the equation, in order: was one of its digits unclear?
+    const unclear = (n) => n.glyphs.reduce((runs, g, i) => {
+      if (!g.sub) return runs;
+      if (!(i && n.glyphs[i - 1].sub)) runs.push(false);
+      if (!sureGlyph(g)) runs[runs.length - 1] = true;
+      return runs;
+    }, []);
+    const loose = looseNumbers(good, unclear(loc.leftN), unclear(loc.rightN));
+    if (loose.length) warn = `the small number in ${loose.join(' and ')} wasn't clear, and the equation balances with other numbers too. Check it`;
+  }
+  return { ok: true, warn, cutOff: loc.cutOff, equation: good || doubtful || candidates[0] || '', parsed: !!good, doubtful: !!doubtful, repaired: good && good === candidates[0] ? repaired : 0, raw: candidates, debug: loc };
 }
