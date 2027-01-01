@@ -4,6 +4,16 @@ Newest first. Dates are when the work was committed. Both games also show a shor
 players under About → CHANGELOG: Heist's in `src/heist/heistMarkup.html` (its v1.27 is this
 session's), the bomb app's in `src/core/bombChangelog.js`. Add a line there when a change ships.
 
+## 2027-01-01 — Mafia: a wiki of the roles
+
+- Third game, `#play=mafia` (`src/mafia/`): a wiki, no solver. All 32 roles in plain words, with how to win as, with and against
+  each; the six Coven roles also side by side, without and with the Necronomicon, and with an example game. `roles.js` and
+  `guides.js` hold the texts, `tests/mafia.test.js` checks them (every link, every part).
+- It is a Discord version with its own rules: the texts come from its role cards and the owner's answers (top of `roles.js`),
+  not from Town of Salem. What nobody knows is listed on the page as "Not on the card".
+- A role has its own address (`#play=mafia&role=medusa`), to link in the chat. The page uses the theme picked in Bombs.
+- The corner link is ⇄ GAMES now. `bomb.html` leaves the wiki out, like the heist.
+
 ## 2027-01-01 — Wires' working, Button region, manuals in two tabs
 
 - Wires: the working panel is always there (`wires/index.jsx`): the rules with each clause true / false / unknown, and the

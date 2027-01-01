@@ -1,12 +1,12 @@
 import React, { useEffect } from 'react';
 
-// Which game this page plays: #play=bomb / #play=heist (old ?play= links still work), nothing = ask.
+// Which game this page plays: #play=bomb / #play=heist / #play=mafia (old ?play= links still work), nothing = ask.
 // Choosing never reloads the page: main.jsx swaps the game in place when the hash changes. On phones a
 // local file opens as a content:// URI that can't always be read again, so neither a reload nor a
 // ?play=... query (a different "file" to the provider) may be used. A hash never leaves the page.
 export function currentGame() {
   const p = new URLSearchParams(location.hash.slice(1)).get('play') || new URLSearchParams(location.search).get('play');
-  return p === 'bomb' || p === 'heist' ? p : null;
+  return p === 'bomb' || p === 'heist' || p === 'mafia' ? p : null;
 }
 
 const gameHref = (g) => (g ? '#play=' + g : '#');
@@ -52,6 +52,11 @@ export function GameChooser() {
           <span className="gc-name">BOMBS</span>
           <span className="gc-sub">Defuse modules — wires, mazes, chess, symbols, balance…</span>
         </a>
+        <a className="gc-card" href={gameHref('mafia')} onClick={goTo('mafia')}>
+          <span className="gc-icon" aria-hidden="true">🕵️</span>
+          <span className="gc-name">MAFIA</span>
+          <span className="gc-sub">A wiki: what every role does, and how to win with and against it</span>
+        </a>
       </div>
       {me && (
         <div className="gc-account">
@@ -73,14 +78,14 @@ export function GameChooser() {
 
 /** Small corner link back to the chooser. */
 export function SwitchGameLink() {
-  return <a className="gc-switch" href={gameHref(null)} onClick={goTo(null)} title="Switch between Heist and Bombs">⇄ HEIST / BOMBS</a>;
+  return <a className="gc-switch" href={gameHref(null)} onClick={goTo(null)} title="Switch between Heist, Bombs and Mafia">⇄ GAMES</a>;
 }
 
 export const chooserCss = `
 .gc-page{min-height:100vh;margin:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:28px;
   padding:24px 16px;box-sizing:border-box;background:#14161b;color:#e8e6e1;font-family:'IBM Plex Sans',system-ui,sans-serif}
 .gc-title{font-family:'IBM Plex Mono',monospace;font-weight:700;letter-spacing:.14em;font-size:15px;color:#d9a35b}
-.gc-cards{display:flex;gap:18px;flex-wrap:wrap;justify-content:center;width:100%;max-width:640px}
+.gc-cards{display:flex;gap:18px;flex-wrap:wrap;justify-content:center;width:100%;max-width:900px}
 .gc-card{flex:1 1 240px;display:flex;flex-direction:column;align-items:center;gap:10px;padding:30px 20px;border-radius:14px;
   background:#1d2027;border:1px solid #333845;color:inherit;text-decoration:none;text-align:center;transition:transform .12s,border-color .12s}
 .gc-card:hover,.gc-card:focus-visible{border-color:#d9a35b;transform:translateY(-2px);outline:none}

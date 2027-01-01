@@ -63,6 +63,8 @@ const BOMB_CSS_ORDER = [
   './styles/components/touch.css' // last: phone sizes override the modules' own
 ];
 
+const MAFIA_CSS = ['./styles/main.css', './styles/page.css', './styles/skins/cyberpunk.css', './styles/skins/friends.css', './styles/mafia.css'];
+
 function addStyle(text, id) {
   const el = document.createElement('style');
   el.id = id; el.textContent = text;
@@ -71,13 +73,13 @@ function addStyle(text, id) {
 
 const rootEl = document.getElementById('root');
 const root = rootEl ? createRoot(rootEl) : null;
-let shown; // the game on screen: 'bomb', 'heist', or null for the chooser
+let shown; // the game on screen: 'bomb', 'heist', 'mafia', or null for the chooser
 
 // Games switch inside this page, never by reloading it. A phone opens a downloaded .html as a
 // content:// address that the browser may not be allowed to read a second time, so the old reload
 // on every choice ended in "File couldn't be accessed". Only one game is ever live: the one being
 // left is unmounted (the heist takes its page-wide listeners with it, see HeistApp) and its CSS removed.
-// bomb.html is built with __BOMB_ONLY__ = true: no chooser, and the heist code is left out of the file.
+// bomb.html is built with __BOMB_ONLY__ = true: no chooser, and the heist and mafia code is left out of the file.
 if (!__BOMB_ONLY__) {
   // the chooser's links, the ⇄ link, the back button and a hash typed by hand all land here
   window.addEventListener('hashchange', () => show(currentGame()));
@@ -88,6 +90,7 @@ if (!__BOMB_ONLY__) {
 function keepCssOf(g) {
   if (g !== 'bomb') document.querySelectorAll('style[id^="css-bomb-"]').forEach(s => s.remove());
   if (g !== 'heist') document.getElementById('css-heist')?.remove();
+  if (g !== 'mafia') document.getElementById('css-mafia')?.remove();
 }
 
 async function show(g) {
@@ -103,6 +106,15 @@ async function show(g) {
     // + the Yuza and Dixie themes, shared with the bomb app (Heist's Cyberpunk one is in heist.css)
     if (!document.getElementById('css-heist')) addStyle(heistCss + '\n' + (BOMB_CSS['./styles/skins/friends.css'] || ''), 'css-heist');
     root.render(<HeistApp />);
+    return;
+  }
+  if (!__BOMB_ONLY__ && g === 'mafia') {
+    const { MafiaApp } = await import('./mafia/MafiaApp.jsx');
+    if (shown !== 'mafia') return;
+    keepCssOf('mafia');
+    // the bomb app's base look and themes (ThemeProvider: the theme picked there), then the wiki's own
+    if (!document.getElementById('css-mafia')) addStyle(MAFIA_CSS.map(f => BOMB_CSS[f] || '').join('\n'), 'css-mafia');
+    root.render(<ThemeProvider><MafiaApp /></ThemeProvider>);
     return;
   }
   keepCssOf(g);
@@ -122,7 +134,7 @@ async function show(g) {
     );
     return;
   }
-  document.title = 'Heist or Bombs?';
+  document.title = 'What are you playing?';
   root.render(<GameChooser />);
 }
 show(__BOMB_ONLY__ ? 'bomb' : currentGame());

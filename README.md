@@ -8,6 +8,8 @@ A browser tool that solves the bomb-defusal puzzle modules of a heist minigame f
 
 *The Symbols module on its built-in sample: two reference grids, the four keypad buttons, and the press order (highest symbol count first).*
 
+The site also has the Heist decoders (`src/heist/`) and a wiki of the Mafia roles (`src/mafia/`).
+
 ## Modules
 
 20 modules, each with its own input, answer, copy buttons and a collapsible view of the solver's working:

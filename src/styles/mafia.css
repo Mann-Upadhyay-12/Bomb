@@ -1,0 +1,126 @@
+/* The Mafia wiki (src/mafia). On top of main.css, page.css and the themes: this page reads the theme picked in Bombs.
+   The factions' colours are the only colours besides the theme's: they mark role names, here and in every text. */
+:root { --f-town: #7CCB83; --f-mafia: #F47C74; --f-coven: #C897FF; --f-neutral: #8FBCE0; }
+[data-theme="parchment"] { --f-town: #2A6632; --f-mafia: #A32D26; --f-coven: #6D34A3; --f-neutral: #2A5A80; }
+.f-town { --f: var(--f-town); } .f-mafia { --f: var(--f-mafia); } .f-coven { --f: var(--f-coven); } .f-neutral { --f: var(--f-neutral); }
+
+.mf { padding-bottom: 56px; font-size: 16px; line-height: 1.6; }
+.mf p, .mf ul, .mf dl, .mf dd { margin: 0; }
+
+/* the themes' drawings (and a background picture) would run behind long text: a backing for it */
+[data-skin] .mf main, body.bg-picture .mf main {
+  --back: color-mix(in srgb, var(--paper) 92%, transparent);
+  background: var(--back); box-shadow: 0 0 0 16px var(--back); border-radius: 2px;
+}
+
+/* header */
+.mf-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin-bottom: 30px; }
+.mf-tabs { display: flex; flex-wrap: wrap; gap: 4px; }
+.mf-tabs a { text-decoration: none; }
+.mf-head form { flex: 1 1 220px; }
+.mf-head input { width: 100%; height: 36px; padding: 0 14px; border: 1px solid var(--line); border-radius: 999px; background: var(--paper); color: var(--ink); font: inherit; font-size: 15px; }
+.mf-head input::placeholder { color: var(--ink-soft); opacity: 1; }
+.mf-head input:focus { outline: 2px solid var(--brass); outline-offset: 0; border-color: transparent; }
+
+/* titles */
+.mf h1 { font-size: clamp(32px, 6vw, 44px); margin: 0 0 8px; outline: none; }
+.mf h1[class^="f-"], .mf h2[class^="f-"] { color: var(--f); }
+.mf h2 { font-size: 20px; line-height: 1.25; margin: 0 0 10px; font-weight: 700; }
+.mf-title { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+.mf-copy { flex: none; margin-top: 8px; min-width: 118px; }
+.mf-type { color: var(--ink-soft); font-size: 14px; margin-bottom: 14px; }
+.mf .mf-lead { font-size: 19px; line-height: 1.5; max-width: 62ch; }
+.mf-sec { margin-top: 36px; scroll-margin-top: 16px; }
+.mf-sec > p { max-width: 68ch; margin-bottom: 12px; }
+.mf .mf-goal { color: var(--ink-soft); margin: -6px 0 10px; }
+.mf .mf-note { color: var(--ink-soft); font-size: 14.5px; margin: 12px 0 0; }
+
+/* links: role names in their faction's colour */
+.mf p a:not([class]), .mf-link { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
+.mf-link { background: none; border: 0; padding: 0; font: inherit; cursor: pointer; }
+.mf a.mf-role { color: var(--f); font-weight: 600; text-decoration: underline; text-decoration-color: transparent; text-underline-offset: 3px; }
+.mf a.mf-role:hover { text-decoration-color: currentColor; }
+.mf a:focus-visible, .mf button:focus-visible, .mf summary:focus-visible { outline: 2px solid var(--brass); outline-offset: 2px; border-radius: 4px; }
+
+/* two sections next to each other */
+.mf-pair { display: grid; grid-template-columns: 1fr 1fr; column-gap: 40px; }
+
+/* lists */
+.mf-list { padding-left: 20px; max-width: 70ch; }
+.mf-list li { margin-bottom: 7px; padding-left: 2px; }
+.mf-list li::marker { color: var(--ink-soft); }
+.mf-steps > div { display: grid; grid-template-columns: 128px 1fr; gap: 4px 16px; padding: 10px 0; border-top: 1px solid var(--line); }
+.mf-steps > div:last-child { border-bottom: 1px solid var(--line); }
+.mf-steps dt { font-weight: 600; }
+.mf-steps dd { max-width: 64ch; }
+
+/* the role list */
+.mf-rows { list-style: none; padding: 0; display: grid; grid-template-columns: 1fr 1fr; column-gap: 32px; }
+.mf-rows li { border-top: 1px solid var(--line); }
+.mf-rows li > a { display: block; height: 100%; padding: 11px 6px; text-decoration: none; }
+.mf-rows li > a:hover { background: var(--paper-raised); }
+.mf-row-name { display: block; color: var(--f); font-weight: 700; }
+.mf-rows a:hover .mf-row-name { text-decoration: underline; text-underline-offset: 3px; }
+.mf-row-short { display: block; color: var(--ink); font-size: 15px; line-height: 1.45; }
+
+/* the two guides, on the first page */
+.mf-start { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 24px; }
+.mf-start a { display: block; padding: 16px 18px; background: var(--paper-raised); border: 1px solid var(--line); border-radius: 14px; text-decoration: none; }
+.mf-start a:hover { border-color: var(--brass); }
+.mf-start b { display: block; font-size: 17px; color: var(--ink); }
+.mf-start span { color: var(--ink-soft); font-size: 15px; line-height: 1.45; display: block; margin-top: 2px; }
+
+/* the Coven's two halves */
+.mf-book { display: grid; grid-template-columns: 1fr 1fr; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; background: var(--paper-raised); }
+.mf-book > div { padding: 16px 18px; }
+.mf-book .with { border-left: 1px solid var(--line); background: color-mix(in srgb, var(--f-coven) 11%, var(--paper-raised)); }
+.mf-book h3 { margin: 0 0 4px; font-size: 15px; color: var(--ink-soft); font-weight: 600; }
+.mf-book .with h3 { color: var(--f-coven); }
+
+/* tables */
+.mf-table { width: 100%; border-collapse: collapse; font-size: 15px; line-height: 1.5; }
+.mf-table th, .mf-table td { text-align: left; vertical-align: top; padding: 11px 16px 11px 0; border-bottom: 1px solid var(--line); }
+.mf-table thead th { color: var(--ink-soft); font-size: 14px; font-weight: 600; }
+.mf-table tbody th { font-weight: 400; min-width: 118px; }
+.mf-table tr > :last-child { padding-right: 0; }
+.mf-grid { border-collapse: separate; border-spacing: 4px; margin: 4px 0 22px -4px; font-size: 15px; }
+.mf-grid th { font-weight: 600; text-align: left; padding: 4px 10px 4px 4px; }
+.mf-grid thead th { color: var(--ink-soft); font-size: 14px; text-align: center; }
+.mf-grid thead tr:last-child th:first-child { text-align: left; }
+.mf-grid tbody td { width: 104px; text-align: center; padding: 8px 6px; border-radius: 8px; }
+.mf-grid .dies { background: color-mix(in srgb, var(--f-mafia) 17%, var(--paper)); }
+.mf-grid .lives { background: color-mix(in srgb, var(--f-town) 17%, var(--paper)); }
+
+/* guide contents */
+.mf-toc { display: flex; flex-wrap: wrap; gap: 0 20px; line-height: 1.35; margin-top: 16px; }
+.mf-toc button { background: none; border: 0; padding: 4px 0; font: inherit; font-size: 15px; color: var(--ink-soft); cursor: pointer; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--line); }
+.mf-toc button:hover { color: var(--ink); text-decoration-color: currentColor; }
+
+/* the game's own words, and the way on */
+.mf-card { margin-top: 36px; border: 1px solid var(--line); border-radius: 14px; padding: 12px 18px; }
+.mf-card summary { cursor: pointer; font-weight: 600; }
+.mf-card p { margin-top: 10px; color: var(--ink-soft); max-width: 70ch; }
+.mf-others { margin-top: 32px; }
+.mf-others p { display: flex; flex-wrap: wrap; gap: 6px 18px; }
+
+@media (max-width: 680px) {
+  .mf-rows, .mf-start, .mf-book, .mf-pair { grid-template-columns: 1fr; }
+  .mf-start { gap: 10px; }
+  .mf-book .with { border-left: 0; border-top: 1px solid var(--line); }
+  .mf-tabs { flex: 1 1 100%; justify-content: space-between; }
+  .mf-tabs a { flex: 1 1 auto; text-align: center; padding: 10px 8px; }
+  .mf-head form { flex-basis: 100%; }
+  .mf-head input { font-size: 16px; height: 42px; } /* smaller, and iPhones zoom in */
+  .mf-steps > div { grid-template-columns: 1fr; }
+  .mf-toc button { padding: 7px 0; }
+  .mf-table, .mf-table tbody, .mf-table tr, .mf-table tbody th, .mf-table td { display: block; }
+  .mf-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .mf-table tr { padding: 12px 0; border-bottom: 1px solid var(--line); }
+  .mf-table th, .mf-table td { padding: 0; border: 0; }
+  .mf-table tbody th { font-size: 16px; }
+  .mf-table td { margin-top: 6px; }
+  .mf-table td::before { content: attr(data-label); display: block; color: var(--ink-soft); font-size: 13.5px; }
+  .mf-grid { width: calc(100% + 8px); font-size: 14px; }
+  .mf-grid tbody td { width: auto; }
+  .mf-grid thead th { font-size: 13px; }
+}
