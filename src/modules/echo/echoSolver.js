@@ -72,3 +72,38 @@ export function lookupEcho(parsed, word, strikes = 0) {
   const right = parsed.pairs.find(p => p.to === w);
   return { near: scored.filter(s => s.d <= limit + 1).slice(0, 3).map(s => s.p.from), onRight: right ? right.from : null };
 }
+
+// ── which stage is what's on screen from? ───────────────────────────────────────────────────────────
+// Every stage has a new picture (the Defuser's) and a new list (the Helper's), pasted by two people a
+// moment apart (user, 2027-01-01). A new picture looked up in the last stage's list gives a wrong word,
+// so there's an answer only when both are new.
+
+/** Nobody can read an answer, enter it, and paste the next stage's picture or list this fast. What comes
+ *  this soon after an answer, and was pasted closer to the other half than the half it replaces, is for
+ *  the same stage: the one it replaces was a leftover. Without this, one leftover would put every later
+ *  stage one off. */
+export const SAME_STAGE_MS = 2000;
+
+/**
+ * pair: the last answered stage { shot, list, word } (ids of its picture and list) or null
+ * used: the last list any Echo card answered with here { shot, list } or null
+ * shot, word, typed: the picture now (its id, the word on it, typed by hand?); list: the list's id;
+ * found: the word is on the list; age: ms since `pair` was first answered here
+ * at(id): when that picture or list was pasted (ms)
+ * → { pair, wait }: the stage on screen, and what is still the last stage's: 'list' | 'picture' | null
+ */
+export function echoStage({ pair, used, shot, word, typed, list, found, age = Infinity, at = () => NaN }) {
+  const now = { shot, list, word };
+  const take = () => ({ pair: found ? now : pair, wait: null }); // not on the list: not answered yet
+  if (!shot || !word || !list) return { pair, wait: null };
+  if (pair && pair.shot === shot && pair.list === list && pair.word === word) return { pair, wait: null };
+  // a typed word is the person's own choice; the same word again is the same picture pasted again
+  if (typed || (pair && pair.list === list && pair.word === word)) return take();
+  if (pair && age < SAME_STAGE_MS) {
+    const apart = (a, b) => Math.abs(at(a) - at(b));
+    if (pair.list === list ? apart(shot, list) < apart(pair.shot, list) : pair.shot === shot && apart(shot, list) < apart(shot, pair.list)) return take();
+  }
+  if (pair && pair.shot === shot) return { pair, wait: 'picture' };
+  const spent = (pair && pair.list === list) || (used && used.list === list && used.shot !== shot);
+  return spent ? { pair, wait: 'list' } : take();
+}

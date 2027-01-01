@@ -5,6 +5,7 @@ export const BOMB_CHANGELOG = [
   {
     date: '1 Jan',
     items: [
+      ['Echo: a new picture and a new list every stage', 'paste both in any order, one of you each. The answer only shows when both are new. Before, the first of the two was answered with the other half of the last stage, which could be a wrong word.'],
       ['Screenshots and phone pictures', 'a JPEG, a zoomed picture or a screenshot with Discord around the module could be read wrong without a word: Mines got wrong numbers, Hangman one blank too few, Pipes extra rows, Piano the wrong clef, and a whole-bomb picture lost modules. The module is now cut out of the picture first. If it still can\'t be read for sure, it says so.'],
       ['Rooms: five more modules share what you change by hand', 'Chess pieces, Mines squares, Blackjack cards, Simon colours, and the buttons and counts in Symbols. Symbols cells you correct inside a grid still stay on your own screen.'],
       ['Rooms: corrections stay when a teammate opens the module', 'in Symbols and Batteries, someone opening it later could be shown an answer without your corrections.'],

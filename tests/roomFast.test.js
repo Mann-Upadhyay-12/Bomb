@@ -259,6 +259,21 @@ test('shared reading: several files at once, and a paste during another, go to t
   zone.detach();
 });
 
+test('shared reading: work a module shares while its picture is still being read keeps the picture’s id', async () => {
+  const zone = cards.attachCardZone(zoneEl('echo', 3), (src, done) => done(true), () => {}, { shared: true });
+  const file = new File([new Uint8Array(700)], 'echo.png', { type: 'image/png' });
+  live.sent.length = 0;
+  const id = zone.took({ type: 'file', file }, file);
+  cardState.startReading('echo', 3, 'work-abc123'); // useShareWork
+  cardState.writeCardValue('echo', 3, 'shot', { id: 'x', word: 'CONGA' }, false);
+  cardState.endReading('echo', 3, 'work-abc123');
+  zone.readDone([id]);
+  await wait(10);
+  // with the work's id there, the teammates' card said UPDATING for 20 s
+  assert.deepEqual(live.sent.filter((m) => m.t === 'puts').map((m) => m.items[m.items.length - 1].value), [id]);
+  zone.detach();
+});
+
 test('shared reading, the app that took the picture: the live channel says a picture is coming (no bytes), then the reading in one message', async () => {
   const loads = [];
   const zone = cards.attachCardZone(zoneEl('cube'), (src, done) => { loads.push(src); done(true); }, () => {}, { shared: true });

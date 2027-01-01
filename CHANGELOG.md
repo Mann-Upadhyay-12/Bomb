@@ -4,6 +4,14 @@ Newest first. Dates are when the work was committed. Both games also show a shor
 players under About → CHANGELOG: Heist's in `src/heist/heistMarkup.html` (its v1.27 is this
 session's), the bomb app's in `src/core/bombChangelog.js`. Add a line there when a change ships.
 
+## 2027-01-01 — Echo: a new list every stage
+
+- The list changes with every stage (user), the module was built for one list per bomb. A new picture was looked up in the last
+  stage's list, and a new list with the last picture, until the other half came. `echoSolver.js` `echoStage`: an answer only when
+  both are new, else WAITING FOR THE NEW LIST / PICTURE, with a button to use what's there. A list kept from before a reload counts
+  as used. Replayed with two players, 5 stages every 4 s, list and picture together and 1.5 s apart either way.
+- `useShareWork` during a picture's reading replaced the picture's id, so the teammates' card stayed on UPDATING.
+
 ## 2027-01-01 — Pictures that aren't the game's own PNG; the last hand changes in rooms
 
 Every module's reader was run on its fixtures resized (×0.6 to ×2), saved as JPEG, cropped and with a margin of Discord around

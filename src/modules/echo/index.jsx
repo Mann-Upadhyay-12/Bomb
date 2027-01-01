@@ -1,17 +1,17 @@
 import React, { useState, useEffect, useId } from 'react';
 import { preWarmOCR } from '../search/searchOCR.js';
-import { SAMPLE_PAIRS, parseEchoPairs, lookupEcho } from './echoSolver.js';
+import { parseEchoPairs, lookupEcho, echoStage } from './echoSolver.js';
 import { readEchoImage } from './echoVision.js';
 import { useAppState } from '../../core/AppStateContext.jsx';
 import { usePictureQueue } from '../../core/usePictureQueue.js';
 import { useStrikes } from '../../core/bombClock.js';
 import { useClipboard } from '../../core/useClipboard.js';
 import { useAnswerGate } from '../../core/useAnswerGate.js';
-import { useSharedSetting } from '../../core/sharedSetting.js';
+import { useSharedSetting, peekSharedSetting } from '../../core/sharedSetting.js';
 import { manualBoxPaste } from '../../core/airPaste.js';
 import { useInstance } from '../../core/InstanceContext.jsx';
 import { Dropzone } from '../../core/Dropzone.jsx';
-import { useCardState } from '../../core/room/useCardState.js';
+import { useCardState, useShareWork, textId } from '../../core/room/useCardState.js';
 import { ModuleLayout } from '../../core/components/ModuleLayout.jsx';
 import { ModuleInput } from '../../core/components/ModuleInput.jsx';
 import { AnswerPanel } from '../../core/components/AnswerPanel.jsx';
@@ -21,6 +21,15 @@ import { WorkingPanel } from '../../core/components/WorkingPanel.jsx';
 
 export const ECHO_PAIRS_KEY = 'bombvision_echo_pairs';
 const KEY = ECHO_PAIRS_KEY;
+
+const listId = (parsed) => (parsed.pairs.length ? textId(parsed.pairs.map(p => `${p.from}>${p.to}`).join()) : '');
+// took: ms the reading took (pasted that long before it got here)
+const newShot = (word, { typed = false, took = 0 } = {}) => ({ id: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`, word, typed, took });
+// The last list an Echo card answered with in this app: { shot, list, at }. One kept from before this page
+// was opened is an earlier stage's (or bomb's) too.
+const pastedAt = new Map(); // picture or list id → when it was pasted, by this app's clock
+const seen = (id, ago = 0) => { if (id && !pastedAt.has(id)) pastedAt.set(id, performance.now() - ago); };
+let used = { shot: 'before', list: listId(parseEchoPairs(peekSharedSetting(KEY) || '')), at: -Infinity };
 
 export function EchoModule({ isActive = true }) {
   React.useEffect(() => { preWarmOCR(); }, []);
@@ -34,8 +43,13 @@ export function EchoModule({ isActive = true }) {
   const [list, setList] = useSharedSetting(KEY, '');
   // in a room, the word (read from a picture or typed) is the room's: only the app that took the
   // picture reads it, the teammates get the word (core/room/useCardState.js)
-  const [word, setWord] = useCardState('word', '');
-  const [log, setLog] = useState([]); // [{ from, to }] one per stage answered
+  const [shot, setShot] = useCardState('shot', null); // { id, word, typed, took }
+  const word = shot ? shot.word : '';
+  const [pair, setPair] = useCardState('pair', null); // the last answered stage: echoSolver.js echoStage
+  const mine = React.useRef(new Set()); // the pictures read and the words typed in this app
+  const told = React.useRef(null);
+  const shareWork = useShareWork();
+  const [log, setLog] = useState([]); // [{ shot, list, from, to }] one per stage answered
   const [status, setStatus] = useCardState('status', { text: '', ok: null });
   const { busy, add: queuePicture, drop: dropPictures } = usePictureQueue();
   const [previewUri, setPreviewUri] = useState('');
@@ -43,7 +57,34 @@ export function EchoModule({ isActive = true }) {
   const parsed = parseEchoPairs(list);
   const strikes = useStrikes();
   const hit = lookupEcho(parsed, word, strikes); // each strike: the right word one row lower
-  const answer = hit && hit.to ? hit.to : '';
+  const list1 = listId(parsed);
+  seen(list1);
+  if (shot) seen(shot.id, shot.took);
+  const stage = echoStage({
+    at: (id) => pastedAt.get(id),
+    pair, used, list: list1, shot: shot && shot.id, word, typed: Boolean(shot && shot.typed), found: Boolean(hit && hit.to),
+    age: pair && used.shot === pair.shot && used.list === pair.list ? performance.now() - used.at : Infinity,
+  });
+  const { wait } = stage; // 'list' / 'picture': that half is still the last stage's, so no answer
+  const answer = !wait && hit && hit.to ? hit.to : '';
+
+  // a stage answered. Every app in a room works this out; the one that read the picture sends it, for a
+  // teammate who joins or reloads in between
+  useEffect(() => {
+    if (stage.pair === pair) return;
+    // once for each: after a reload the room can keep its own value for now, and trying again every time
+    // the card is drawn would never end
+    const key = `${stage.pair.shot} ${stage.pair.list} ${stage.pair.word}`;
+    if (told.current === key) return;
+    told.current = key;
+    if (mine.current.has(stage.pair.shot)) shareWork(() => setPair(stage.pair)); else setPair(stage.pair);
+  });
+  useEffect(() => {
+    if (!pair || (used.shot === pair.shot && used.list === pair.list)) return;
+    // (one that came with joining the room or a reload was answered some time ago)
+    const ours = told.current === `${pair.shot} ${pair.list} ${pair.word}`;
+    used = { shot: pair.shot, list: pair.list, at: ours ? performance.now() : -Infinity };
+  }, [pair]);
 
   useEffect(() => {
     const fresh = answerChanged(answer);
@@ -52,11 +93,15 @@ export function EchoModule({ isActive = true }) {
     if (copyOnDecode && fresh && answer) copy(answer);
   }, [answer, isActive]);
 
-  // each answered word is a stage (the same word twice in a row is one stage)
+  // the stages so far (the same picture or list again: still that stage)
   useEffect(() => {
-    if (!hit || !hit.to) return;
-    setLog(prev => (prev.length && prev[prev.length - 1].from === hit.from ? prev : [...prev, { from: hit.from, to: hit.to }].slice(-10)));
-  }, [hit && hit.from]);
+    if (!answer || !pair || pair.shot !== shot.id || pair.list !== list1) return;
+    const now = { shot: pair.shot, list: pair.list, from: hit.from, to: hit.to };
+    setLog(prev => {
+      const last = prev[prev.length - 1];
+      return [...(last && (last.shot === now.shot || last.list === now.list) ? prev.slice(0, -1) : prev), now].slice(-10);
+    });
+  }, [pair, answer]);
 
   const handleImage = (img, dataUri, fileBlob) => {
     setPreviewUri(dataUri);
@@ -65,36 +110,61 @@ export function EchoModule({ isActive = true }) {
   };
 
   const readPicture = async (img, wanted) => {
-    setWord(''); // the last stage's word must not answer for this picture
+    const start = performance.now();
+    setShot(null); // the last stage's word must not answer for this picture
     setStatus({ text: 'Reading the word…', ok: null });
     try {
       const res = await readEchoImage(img);
       if (!wanted()) return;
       if (!res.ok) { setStatus({ text: `⚠ ${res.reason}`, ok: false }); return; }
-      setWord(res.word);
-      const h = lookupEcho(parsed, res.word);
-      setStatus(!parsed.pairs.length ? { text: `✓ Read ${res.word}. Paste the word list to get its pair.`, ok: null }
-        : h && h.to ? { text: `✓ Read ${res.word}${h.exact ? '' : ` — taken as ${h.from} (the closest word on the list)`}.`, ok: h.exact }
-        : { text: `⚠ Read ${res.word}, which isn't on the left of the list — check the word.`, ok: false });
+      const next = newShot(res.word, { took: Math.round(performance.now() - start) });
+      mine.current.add(next.id);
+      setShot(next);
+      setStatus({ text: '', ok: null }); // what it read is said below, by the list that's there now
     } catch (e) {
       if (wanted()) setStatus({ text: `⚠ ${e.message} — type the word below.`, ok: false });
     }
   };
 
-  const handleSample = () => { setList(SAMPLE_PAIRS); setWord('COYLY'); setStatus({ text: '', ok: null }); };
-  const handleClear = () => { dropPictures(); setWord(''); setLog([]); setPreviewUri(''); setStatus({ text: '', ok: null }); setLastImage(null, null); setLastCopyString(''); };
+  const typeWord = (text) => {
+    const next = newShot(text.toUpperCase(), { typed: true });
+    mine.current.add(next.id);
+    setShot(next);
+    setStatus({ text: '', ok: null });
+  };
+  // the half that is there is the right one after all (a misread picture pasted again …)
+  const useAnyway = () => setPair({ shot: shot.id, list: list1, word });
+  const handleClear = () => {
+    dropPictures();
+    used = { shot: '', list: '', at: -Infinity };
+    setShot(null); setPair(null); setLog([]); setPreviewUri(''); setStatus({ text: '', ok: null });
+    if (!grouped) setList(''); // (several cards share the list)
+    setLastImage(null, null); setLastCopyString('');
+  };
 
+  const stageNo = Math.min(10, Math.max(1, log.length + (wait ? 1 : 0)));
   const placeholder = !parsed.pairs.length ? 'PASTE THE ECHO WORD LIST'
     : busy ? '📷 READING…'
     : !word ? `STAGE ${Math.min(10, log.length + 1)}: PASTE THE PICTURE`
+    : wait === 'list' ? 'WAITING FOR THE NEW LIST'
+    : wait === 'picture' ? 'WAITING FOR THE NEW PICTURE'
     : hit && hit.onRight ? `${word.toUpperCase()} IS ONLY ON THE RIGHT (${hit.onRight} → ${word.toUpperCase()})`
     : 'NOT ON THE LIST — CHECK THE WORD';
+  const read = shot && !shot.typed ? `✓ Read ${word}. ` : '';
+  const hint = status.text ? status
+    : !word ? null
+    : !parsed.pairs.length ? { text: `${read}Paste the word list to get its pair.`, ok: null }
+    : wait === 'list' ? { text: `${read}Now paste this stage's word list: the one here is from the stage before.`, ok: null }
+    : wait === 'picture' ? { text: `✓ New list, ${parsed.pairs.length} pairs. Now paste this stage's picture.`, ok: null }
+    : !read ? null
+    : answer ? { text: `✓ Read ${word}${hit.exact ? '' : ` — taken as ${hit.from} (the closest word on the list)`}.`, ok: hit.exact }
+    : { text: `⚠ Read ${word}, which isn't on the left of the list — check the word.`, ok: false };
 
   return (
     <ModuleLayout
       input={
         <ModuleInput
-          dropzone={<Dropzone shareReading onImage={handleImage} icon="CONGA → ?" title="Click here, then paste the Echo picture" sub={<>reads the <b>shown word</b> — paste each stage's picture</>} />}
+          dropzone={<Dropzone shareReading onImage={handleImage} icon="CONGA → ?" title="Click here, then paste the Echo picture" sub={<>every stage: its <b>picture</b> and its <b>new word list</b>, in any order</>} />}
           preview={previewUri ? (
             <div className="preview-row show">
               <img src={previewUri} alt="echo picture" />
@@ -108,7 +178,7 @@ export function EchoModule({ isActive = true }) {
             </>
           }
         >
-          {status.text && <div className={`module-hint ${status.ok === false ? 'bad' : status.ok ? 'ok' : ''}`}>{status.text}</div>}
+          {hint && <div className={`module-hint ${hint.ok === false ? 'bad' : hint.ok ? 'ok' : ''}`}>{hint.text}</div>}
           <div className="btn-config">
             {(!grouped || parsed.dupes.length > 0) && (
             <div className="search-config-row">
@@ -126,7 +196,7 @@ export function EchoModule({ isActive = true }) {
             <div className="btn-pick-row">
               <label className="search-config-label" htmlFor={`${uid}-word`} style={{ margin: 0 }}>SHOWN WORD:</label>
               <input id={`${uid}-word`} list={`${uid}-words`} type="text" className="search-words-field btn-label-input"
-                value={word} placeholder="e.g. CONGA" spellCheck="false" autoComplete="off" onChange={(e) => setWord(e.target.value.toUpperCase())} />
+                value={word} placeholder="e.g. CONGA" spellCheck="false" autoComplete="off" onChange={(e) => typeWord(e.target.value)} />
               <datalist id={`${uid}-words`}>{parsed.pairs.map(p => <option key={p.from} value={p.from} />)}</datalist>
             </div>
           </div>
@@ -135,9 +205,15 @@ export function EchoModule({ isActive = true }) {
       answers={
         <>
         {answer && <StrikeNote id="echo" />}
+        {wait && hit && hit.to && (
+          <div className="strike-pick">
+            <span>Still the same stage?</span>
+            <button type="button" className="bg-btn" onClick={useAnyway}>{wait === 'list' ? 'USE THE LIST THAT’S HERE' : `USE THE WORD ${word}`}</button>
+          </div>
+        )}
         <AnswerPanel
-          label={`ENTER — STAGE ${Math.min(10, Math.max(1, log.length))} OF 10`}
-          stats={hit && hit.to ? `${hit.from} → ${hit.to}${hit.exact ? '' : ' · CLOSEST MATCH'}${strikes ? ` · ${strikes} ROW${strikes === 1 ? '' : 'S'} LOWER` : ''}` : `${parsed.pairs.length} PAIRS`}
+          label={`ENTER — STAGE ${stageNo} OF 10`}
+          stats={answer ? `${hit.from} → ${hit.to}${hit.exact ? '' : ' · CLOSEST MATCH'}${strikes ? ` · ${strikes} ROW${strikes === 1 ? '' : 'S'} LOWER` : ''}` : `${parsed.pairs.length} PAIRS`}
           answers={answer ? [answer] : []}
           copyValue={answer}
           placeholder={placeholder}
@@ -149,7 +225,7 @@ export function EchoModule({ isActive = true }) {
         <WorkingPanel title="STAGES SO FAR">
           <div className="bsod-note">
             {log.map((e, i) => <div key={i}>Stage {i + 1}: {e.from} → <b>{e.to}</b></div>)}
-            {hit && hit.near && hit.near.length ? <div>Close words on the list: {hit.near.join(', ')}</div> : null}
+            {!wait && hit && hit.near && hit.near.length ? <div>Close words on the list: {hit.near.join(', ')}</div> : null}
           </div>
         </WorkingPanel>
       ) : null}
@@ -163,6 +239,6 @@ export const echoModule = {
   tabLabel: '🔁 ECHO',
   eyebrow: 'ECHO SOLVER',
   title: 'Echo Vision',
-  sub: 'Paste the Helper word list once, then each stage\'s Echo picture (10 stages). Reads the shown word, finds it on the <b>left</b> of a pair and copies the <b>word on its right</b> to enter.',
+  sub: 'Each of the 10 stages has a new picture and a new word list: paste both, in any order (in a room, one of you each). Reads the shown word, finds it on the <b>left</b> of a pair and copies the <b>word on its right</b> to enter. No answer until both are new.',
   Component: EchoModule
 };

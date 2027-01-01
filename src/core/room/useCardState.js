@@ -91,20 +91,22 @@ async function send(key, value) {
 // Two pictures can be read at once (a second paste while the first is still read): the card's values
 // go when every reading on it is done, with the newest picture's id.
 const reading = new Map();     // 'module:card' → { ids: Map(id → timer), latest, items: Map(key → value) }
+const WORK = 'work-';
 const READING_MAX_MS = 30000;  // a reading that never says it's done is sent anyway
 
-function startReading(module, card, id) {
+export function startReading(module, card, id) {
   const k = `${module}:${card}`;
   const r = reading.get(k) || { ids: new Map(), latest: null, items: new Map() };
   const t = setTimeout(() => endReading(module, card, id), READING_MAX_MS);
   if (t && t.unref) t.unref();
   r.ids.set(id, t);
-  r.latest = id;
+  // (useShareWork's work during a picture's reading: the teammates wait to hear of the picture)
+  if (!r.latest || !id.startsWith(WORK)) r.latest = id;
   reading.set(k, r);
 }
 
 /** The reading of picture `id` is done: once no other is on, the card's values go in one write. */
-function endReading(module, card, id) {
+export function endReading(module, card, id) {
   const k = `${module}:${card}`;
   const r = reading.get(k);
   if (!r || !r.ids.has(id)) return;
@@ -296,7 +298,7 @@ export function useShareWork() {
   const where = useRoomCardId();
   return useCallback((fn) => {
     if (!where || !inRoom()) return fn();
-    const id = `work-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+    const id = `${WORK}${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
     startReading(where.module, where.card, id);
     let result;
     try { result = fn(); } finally {
