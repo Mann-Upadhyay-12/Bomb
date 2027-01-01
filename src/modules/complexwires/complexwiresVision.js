@@ -19,7 +19,8 @@ export const CW_GLYPHS = {
     B:[1048544,524280,262140,258556,258302,258174,258174,258174,258300,258556,262136,262136,262140,258302,258175,258111,258111,258079,258111,258175,258559,262142,262140,131040]
   };
 
-export function cwReadDiagramPixels(img, W, H) {
+/** The letters on the diagram: [{ cx, cy, cell }], cell = the letter's ink as 20×24 bits */
+export function cwDiagramCells(img, W, H) {
   const d = img.data, bin = new Uint8Array(W * H);
   for (let i = 0; i < W * H; i++) {
     const r = d[i * 4], g = d[i * 4 + 1], b = d[i * 4 + 2];
@@ -55,18 +56,24 @@ export function cwReadDiagramPixels(img, W, H) {
         cell[r * 20 + c] = bin[yy * W + xx];
       }
     }
-    let letter = 'C', best = -1;
+    return { cx: b.cx, cy: b.cy, cell };
+  });
+}
+
+export function cwReadDiagramPixels(img, W, H) {
+  return cwDiagramCells(img, W, H).map(b => {
+    const cell = b.cell;
+    // Likeness: the share of cells that agree (ink on ink, paper on paper). Until 2027-01-01 paper on paper
+    // counted half, so a letter with little ink could never score high: a perfect C or S got 0.7 at best,
+    // under the 0.75 that counts as sure, and every diagram said about ten letters "look unsure".
+    let letter = 'C', best = -1, second = -1;
     for (const [L, rows] of Object.entries(CW_GLYPHS)) {
-      let sc = 0, tot = 0;
-      for (let r = 0; r < 24; r++) for (let c = 0; c < 20; c++) {
-        const t = (rows[r] >>> (19 - c)) & 1, v = cell[r * 20 + c];
-        if (t === 1 && v === 1) sc += 2; else if (t === v) sc += 1;
-        tot += 2;
-      }
-      const s = sc / tot;
-      if (s > best) { best = s; letter = L; }
+      let same = 0;
+      for (let r = 0; r < 24; r++) for (let c = 0; c < 20; c++) if (((rows[r] >>> (19 - c)) & 1) === cell[r * 20 + c]) same++;
+      const s = same / 480;
+      if (s > best) { second = best; best = s; letter = L; } else if (s > second) second = s;
     }
-    return { nx: b.cx / W, ny: b.cy / H, letter, score: best };
+    return { nx: b.cx / W, ny: b.cy / H, letter, score: best, margin: best - second };
   });
 }
 
@@ -89,7 +96,7 @@ export function cwReadDiagramImage(im) {
     let best = null, bd = 1e9;
     for (const gl of glyphs) { const dd = Math.hypot(gl.nx - nx, gl.ny - ny); if (dd < bd) { bd = dd; best = gl; } }
     rules[id] = best ? best.letter : 'C';
-    if (!best || bd > 0.1 || best.score < 0.75) unsure.add(id);
+    if (!best || bd > 0.1 || best.score < 0.75 || best.margin < 0.05) unsure.add(id);
   }
   return { rules, unsure, count: glyphs.length };
 }

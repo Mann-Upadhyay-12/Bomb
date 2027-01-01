@@ -94,6 +94,11 @@ opened by a guest keeps `room=` in the address and opens the panel by itself.
   pictures already keep them in step through layer 3; sharing the state as well would apply a
   picture twice on a reload or for a late joiner. Hand-tapped Hangman guesses (no screenshots) stay
   on the phone they were tapped on.
+  **Changed 2027-01-01:** Hangman, Logic, Queens and Wire Sequences use shared reading now, so what is tapped there is shared
+  without a picture being applied twice. Maze, Diagram, Circuit, Limbo, Wires, Wire Placement, Pipes and Astrology share
+  hand changes with `useCardState` and still read each picture in every app; values saved after a card's last picture survive
+  the replay on a join or reload (`joined` in `useCardState.js`). Not shared yet: Chess, Mines, Blackjack, Simon's entries,
+  hand-fixed Symbols grids.
 - **Shared reading (2026-11-26, `docs/rooms-architecture.md` §12):** `<Dropzone shareReading>` makes only
   the app that took a picture read it. Everything its card's `useCardState` values change while it reads
   (until the module's onImage / onFiles Promise settles, or a `useShareWork` job ends) goes out in one

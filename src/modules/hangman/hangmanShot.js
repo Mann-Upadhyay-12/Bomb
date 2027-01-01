@@ -47,6 +47,7 @@ function bestShape(glyph, book, skip) {
 /**
  * state: { words, guesses: [{ letter, positions }], length: n|null, prev: { ink } | null,
  *          pending: letter the defuser was about to guess | null, book: shapeBook(),
+ *          pendingLength: the word length `pending` was suggested for (null: the user typed it),
  *          missed: [letters] a miss could be, when a strike came since the letter was suggested }
  * shot:  readHangman() result
  * → { guesses, length, newBomb, events: [{ type: 'hit'|'miss'|'same'|'started'|'fixed', … }],
@@ -54,6 +55,9 @@ function bestShape(glyph, book, skip) {
  */
 export function applyShot(state, shot) {
   const L = shot.length;
+  // a letter suggested for a word of another length (the list of the last bomb, this one's manual not
+  // pasted yet) was never guessed on this bomb: it can't be the letter that showed or missed
+  const pending = state.pendingLength != null && state.pendingLength !== L ? null : state.pending;
   const filled = shot.slots.map(s => s.filled);
   let guesses = state.guesses || [];
   const events = [], unresolved = [];
@@ -98,7 +102,7 @@ export function applyShot(state, shot) {
   for (const grp of groups.filter(g => g.read)) {
     guesses = [...guesses.filter(g => g.letter !== grp.read), { letter: grp.read, positions: grp.positions }];
     events.push({ type: 'hit', letter: grp.read, positions: grp.positions, how: 'read' });
-    if (grp.read === state.pending) pendingUsed = true;
+    if (grp.read === pending) pendingUsed = true;
   }
   for (const grp of groups.filter(g => !g.read)) {
     const used = new Set(guesses.map(g => g.letter));
@@ -106,7 +110,7 @@ export function applyShot(state, shot) {
     const listHasWords = candidates(state.words, guesses, L).length > 0;
     const shape = bestShape(grp.glyph, state.book || {}, used);
     let letter = null, how = '';
-    const P = state.pending;
+    const P = pending;
     if (shape.letter && shape.score >= KNOWN_SHAPE && shape.margin >= 0.08) {
       letter = shape.letter; how = 'shape';
     } else if (P && !pendingUsed && !used.has(P) && (!listHasWords || fits(P))) {
@@ -131,7 +135,7 @@ export function applyShot(state, shot) {
     const firstGuessMissed = first && !guesses.length && shot.figure.headOnly;
     if (grew || firstGuessMissed) {
       const used = new Set(guesses.map(g => g.letter));
-      const P = state.pending;
+      const P = pending;
       const could = (state.missed || []).filter(X => !used.has(X));
       if (could.length > 1) {
         unresolved.push({ positions: [], options: could, glyph: null, strike: true });

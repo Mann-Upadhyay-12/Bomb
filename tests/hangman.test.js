@@ -2,8 +2,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  HANGMAN_DEFAULT_WORDS, parseHangmanWords, looksLikeHangmanList, candidates, bestGuess, outcomes, revealed, positionsOf
+  HANGMAN_DEFAULT_WORDS, parseHangmanWords, candidates, bestGuess, outcomes, revealed, positionsOf
 } from '../src/modules/hangman/hangmanSolver.js';
+import { wordListOwner } from '../src/core/wordLists.js';
+
+// pasted on Hangman's own tab, no level open
+const looksLikeHangmanList = (t) => wordListOwner(t, { tab: 'hangman', level: null }) === 'hangman';
 
 const PASTED = `Mann D.Fool [DAWN], Role icon, ᝰ Fih~ — 12:40 PM
 On the subject of Hangman
@@ -184,6 +188,44 @@ CREAK FREAK STICK BRINK SCORE`;
   assert.equal(looksLikeHangmanList(t), true);
   assert.equal(parseHangmanWords(t).length, 25);
   assert.equal(looksLikeHangmanList('BELOW AGAIN STUDY LEARN HEART MUSIC WRITE WOULD START FIRST THERE SMALL'), false);
+});
+
+// The real list of a bomb played in a room (2027-01-01): 18 of its 25 words are also Password's, so it was refused
+// on every tab and neither player ever had the manual
+const ROOM_LIST = `LARGE WORLD SPELL HOUSE SMILE
+BLACK THINK SOUND HEART PEACE
+WHERE QUIET COULD AGAIN WHICH
+GREEN LIGHT HAPPY PLANT OTHER
+NIGHT THING CLEAN WRITE WATER`;
+
+test('a five-letter list: whose it is goes by its words, the level and the open tab', () => {
+  const owner = (t, tab, ids) => wordListOwner(t, { tab, level: ids ? new Set(ids) : null });
+  for (const tab of ['hangman', 'complexwires']) assert.equal(owner(ROOM_LIST, tab), 'hangman', tab);
+  for (const tab of ['hangman', 'password', 'maze']) {
+    assert.equal(owner(ROOM_LIST, tab, ['hangman', 'maze']), 'hangman', tab);
+    assert.equal(owner(ROOM_LIST, tab, ['password', 'maze']), 'password', tab);
+    assert.equal(owner(ROOM_LIST, tab, ['password', 'hangman']), 'hangman', tab);
+  }
+  assert.equal(owner(ROOM_LIST, 'password'), 'password'); // no level: the tab it was pasted on
+  // Password's own words stay Password's, unless the bomb only has a Hangman
+  const PW = 'ABOUT AFTER AGAIN BELOW COULD EVERY FIRST FOUND GREAT HOUSE';
+  for (const tab of ['hangman', 'password', 'maze']) assert.equal(owner(PW, tab, ['password', 'hangman']), 'password', tab);
+  assert.equal(owner(PW, 'maze', ['hangman']), 'hangman');
+  // the heading decides
+  assert.equal(owner(`On the subject of Hangman\nWords\n${PW}`, 'password'), 'hangman');
+  assert.equal(owner(`On the subject of Passwords\n${ROOM_LIST}`, 'hangman'), 'password');
+  for (const t of ['', 'hello there', 'https://discord.com/channels/1/2/3', 'P = T, Q = F, R = T, S = T, T = T']) assert.equal(owner(t, 'password'), null, t);
+});
+
+test('hangman screenshots: a letter suggested from a list of another word length was never guessed', () => {
+  // the last bomb's 8-letter list, a 5-blank picture with just the head: it noted "no R", which then
+  // threw every word with an R out of this bomb's list
+  const shot = { length: 5, slots: Array.from({ length: 5 }, () => ({ filled: false, glyph: null, read: null })), figure: { ink: 492, headOnly: true } };
+  const st = { words: parseHangmanWords(HANGMAN_DEFAULT_WORDS), guesses: [], length: 8, prev: null, pending: 'R', missed: [] };
+  const r = applyShot({ ...st, pendingLength: 8 }, shot);
+  assert.deepEqual(r.guesses, []);
+  assert.equal(r.unresolved.length, 1); // asked instead
+  assert.deepEqual(applyShot({ ...st, pendingLength: null }, shot).guesses, [{ letter: 'R', positions: [] }]); // typed by the user: counts
 });
 
 // ── Letters are read from the picture; strikes (report 2027-01-01: S_ACK, with K kept as "R") ─────────

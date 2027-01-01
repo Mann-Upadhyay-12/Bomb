@@ -10,6 +10,7 @@ import { strikeFlips, OPPOSITE_DIR } from '../../core/strikeRules.js';
 import { useToast } from '../../core/ToastContext.jsx';
 import { useClipboard } from '../../core/useClipboard.js';
 import { useAnswerGate } from '../../core/useAnswerGate.js';
+import { useCardState } from '../../core/room/useCardState.js';
 import { Dropzone } from '../../core/Dropzone.jsx';
 import { ModuleLayout } from '../../core/components/ModuleLayout.jsx';
 import { ModuleInput } from '../../core/components/ModuleInput.jsx';
@@ -45,16 +46,17 @@ export function MazeModule({ isActive = true }) {
   const myMaze = mazes[myIndex] || null;
   const wallsLoaded = Boolean(myMaze);
 
-  const [startPos, setStartPos] = useState({ r: 0, c: 0 });
-  const [pickedGoal, setGoalPos] = useState(null); // null: not known yet, drawn in the far corner
+  // in a room: the room's (a teammate sees what is tapped or typed here)
+  const [startPos, setStartPos] = useCardState('startPos', { r: 0, c: 0 });
+  const [pickedGoal, setGoalPos] = useCardState('goalPos', null); // null: not known yet, drawn in the far corner
   // squares per side: the manual's, else the defuser picture's, else the game's (6; mazes were 8 before)
-  const [dotsSize, setDotsSize] = useState(0);
+  const [dotsSize, setDotsSize] = useCardState('dotsSize', 0);
   const size = myMaze ? myMaze.grid.length : dotsSize || MAZE_SIZE;
   const wallsGrid = React.useMemo(() => (myMaze ? myMaze.grid : blankWalls(size)), [myMaze, size]);
   const goalPos = pickedGoal || { r: size - 1, c: size - 1 };
   // which dot is known (from a picture or a tap): a card cut from a whole-bomb picture shows only the
   // yellow goal, and the start must not silently stay at (1,1)
-  const [seen, setSeen] = useState({ start: false, goal: false });
+  const [seen, setSeen] = useCardState('seen', { start: false, goal: false });
   const dotsLoaded = seen.start && seen.goal;
   const dotsMissing = seen.start !== seen.goal ? (seen.start ? 'goal' : 'start') : '';
   const [tapSets, setTapSets] = useState('start'); // what a tap / left-click on the board moves

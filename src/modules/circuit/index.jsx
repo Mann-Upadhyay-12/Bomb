@@ -7,6 +7,7 @@ import { useClipboard } from '../../core/useClipboard.js';
 import { useAnswerGate } from '../../core/useAnswerGate.js';
 import { useInstance } from '../../core/InstanceContext.jsx';
 import { useSharedSetting } from '../../core/sharedSetting.js';
+import { useCardState } from '../../core/room/useCardState.js';
 import { Dropzone } from '../../core/Dropzone.jsx';
 import { manualBoxPaste } from '../../core/airPaste.js';
 import { ModuleLayout } from '../../core/components/ModuleLayout.jsx';
@@ -64,7 +65,8 @@ export function CircuitModule({ isActive = true }) {
 
   const [shot, setShot] = useState(null);       // { uri, W, H }
   const [circuit, setCircuit] = useState(null); // readCircuit result
-  const [colors, setColors] = useState([]);     // per-resistor colour (editable)
+  // in a room: the room's (a teammate sees what is tapped or typed here)
+  const [colors, setColors] = useCardState('colors', []);     // per-resistor colour (editable)
   const [legend, setLegend] = useState(null);   // { chips } — the legend picture pasted in this card
 
   const solved = useMemo(() => {

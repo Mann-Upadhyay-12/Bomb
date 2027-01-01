@@ -2,10 +2,6 @@
 // body part, so the best letter is the one that narrows the list down fastest, not the most likely
 // one. Once one word is left, guess the whole word (no body part needed).
 
-import { MASTER_PASSWORDS } from '../password/passwordSolver.js';
-
-const PASSWORD_WORDS = new Set(MASTER_PASSWORDS);
-
 // The list from the 2026-11-22 game's manual
 export const HANGMAN_DEFAULT_WORDS = `SPEAKING CRANKING STICKING SLASHING BATTERED
 FLASHING WOUNDING RUMBLING CREAKING CLICKING
@@ -25,18 +21,6 @@ export function parseHangmanWords(text) {
   // a list typed in lower case: every word after the heading
   if (words.length < 5 && head) words = (t.match(/\b[a-zA-Z]{3,}\b/g) || []).map(w => w.toUpperCase());
   return [...new Set(words)];
-}
-
-/** Pasted text that is a Hangman manual / word list. */
-export function looksLikeHangmanList(text) {
-  const t = String(text || '');
-  const words = parseHangmanWords(t);
-  if (/hangman/i.test(t)) return words.length >= 5;
-  // a bare list: 10+ capital words of one length (5+ letters). A Password list is 5s too, so a
-  // list that is mostly the Password module's master words is left alone.
-  if (!(words.length >= 10 && words.every(w => w.length === words[0].length) && words[0].length >= 5)) return false;
-  const pw = words.filter(w => PASSWORD_WORDS.has(w)).length;
-  return pw < words.length / 2;
 }
 
 /** Positions (0-based) of `letter` in `word`. */

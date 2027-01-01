@@ -23,6 +23,8 @@ import { ModuleGroup } from './core/components/ModuleGroup.jsx';
 import { ModuleErrorBoundary } from './core/components/ModuleErrorBoundary.jsx';
 import { setBoardLevelHandlers, setBoardTimerHandler } from './core/level/boardDrop.js';
 import { setSharedState } from './core/sharedSetting.js';
+import { setLevelIds } from './core/wordLists.js';
+import { listenForManuals, useManualNote } from './core/manualRouter.js';
 import { BOMB_CLOCK_KEY } from './core/bombClock.js';
 import { ReportButton } from './core/components/ReportButton.jsx';
 import { account } from './core/report.js';
@@ -255,6 +257,19 @@ function ToastBanner() {
   );
 }
 
+// A manual pasted while another module was open went to its own module (core/manualRouter.js)
+function ManualNote({ onOpen }) {
+  const note = useManualNote();
+  if (!note) return null;
+  const name = (MODULE_REGISTRY.find((m) => m.id === note.id) || {}).name || note.id;
+  return (
+    <div className="module-hint ok manual-routed" role="status">
+      <span>✓ That was the manual for <b>{name}</b>, so it was loaded there.</span>
+      <button type="button" className="bg-btn" onClick={() => onOpen(note.id)}>OPEN {name.toUpperCase()}</button>
+    </div>
+  );
+}
+
 export function App() {
   const [appMode, setAppMode] = useAppMode();
   const { copyOnDecode, setCopyOnDecode } = useAppState();
@@ -400,6 +415,16 @@ export function App() {
     return () => window.removeEventListener('bb:open-card', open);
   }, [activeMission, handleSelectSlot, setAppMode]);
 
+  // Text manuals go to their module, whichever one is open (core/manualRouter.js)
+  const modeRef = React.useRef(appMode);
+  modeRef.current = appMode;
+  React.useEffect(() => listenForManuals(() => modeRef.current), []);
+  React.useEffect(() => {
+    setLevelIds(activeMission && Array.isArray(activeMission.modules)
+      ? activeMission.modules.map((n) => KNOWN_MODULE_NAMES[n] && KNOWN_MODULE_NAMES[n].id).filter(Boolean) : null);
+  }, [activeMission]);
+  const openModuleCard = useCallback((module) => window.dispatchEvent(new CustomEvent('bb:open-card', { detail: { module, card: 0 } })), []);
+
   const closeSidebar = useCallback(() => setIsSidebarOpen(false), []);
   const openGenerator = useCallback(() => { setView('generate'); setIsSidebarOpen(false); }, []);
 
@@ -484,6 +509,7 @@ export function App() {
           <div className="module-head-bar">
             <h1 id="appTitle">{currentMeta.title}</h1>
           </div>
+          <ManualNote onOpen={openModuleCard} />
 
           {/* Active Module UI: In mission mode, render each slot independently so repeated modules are separate windows */}
           {activeMission && Array.isArray(activeMission.modules) ? (

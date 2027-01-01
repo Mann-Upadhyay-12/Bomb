@@ -68,8 +68,10 @@ export function DiagramModule({ isActive = true }) {
   const { copy } = useClipboard();
   const answerChanged = useAnswerGate();
 
-  const [mode, setMode] = useState(3); // 2 or 3
-  const [orient2, setOrient2] = useState('h'); // 'h' or 'v'
+  // in a room: the room's. Each app reads the pictures itself (a strip fills several cards), and what is set
+  // by hand (shading, circle names) goes to the teammates
+  const [mode, setMode] = useCardState('mode', 3); // 2 or 3
+  const [orient2, setOrient2] = useCardState('orient2', 'h'); // 'h' or 'v'
   // Which region is answered (and auto-copied). The rule is fixed (2026-11-27): the Defuser's shading and
   // the Helper's circle labels are two halves of one diagram — serial WITHOUT a vowel → the SHADED region,
   // serial WITH A/E/I/O/U → the UNSHADED one. 'auto' follows that rule from the top-bar serial; tapping
@@ -86,21 +88,23 @@ export function DiagramModule({ isActive = true }) {
   // The side the serial already picks stays on 'auto' (so typing the serial later still counts)
   const pickSide = (unshaded) => setAnswerFor(unshaded === ruleUnshaded ? 'auto' : (unshaded ? 'unshaded' : 'shaded'));
 
-  const [lettersState, setLettersState] = useState({
+  const [lettersState, setLettersState] = useCardState('letters', {
     c3: Object.assign({}, DG_LAYOUTS.c3.defaults),
     c2h: Object.assign({}, DG_LAYOUTS.c2h.defaults),
     c2v: Object.assign({}, DG_LAYOUTS.c2v.defaults)
   });
 
-  const [selState, setSelState] = useState({
-    c3: new Set(),
-    c2h: new Set(),
-    c2v: new Set()
+  // the shaded regions, as lists (a room only shares plain data); read and set here as Sets
+  const [selLists, setSelLists] = useCardState('shaded', { c3: [], c2h: [], c2v: [] });
+  const selState = React.useMemo(() => Object.fromEntries(Object.entries(selLists).map(([k, l]) => [k, new Set(l)])), [selLists]);
+  const setSelState = (next) => setSelLists((lists) => {
+    const sets = typeof next === 'function' ? next(Object.fromEntries(Object.entries(lists).map(([k, l]) => [k, new Set(l)]))) : next;
+    return Object.fromEntries(Object.entries(sets).map(([k, set]) => [k, [...set]]));
   });
 
   // were this diagram's circle names read (or set by hand)? Until then they are the built-in ones, or the
   // last bomb's: the shading alone used to give, and copy, an answer in those letters
-  const [named, setNamed] = useState({ c3: false, c2h: false, c2v: false });
+  const [named, setNamed] = useCardState('named', { c3: false, c2h: false, c2v: false });
 
   const [shots, setShots] = useState([]);
 

@@ -10,6 +10,7 @@ import { useClipboard } from '../../core/useClipboard.js';
 import { useAnswerGate } from '../../core/useAnswerGate.js';
 import { useSharedSetting } from '../../core/sharedSetting.js';
 import { useInstance } from '../../core/InstanceContext.jsx';
+import { useCardState } from '../../core/room/useCardState.js';
 import { Dropzone, ManualPasteBox } from '../../core/Dropzone.jsx';
 import { discordPlain } from '../../utils/discordText.js';
 import { useTouchScreen } from '../../utils/touch.js';
@@ -64,8 +65,9 @@ export function AstrologyModule({ isActive = true }) {
   const mapOk = Boolean(pastedMap);
 
   const [read, setRead] = useState(null); // { stars, starBlobs, bigBlobs, buttons, uri, w, h, thumbs }
-  const [stars, setStars] = useState(null);
-  const [names, setNames] = useState([null, null, null, null]);
+  // in a room: the room's (a teammate sees what is tapped or typed here)
+  const [stars, setStars] = useCardState('stars', null);
+  const [names, setNames] = useCardState('names', [null, null, null, null]);
   const [status, setStatus] = useState({ text: '', ok: null });
 
   const haveInput = read !== null || names.some(Boolean) || stars !== null;

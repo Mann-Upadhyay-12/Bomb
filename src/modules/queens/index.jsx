@@ -8,6 +8,7 @@ import { useAnswerGate } from '../../core/useAnswerGate.js';
 import { strikeFlips } from '../../core/strikeRules.js';
 import { useToast } from '../../core/ToastContext.jsx';
 import { useClipboard } from '../../core/useClipboard.js';
+import { useCardState } from '../../core/room/useCardState.js';
 import { Dropzone } from '../../core/Dropzone.jsx';
 import { ModuleLayout } from '../../core/components/ModuleLayout.jsx';
 import { ModuleInput } from '../../core/components/ModuleInput.jsx';
@@ -22,10 +23,11 @@ export function QueensModule({ isActive = true }) {
   const { showToast } = useToast();
   const { copy } = useClipboard();
 
-  const [regionGrid, setRegionGrid] = useState([]);
-  const [queensMap, setQueensMap] = useState([]);
+  // in a room: the room's (a teammate sees what is tapped or typed here)
+  const [regionGrid, setRegionGrid] = useCardState('regionGrid', []);
+  const [queensMap, setQueensMap] = useCardState('queensMap', []);
   // the board must have exactly one solution: none or several means the regions were misread
-  const [found, setFound] = useState(null); // { solutions, regions }
+  const [found, setFound] = useCardState('found', null); // { solutions, regions }
   const [previewUri, setPreviewUri] = useState('');
   const [previewMeta, setPreviewMeta] = useState('');
   const answerChanged = useAnswerGate();
@@ -135,7 +137,7 @@ export function QueensModule({ isActive = true }) {
       input={
         <ModuleInput
           dropzone={
-            <Dropzone
+            <Dropzone shareReading
               onImage={handleImage}
               icon="👑 🟧 🟩 🟪 🟦"
               title="Click here, then paste a Queens board screenshot"

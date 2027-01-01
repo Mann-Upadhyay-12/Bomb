@@ -1,8 +1,10 @@
 import React, { useState } from 'react';
 import {
-  HANGMAN_DEFAULT_WORDS, parseHangmanWords, looksLikeHangmanList, candidates, bestGuess, outcomes, revealed
+  HANGMAN_DEFAULT_WORDS, parseHangmanWords, candidates, bestGuess, outcomes, revealed
 } from './hangmanSolver.js';
-import { readHangman } from './hangmanVision.js';
+import { wordListOwner } from '../../core/wordLists.js';
+import { readHangman, encodeGlyph, decodeGlyph } from './hangmanVision.js';
+import { useCardState } from '../../core/room/useCardState.js';
 import { applyShot, shapeBook, learnShapes, missedOptions, strikesShown, missRepairs } from './hangmanShot.js';
 import { imageToData } from '../../core/level/levelVision.js';
 import { Dropzone } from '../../core/Dropzone.jsx';
@@ -42,16 +44,18 @@ export function HangmanModule({ isActive = true }) {
   const words = React.useMemo(() => parseHangmanWords(wordText), [wordText]);
   const lengths = React.useMemo(() => [...new Set(words.map(w => w.length))].sort((a, b) => a - b), [words]);
   // number of blanks: from the screenshot, else picked, else the list's only length
-  const [length, setLength] = useState(null);
+  // In a room all of this is the room's: only the app that took a picture reads it, and a tap on "R at 3"
+  // shows on every teammate's card (until 2027-01-01 taps stayed on the phone they were made on)
+  const [length, setLength] = useCardState('length', null);
   const len = length != null ? length : (lengths.length === 1 ? lengths[0] : null);
-  const [prevShot, setPrevShot] = useState(null);   // { ink } of the last screenshot
-  const [shotNote, setShotNote] = useState({ text: '', ok: null });
-  const [unresolved, setUnresolved] = useState([]); // blanks whose letter the app couldn't tell
+  const [prevShot, setPrevShot] = useCardState('prevShot', null);   // { ink } of the last screenshot
+  const [shotNote, setShotNote] = useCardState('shotNote', { text: '', ok: null });
+  const [unresolved, setUnresolved] = useCardState('unresolved', []); // blanks whose letter the app couldn't tell
   const [shapesJson, setShapesJson] = useSharedSetting(SHAPES_KEY, '');
   const savedShapes = React.useMemo(() => { try { return shapesJson ? JSON.parse(shapesJson) : {}; } catch (e) { return {}; } }, [shapesJson]);
 
-  const [guesses, setGuesses] = useState([]); // [{ letter, positions: [0-based] }]
-  const [typed, setTyped] = useState('');      // a letter the defuser guessed instead of the suggested one
+  const [guesses, setGuesses] = useCardState('guesses', []); // [{ letter, positions: [0-based] }]
+  const [typed, setTyped] = useCardState('typed', '');      // a letter the defuser guessed instead of the suggested one
 
   const memo = React.useMemo(() => new Map(), [words]);
   const cands = React.useMemo(() => (len == null ? [] : candidates(words, guesses, len)), [words, guesses, len]);
@@ -66,7 +70,7 @@ export function HangmanModule({ isActive = true }) {
   const asked = React.useRef({ letter: '', strikes: 0 });
   const nextKey = next ? next.letter : '';
   if (asked.current.letter !== nextKey) asked.current = { letter: nextKey, strikes: ruleStrikes(strikes) };
-  const [strikeHint, setStrikeHint] = useState(null); // { entered, shown, strikes }
+  const [strikeHint, setStrikeHint] = useCardState('strikeHint', null); // { entered, shown, strikes }
   const repairs = React.useMemo(() => (len == null || cands.length ? [] : missRepairs(words, guesses, len)), [words, guesses, len, cands]);
   let answer = '', label = 'GUESS THIS LETTER', problem = '';
   if (len == null) problem = 'Paste the defuser’s screenshot (or pick the number of blanks).';
@@ -99,7 +103,7 @@ export function HangmanModule({ isActive = true }) {
       const el = document.activeElement;
       if (el && (el.tagName === 'TEXTAREA' || (el.tagName === 'INPUT' && el.type === 'text'))) return;
       const t = e.clipboardData && e.clipboardData.getData('text');
-      if (t && looksLikeHangmanList(t)) {
+      if (t && wordListOwner(t, { tab: 'hangman' }) === 'hangman') {
         e.preventDefault();
         e.stopImmediatePropagation();
         setWordText(t.trim()); // guesses so far are facts about this word, so they stay
@@ -139,13 +143,13 @@ export function HangmanModule({ isActive = true }) {
     const pending = typedLetter || (next && next.letter) || null;
     const now = ruleStrikes(strikes);
     const missed = !typedLetter && pending ? missedOptions(pending, asked.current.strikes, now) : [];
-    const r = applyShot({ words, guesses, length: len, prev: prevShot, pending, missed, book: shapeBook(savedShapes) }, shot);
+    const r = applyShot({ words, guesses, length: len, prev: prevShot, pending, pendingLength: typedLetter ? null : len, missed, book: shapeBook(savedShapes) }, shot);
     // whatever is suggested next is suggested now, with the strikes there are now
     if (!r.events.every(e => e.type === 'same') || r.unresolved.length) asked.current = { letter: '', strikes: 0 };
     setGuesses(r.guesses);
     setLength(r.length);
     setPrevShot({ ink: shot.figure.ink });
-    setUnresolved(r.unresolved);
+    setUnresolved(r.unresolved.map(u => ({ ...u, glyph: u.glyph ? encodeGlyph(u.glyph) : null }))); // plain text: a room can share it
     setTyped('');
     // one new letter, and not the one that was entered: a strike this app wasn't told about explains it
     const hits = r.events.filter(e => e.type === 'hit' && e.how === 'read');
@@ -174,7 +178,7 @@ export function HangmanModule({ isActive = true }) {
     const u = unresolved[k];
     if (!u || !letter) return;
     record(letter, u.positions);
-    if (u.glyph) setShapesJson(JSON.stringify(learnShapes(savedShapes, [{ letter, glyph: u.glyph }])));
+    if (u.glyph) setShapesJson(JSON.stringify(learnShapes(savedShapes, [{ letter, glyph: decodeGlyph(u.glyph) }])));
     setUnresolved(list => list.filter((_, j) => j !== k));
   };
 
@@ -203,7 +207,7 @@ export function HangmanModule({ isActive = true }) {
         <ModuleInput
           controls={<button className="reset-btn" type="button" onClick={handleClear} data-card-clear>clear</button>}
           dropzone={
-            <Dropzone
+            <Dropzone shareReading
               onImage={handleImage}
               icon="🪢"
               title={multi ? 'Drop / paste this Hangman screenshot' : 'Click here, then paste the Hangman screenshot after each guess'}

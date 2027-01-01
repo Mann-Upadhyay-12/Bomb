@@ -7,6 +7,7 @@ import { strikeFlips } from '../../core/strikeRules.js';
 import { useClipboard } from '../../core/useClipboard.js';
 import { useAnswerGate } from '../../core/useAnswerGate.js';
 import { useInstance } from '../../core/InstanceContext.jsx';
+import { useCardState } from '../../core/room/useCardState.js';
 import { Dropzone, ManualPasteBox } from '../../core/Dropzone.jsx';
 import { ModuleLayout } from '../../core/components/ModuleLayout.jsx';
 import { ModuleInput } from '../../core/components/ModuleInput.jsx';
@@ -71,8 +72,9 @@ export function WirePlacementModule({ isActive = true }) {
 
   // every Wire Placement module on a bomb has its own table: each card keeps the one pasted into it
   // (shared by all cards until 2026-12-14, so a second module's table changed the first one's answer)
-  const [table, setTable] = useState(null);
-  const [wires, setWires] = useState([]);
+  // in a room: the room's (a teammate sees what is tapped or typed here)
+  const [table, setTable] = useCardState('table', null);
+  const [wires, setWires] = useCardState('wires', []);
   const [status, setStatus] = useState({ text: '', ok: null });
   const [thumbs, setThumbs] = useState({ table: '', board: '' });
   const [adding, setAdding] = useState({ a: 'A1', b: 'B1', color: 'yellow' });

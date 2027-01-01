@@ -170,6 +170,7 @@
 .module-hint { border: 0; background: none; border-radius: 0; padding: 0 2px; margin: 0; color: var(--ink-soft); }
 .module-hint.ok { color: var(--ink-soft); }
 .module-hint.bad { color: #F08A8A; }
+.manual-routed { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 0 0 12px; color: var(--ink); }
 [data-theme="parchment"] .module-hint.bad { color: #B04A3A; }
 
 /* ── The modules' own panels: one flat box ── */

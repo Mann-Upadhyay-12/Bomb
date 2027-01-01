@@ -25,7 +25,7 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from '
 import { useRoomCardId } from './roomCardContext.js';
 import { roomPart, roomWrite, inRoom, TAB, sendSoon, liveSoon, cancelSoon, changeTime, ownChange, newerChange, itemChange } from './roomClient.js';
 import { stateKey, stateNameOk, stateOf, READ_NAME, MAX_PUTS } from './roomKeys.js';
-import { setCardStateHooks } from './roomCards.js';
+import { setCardStateHooks, lastPictureAt } from './roomCards.js';
 
 const DEBOUNCE_MS = 300;
 
@@ -49,6 +49,10 @@ if (typeof window !== 'undefined' && typeof window.addEventListener === 'functio
   }
 }
 
+// A join or a reload gets the room's saved values, and then its cards read the room's pictures again. What a
+// person set by hand after a card's last picture (the maze's start, a shaded region) must survive that:
+// state key → when it was saved. Dropped as soon as the card gets a newer picture.
+const joined = new Map();
 let store = new Map();         // state key → { value }: the room's values this game
 const pending = new Map();     // state key → { timer, value }: ours, waiting to be sent
 const inflight = new Map();    // state key → sends on their way
@@ -177,13 +181,18 @@ function dropAll() {
   reading.forEach((r) => r.ids.forEach(clearTimeout));
   reading.clear();
   store = new Map();
+  joined.clear();
   notifyAll();
 }
 
 roomPart({
   onItems(items, { first }) {
-    if (first) store = new Map();
-    for (const it of items) if (it.key.startsWith('state:')) applyRemote(it.key, it.value, itemChange(it));
+    if (first) { store = new Map(); joined.clear(); }
+    for (const it of items) {
+      if (!it.key.startsWith('state:')) continue;
+      if (first) joined.set(it.key, Date.parse(it.updated_at) || 0);
+      applyRemote(it.key, it.value, itemChange(it));
+    }
     if (first) notifyAll();
   },
   onMessage(msg) {
@@ -244,6 +253,9 @@ export function writeCardValue(module, card, name, v, person = userTurn) {
   const key = stateKey(module, card, name);
   const data = plain(v);
   if (data === undefined) return; // not plain data: stays on this device
+  const isReading = reading.has(`${module}:${card}`);
+  if (!person && !isReading && joined.has(key) && joined.get(key) > lastPictureAt(module, card)) return;
+  joined.delete(key);
   store.set(key, { value: data });
   notify(key);
   const r = reading.get(`${module}:${card}`);

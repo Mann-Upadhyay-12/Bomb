@@ -11,6 +11,7 @@ import { useBombSerial } from '../../core/bombSerial.js';
 import { manualBoxPaste } from '../../core/airPaste.js';
 import { useInstance } from '../../core/InstanceContext.jsx';
 import { useLevel, levelModuleCounts } from '../../core/LevelContext.js';
+import { useCardState } from '../../core/room/useCardState.js';
 import { Dropzone } from '../../core/Dropzone.jsx';
 import { ModuleLayout } from '../../core/components/ModuleLayout.jsx';
 import { ModuleInput } from '../../core/components/ModuleInput.jsx';
@@ -34,11 +35,12 @@ export function WiresModule({ isActive = true }) {
   const grouped = Boolean(inst && inst.grouped);
   const [manual, setManual] = useSharedSetting(KEY, '');
   const [serial] = useBombSerial();
-  const [wires, setWires] = useState([]);
+  // in a room: the room's (a teammate sees what is tapped or typed here)
+  const [wires, setWires] = useCardState('wires', []);
   const [status, setStatus] = useState({ text: '', ok: null });
   const [previewUri, setPreviewUri] = useState('');
   // the number of modules: the open level's bomb knows it; typed here it wins (ALL MODULES: no level)
-  const [typedCounts, setTypedCounts] = useState({ total: '', needy: '', nonNeedy: '' });
+  const [typedCounts, setTypedCounts] = useCardState('typedCounts', { total: '', needy: '', nonNeedy: '' });
   const fromLevel = levelModuleCounts(useLevel());
 
   const parsed = parseWiresManual(manual);

@@ -16,7 +16,9 @@ import { MazeManualBar } from '../../modules/maze/manualBar.jsx';
 import { ASTRO_STARS_KEY } from '../../modules/astrology/index.jsx';
 import { looksLikeStarList } from '../../modules/astrology/astrologySolver.js';
 import { HANGMAN_WORDS_KEY } from '../../modules/hangman/index.jsx';
-import { HANGMAN_DEFAULT_WORDS, looksLikeHangmanList } from '../../modules/hangman/hangmanSolver.js';
+import { HANGMAN_DEFAULT_WORDS } from '../../modules/hangman/hangmanSolver.js';
+import { wordListOwner } from '../wordLists.js';
+import { setTextManuals } from '../manualRouter.js';
 import { extractImageSource, warmImageHosts, dragHasLink, textBesidePicture, dropEffectFor } from '../../utils/image.js';
 import { linkInText } from '../../utils/links.js';
 import { discordPlain } from '../../utils/discordText.js';
@@ -34,13 +36,15 @@ import { parseMemoryManual } from '../../modules/memory/memorySolver.js';
 const IMAGE_MANUALS = { maze: MazeManualBar };
 
 // The one manual every copy of a "same manual" module uses (null = the module has none).
-// `looks` recognises that manual's text when it's pasted anywhere on the page.
+// `looks` recognises that manual's text when it's pasted anywhere on the page. `sure` (when it is there) is
+// stricter, for a text pasted while another module is open: a chat line ("stage 1: display 3, press position
+// 2") must not replace a manual nobody is looking at.
 // `picture`: the manual comes as a picture (named here). Pasted / dropped anywhere it goes to the
 // selected card, whose module tells it apart from a puzzle screenshot and reads it into this text.
 const MANUALS = {
   password: {
     key: PASSWORD_WORDS_KEY, fallback: PASSWORD_DEFAULT_WORDS, label: 'POSSIBLE PASSWORDS LIST', rows: 4,
-    looks: t => (t.toUpperCase().match(/\b[A-Z]{5}\b/g) || []).length >= 8
+    looks: t => wordListOwner(t, { tab: 'password' }) === 'password'
   },
   wireseq: {
     key: 'bombvision_wireseq_rules_v4', fallback: WS_DEFAULT_MANUAL, label: 'WIRE OCCURRENCE RULES (RED / BLUE / BLACK)', rows: 8,
@@ -68,7 +72,7 @@ const MANUALS = {
   },
   hangman: {
     key: HANGMAN_WORDS_KEY, fallback: HANGMAN_DEFAULT_WORDS, label: 'HANGMAN WORD LIST', rows: 4,
-    looks: looksLikeHangmanList
+    looks: t => wordListOwner(t, { tab: 'hangman' }) === 'hangman'
   },
   astrology: {
     key: ASTRO_STARS_KEY, fallback: '', label: 'CONSTELLATIONS BY NUMBER OF STARS (this game)', rows: 10,
@@ -78,10 +82,12 @@ const MANUALS = {
   // the field-guide modules: every copy on a bomb reads the same Helper text
   wires: {
     key: WIRES_MANUAL_KEY, fallback: '', label: 'WIRES MANUAL (THE 3, 4, 5 AND 6 WIRE LISTS)', rows: 10,
+    sure: t => Object.values(parseWiresManual(t).sections).filter(l => l.length).length >= 2,
     looks: t => /\bcut\b/i.test(t) && (/\b[3-6]\s*wires?\b/i.test(t) || Object.values(parseWiresManual(t).sections).some(l => l.length))
   },
   memory: {
     key: MEMORY_MANUAL_KEY, fallback: '', label: 'MEMORY MANUAL (A RULE PER STAGE AND DISPLAY)', rows: 10,
+    sure: t => parseMemoryManual(t).count >= 8,
     looks: t => (/\bstage\s*[1-5]\b/i.test(t) && /\bdisplay\b/i.test(t) && /\b(position|label(l)?ed)\b/i.test(t)) || parseMemoryManual(t).count >= 3
   },
   echo: {
@@ -89,6 +95,9 @@ const MANUALS = {
     looks: t => !/^https?:\/\//i.test(t.trim()) && parseEchoPairs(t).pairs.length >= 3
   }
 };
+
+// pasted while another module is open: still goes to the module it belongs to (manualRouter.js)
+setTextManuals(MANUALS);
 
 const isTextField = el => el && (el.tagName === 'TEXTAREA' || (el.tagName === 'INPUT' && el.type !== 'file' && el.type !== 'checkbox'));
 

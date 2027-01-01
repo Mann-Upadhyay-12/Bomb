@@ -22,6 +22,7 @@ export const BOARD_READS = new Set([
   'symbols', // board of 2026-12-28 (the 2×2 keypad)
   'search', // board of 2026-12-31 (the 5×5 letters)
   'queens', // report 2027-01-01 (the 8×8 colours)
+  'logic', // board of 2027-01-01 (the formula and the stage dots)
 ]);
 // Not given a card, though their title is read: Mines (the bomb view shows the opened squares without
 // their numbers), Who's on First (its card is blank there), Rubik's Cube and Pipes (grey on the defuser's

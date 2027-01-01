@@ -7,6 +7,7 @@ import { strikeFlips } from '../../core/strikeRules.js';
 import { useToast } from '../../core/ToastContext.jsx';
 import { useClipboard } from '../../core/useClipboard.js';
 import { useAnswerGate } from '../../core/useAnswerGate.js';
+import { useCardState } from '../../core/room/useCardState.js';
 import { Dropzone } from '../../core/Dropzone.jsx';
 import { ModuleLayout } from '../../core/components/ModuleLayout.jsx';
 import { ModuleInput } from '../../core/components/ModuleInput.jsx';
@@ -54,7 +55,8 @@ export function LogicModule({ isActive = true }) {
     setManualText(savedVars);
   }, [savedVars]);
   // Start empty so opening the tab doesn't silently overwrite the clipboard
-  const [stages, setStages] = useState(['', '', '', '', '']);
+  // in a room: the room's (a teammate sees what is tapped or typed here)
+  const [stages, setStages] = useCardState('stages', ['', '', '', '', '']);
   const [activeStageIdx, setActiveStageIdx] = useState(0);
   const [previewUri, setPreviewUri] = useState('');
   const [previewMeta, setPreviewMeta] = useState('');
@@ -199,7 +201,7 @@ export function LogicModule({ isActive = true }) {
       input={
         <ModuleInput
           dropzone={
-            <Dropzone
+            <Dropzone shareReading
 
 onImage={(img, dataUri, fileBlob) => {
   setPreviewUri(dataUri);

@@ -46,6 +46,12 @@ let logsVersion = 0;
 const logListeners = new Set();
 const logsChanged = () => { logsVersion++; logListeners.forEach((l) => l()); };
 
+/** When this card's newest picture was shared (0: none). */
+export function lastPictureAt(module, card) {
+  const log = logs.get(cardKey(module, card));
+  return Math.max(0, ...((log && log.pics) || []).map((p) => Number(p.at) || 0));
+}
+
 /** Where a drop box (or a CLEAR button) is: its module window's id and its card number. */
 function whereIs(el) {
   const win = el && el.closest && el.closest('[data-module]');

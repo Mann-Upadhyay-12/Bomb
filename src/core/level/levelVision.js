@@ -309,7 +309,12 @@ export function readBoard(imgData, { refs = REFS, pass = 0 } = {}) {
   for (let i = 0, p = 0; p < W * H; p++, i += 4) {
     if (isTitleInk(data[i], data[i + 1], data[i + 2])) mask[p] = 1;
   }
-  let lines = mergeLines(letterBoxes(mask, W, H)).filter(l => l.x1 - l.x0 > (l.y1 - l.y0) * 2.2);
+  // letters leave gaps in their box (a title fills 37-60 % of it): a full box is a block of colour. Queens'
+  // orange squares are the titles' very colour, and rows of them, taller than the titles, set the size a
+  // title must have: every real title was then too small (a whole-bomb picture read as "QUEENS / COMPLEX
+  // WIRES", 2027-01-01)
+  const solid = l => l.n > 0.8 * (l.x1 - l.x0 + 1) * (l.y1 - l.y0 + 1);
+  let lines = mergeLines(letterBoxes(mask, W, H)).filter(l => l.x1 - l.x0 > (l.y1 - l.y0) * 2.2 && !solid(l));
   if (!lines.length) return { titles: [] };
 
   // titles all share one font size; smaller orange text inside cards (e.g. "READY") is dropped

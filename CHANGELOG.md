@@ -4,6 +4,23 @@ Newest first. Dates are when the work was committed. Both games also show a shor
 players under About → CHANGELOG: Heist's in `src/heist/heistMarkup.html` (its v1.27 is this
 session's), the bomb app's in `src/core/bombChangelog.js`. Add a line there when a change ships.
 
+## 2027-01-01 — Rooms and manuals, from a game that went wrong
+
+Checked with two players in two real browsers against the real `api/room.js` (fake database), with the game's own pictures.
+
+- Whole-bomb picture refused ("QUEENS / COMPLEX WIRES"): rows of Queens' orange squares, taller than the titles, set the size a
+  title must have (`levelVision.js`). A box filled over 80 % is no text. Read at ×0.5 to ×1.5 now. Logic joined `BOARD_READS`.
+- Hangman's list refused when half of it were Password words. `core/wordLists.js` decides whose a bare list is: heading, the level's
+  modules, then how many words Password knows (90 %), then the open tab.
+- `core/manualRouter.js`: a text manual pasted while another module is open goes to its own module. Nothing happens when two
+  modules could own it; Wires and Memory ask for a real manual there (`sure`), so a chat line replaces nothing.
+- Hangman noted a miss for a letter suggested from a list of another word length (`pendingLength`), which then threw out right words.
+- Hand changes shared in rooms (`useCardState`): Hangman, Logic, Queens, Wire Sequences (these four also `shareReading`), Maze,
+  Diagram, Circuit, Limbo, Wires, Wire Placement, Pipes, Astrology. After a join or reload, the replayed pictures no longer undo what
+  was set by hand after them.
+- Complex Wires' letters: likeness is the share of cells that agree, plus a margin to the runner-up. C and S could never reach "sure".
+- Still per device: Chess, Mines, Blackjack, Simon's list, and hand corrections to the Symbols grids (their pictures are shared).
+
 ## 2027-01-01 — Balance: small and tightly cropped pictures
 
 - A tester's 221 px crop read `C9H20` as `XH20`: at that size a subscript hangs 2 px below the letters and the cut wanted 2.4.

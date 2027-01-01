@@ -9,6 +9,7 @@ import { useToast } from '../../core/ToastContext.jsx';
 import { useClipboard } from '../../core/useClipboard.js';
 import { useAnswerGate } from '../../core/useAnswerGate.js';
 import { useInstance } from '../../core/InstanceContext.jsx';
+import { useCardState } from '../../core/room/useCardState.js';
 import { Dropzone } from '../../core/Dropzone.jsx';
 import { ModuleLayout } from '../../core/components/ModuleLayout.jsx';
 import { ModuleInput } from '../../core/components/ModuleInput.jsx';
@@ -33,7 +34,8 @@ export function PipesModule({ isActive = true }) {
   const { copy } = useClipboard();
   const answerChanged = useAnswerGate();
 
-  const [helper, setHelper] = useState(null);   // coloured picture: { cols, rows, cells }
+  // in a room: the room's (a teammate sees what is tapped or typed here)
+  const [helper, setHelper] = useCardState('helper', null);   // coloured picture: { cols, rows, cells }
   const [defuser, setDefuser] = useState(null); // grey picture (shapes only), to cross-check
   const [status, setStatus] = useState({ text: '', ok: null });
   const [focus, setFocus] = useState(null);     // colour to highlight on the boards

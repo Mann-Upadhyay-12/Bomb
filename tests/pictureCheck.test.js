@@ -11,6 +11,8 @@ import { readKnobLeds } from '../src/modules/knob/knobVision.js';
 import { pnAnalyze } from '../src/modules/piano/pianoVision.js';
 import { findLetterBoxes } from '../src/modules/password/passwordVision.js';
 import { readCircuit } from '../src/modules/circuit/circuitVision.js';
+import { readLogicGrid, detectStage } from '../src/modules/logic/logicSolver.js';
+import { cwReadDiagramPixels, cwReadWires, CW_REGION_POS } from '../src/modules/complexwires/complexwiresVision.js';
 
 const fx = (name) => readPng(new URL(`./fixtures/${name}`, import.meta.url));
 const look = (name) => inspectData(fx(name));
@@ -214,4 +216,60 @@ test('a card\'s size goes by the distance between the cards, not only by the tit
   }
   // the titles' height alone says 1.5 on one of them and 1.6 on the others
   assert.equal(24 / boardTitleHeight(look('level_board_mines.png').titles), 1.5);
+});
+
+/** A picture at another size (bilinear; each new pixel is the average of a few, so shrinking isn't jagged). */
+function scaled({ data, width: W, height: H }, s) {
+  const w = Math.round(W * s), h = Math.round(H * s), out = new Uint8ClampedArray(w * h * 4);
+  const at = (x, y, c) => {
+    const x0 = Math.min(W - 1, Math.max(0, Math.floor(x))), y0 = Math.min(H - 1, Math.max(0, Math.floor(y)));
+    const x1 = Math.min(W - 1, x0 + 1), y1 = Math.min(H - 1, y0 + 1), fx0 = Math.max(0, x - x0), fy0 = Math.max(0, y - y0);
+    const p = (xx, yy) => data[(yy * W + xx) * 4 + c];
+    return (p(x0, y0) * (1 - fx0) + p(x1, y0) * fx0) * (1 - fy0) + (p(x0, y1) * (1 - fx0) + p(x1, y1) * fx0) * fy0;
+  };
+  const N = 3;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) for (let c = 0; c < 4; c++) {
+    let v = 0;
+    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) v += at((x + (i + 0.5) / N) / s - 0.5, (y + (j + 0.5) / N) / s - 0.5, c);
+    out[(y * w + x) * 4 + c] = v / (N * N);
+  }
+  return { data: out, width: w, height: h };
+}
+
+// 2027-01-01, from a game in a room: refused as "a QUEENS / COMPLEX WIRES picture". Rows of Queens' orange
+// squares, taller than the titles, had set the size a title must have
+test('board picture: orange squares in a card are not taken for titles, at any size', () => {
+  const im = fx('bomb_overview_8b.png');
+  const info = inspectData(im);
+  assert.equal(info.kind, 'board');
+  const names = ['Limbo', 'Circuit', 'Diagram', 'Queens', 'Hangman', 'Complex Wires', 'Logic', 'Maze'];
+  assert.deepEqual(info.titles.map((t) => t.name), names);
+  for (const s of [0.6, 0.85, 1.2]) {
+    assert.deepEqual((inspectData(scaled(im, s)).titles || []).map((t) => t.name), names, `x${s}`);
+  }
+  // Logic's card: the formula and the stage
+  const c = boardCards(info.data, info.titles).find((x) => x.name === 'Logic').image;
+  assert.equal(readLogicGrid(c.data, c.width, c.height).text, '(PV¬T)→(Q→P)');
+  assert.deepEqual(detectStage(c.data, c.width, c.height), { idx: 0, count: 5 });
+});
+
+test('complex wires: the real diagram of rules is read, and every letter is sure', () => {
+  const truth = {
+    'Star+LED': 'C', 'Red+LED': 'D', Red: 'P', 'Red+Star+LED': 'D', Star: 'S', 'Red+Blue+LED': 'P', 'Red+Star': 'S', 'Red+Blue+Star+LED': 'B',
+    'Blue+LED': 'B', 'Red+Blue+Star': 'S', LED: 'P', 'Red+Blue': 'S', 'Blue+Star+LED': 'B', 'Blue+Star': 'D', Blue: 'C', None: 'C',
+  };
+  const im = fx('complexwires_rules.png');
+  const letters = cwReadDiagramPixels(im, im.width, im.height);
+  assert.equal(letters.length, 16);
+  for (const [id, [x, y]] of Object.entries(CW_REGION_POS)) {
+    const l = letters.reduce((a, b) => (Math.hypot(b.nx - x / 710, b.ny - y / 640) < Math.hypot(a.nx - x / 710, a.ny - y / 640) ? b : a));
+    assert.equal(l.letter, truth[id], id);
+    assert.ok(l.score >= 0.75 && l.margin >= 0.05, `${id}: ${l.score} ${l.margin}`); // "10 look unsure" said of a right reading
+  }
+});
+
+test('complex wires: the real panel, with and without the red light', () => {
+  for (const f of ['complexwires_panel_440.png', 'complexwires_panel_shot.png']) {
+    assert.deepEqual(cwReadWires(fx(f)).map((w) => `${w.star ? '*' : ''}${w.led ? 'L' : ''}`), ['L', '', '*', '*L', '*', 'L'], f);
+  }
 });

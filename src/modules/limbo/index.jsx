@@ -7,6 +7,7 @@ import { useToast } from '../../core/ToastContext.jsx';
 import { useClipboard } from '../../core/useClipboard.js';
 import { useAnswerGate } from '../../core/useAnswerGate.js';
 import { useInstance } from '../../core/InstanceContext.jsx';
+import { useCardState } from '../../core/room/useCardState.js';
 import { Dropzone } from '../../core/Dropzone.jsx';
 import { ModuleLayout } from '../../core/components/ModuleLayout.jsx';
 import { ModuleInput } from '../../core/components/ModuleInput.jsx';
@@ -34,7 +35,12 @@ export function LimboModule({ isActive = true }) {
   const answerChanged = useAnswerGate();
 
   const gifRef = useRef(null); // { frames, w, h } of the last GIF, to re-run with a picked start key
-  const [result, setResult] = useState(null);
+  const [read, setRead] = useState(null); // what this app read from the GIF
+  // the start key tapped by hand (null: the one that glowed). In a room, the room's: every app reads the
+  // GIF itself and follows this key
+  const [startKey, setStartKey] = useCardState('startKey', null);
+  const result = React.useMemo(() => (startKey != null && read && gifRef.current
+    ? solveLimbo(gifRef.current.frames, gifRef.current.w, gifRef.current.h, startKey) : read), [read, startKey]);
   const [error, setError] = useState('');
   const { busy, add: queuePicture, drop: dropPictures } = usePictureQueue();
   const [thumbs, setThumbs] = useState({ start: '', end: '' });
@@ -49,20 +55,13 @@ export function LimboModule({ isActive = true }) {
     if (copyOnDecode && fresh && answer) copy(answer);
   }, [answer, isActive]);
 
-  const run = (override = null) => {
-    const g = gifRef.current;
-    if (!g) return null;
-    const r = solveLimbo(g.frames, g.w, g.h, override);
-    setResult(r);
-    return r;
-  };
-
   const handleImage = (img, dataUri, fileBlob) => {
     setLastImage(img, fileBlob);
     setError('');
     // the last shuffle's key must not stay up next to a GIF that can't be read
     gifRef.current = null;
-    setResult(null);
+    setRead(null);
+    setStartKey(null);
     if (!fileBlob) { setError('Drop or paste the Limbo .gif file itself — a still image has no shuffle to follow.'); return undefined; }
     return queuePicture((wanted) => readGif(fileBlob, wanted));
   };
@@ -78,7 +77,8 @@ export function LimboModule({ isActive = true }) {
       const g = decodeGIFRGBA(buf);
       if (!g.frames.length) throw new Error('no frames');
       gifRef.current = g;
-      const r = run(null);
+      const r = solveLimbo(g.frames, g.w, g.h, null);
+      setRead(r);
       const secs = (g.frames.reduce((a, x) => a + (x.delay || 0), 0) / 1000).toFixed(1);
       setMeta(`${g.w}×${g.h} · ${g.frames.length} frames · ${secs}s`);
       setThumbs({
@@ -95,14 +95,18 @@ export function LimboModule({ isActive = true }) {
   };
 
   const pickStart = (k) => {
-    const r = run(k);
-    if (r && r.answer) showToast(`START = ${SLOT_NAMES[k].toUpperCase()} → ${r.answer.toUpperCase()} ✓`);
+    const g = gifRef.current;
+    if (!g) return;
+    setStartKey(k);
+    const r = solveLimbo(g.frames, g.w, g.h, k);
+    if (r.answer) showToast(`START = ${SLOT_NAMES[k].toUpperCase()} → ${r.answer.toUpperCase()} ✓`);
   };
 
   const handleClear = () => {
     dropPictures();
     gifRef.current = null;
-    setResult(null);
+    setRead(null);
+    setStartKey(null);
     setError('');
     setThumbs({ start: '', end: '' });
     setMeta('');

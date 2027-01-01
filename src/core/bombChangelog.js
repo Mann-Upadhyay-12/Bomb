@@ -5,6 +5,11 @@ export const BOMB_CHANGELOG = [
   {
     date: '1 Jan',
     items: [
+      ['Rooms: what you tap or type reaches everyone', 'in Hangman, Logic, Queens, Maze, Diagram, Circuit, Limbo, Wires, Wire Sequences, Wire Placement, Pipes and Astrology, only pictures were shared: a letter tapped in Hangman, a formula typed in Logic or a corrected colour stayed on your own screen. Now your teammates see it at once, and it is still there after a reload.'],
+      ['Hangman takes five-letter lists', 'a manual made of common words (LARGE, WORLD, HOUSE …) was taken for the Password list and refused, so nobody in the room got it. It also no longer notes a missed letter that was only suggested from the last bomb\'s list.'],
+      ['Paste a manual from any module', 'the text goes to the module it belongs to, and a line says where it went. Before, it only worked with that module open.'],
+      ['Whole-bomb pictures with Queens in them', 'some were refused as "a QUEENS / COMPLEX WIRES picture", because of the orange squares on the Queens board. Logic is now filled from the whole-bomb picture too.'],
+      ['Complex Wires: no more false "look unsure"', 'every letter of the rule diagram was right, but ten of them were marked to check.'],
       ['Balance reads small and cropped pictures', 'a small crop of C₉H₂₀ came out as XH20, because the tiny ₉ was taken for part of the C. Pictures cropped right around the equation used to lose letters at the edges, and are read whole now. It also warns you when a small number wasn\'t clear and balancing can\'t confirm it, or when the text is cut off at the edge.'],
       ['Wires shows its working', 'the rules are listed under the module like on The Button: what is true, what isn\'t and what is still unknown. Without an answer it says what is missing (the serial, the number of needy modules, the colour of wire 2 …), and before the picture is in you see every list.'],
       ['The Button: "Button region too small"', 'some labels (ABORT, for one) have a letter right in the middle of the picture, and the search for the button got stuck inside it. It reads them now. A new picture also no longer keeps the last button\'s number.'],

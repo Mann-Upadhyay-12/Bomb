@@ -9,6 +9,7 @@ import {
   wsParseQuick,
   wsReadImage
 } from './wireseqRules.js';
+import { useCardState } from '../../core/room/useCardState.js';
 import { Dropzone } from '../../core/Dropzone.jsx';
 import { manualBoxPaste } from '../../core/airPaste.js';
 import { useAppState } from '../../core/AppStateContext.jsx';
@@ -49,12 +50,14 @@ export function WireseqModule({ isActive = true }) {
 
   // All 5 stages are kept; counts are recomputed from earlier stages every render,
   // so correcting an earlier stage re-flows the later answers (matches the original).
-  const [stages, setStages] = useState(() => Array.from({ length: WS_STAGES }, wsBlankStage));
+  // in a room: the room's. Only the app that took a picture reads it: which stage a picture without clear
+  // dots belongs to goes by the stage that is open, and that differed from one teammate to the next
+  const [stages, setStages] = useCardState('stages', () => Array.from({ length: WS_STAGES }, wsBlankStage));
   const [thumbs, setThumbs] = useState(() => Array(WS_STAGES).fill(null));
   const [previews, setPreviews] = useState(() => Array(WS_STAGES).fill(null));
-  const [active, setActive] = useState(0); // 0-based stage index
+  const [active, setActive] = useCardState('active', 0); // 0-based stage index
   const [quickText, setQuickText] = useState('');
-  const [status, setStatus] = useState({ text: '', ok: null });
+  const [status, setStatus] = useCardState('status', { text: '', ok: null });
   // The manual is the same for every copy of this module, so all windows share it
   const [rulesText, setRulesText] = useSharedSetting('bombvision_wireseq_rules_v4', WS_DEFAULT_MANUAL);
   const rules = React.useMemo(() => wsParseManual(rulesText), [rulesText]);
@@ -278,7 +281,7 @@ export function WireseqModule({ isActive = true }) {
     <div className={`wsq ${inst && inst.multi ? 'compact' : ''}`}>
       <div className="wsq-body">
         <div className="wsq-left">
-          <Dropzone
+          <Dropzone shareReading
             onImage={handleImage}
             onFiles={handleFiles}
             multiple
