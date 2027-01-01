@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useSta
 import { SwitchGameLink } from '../core/GameChooser.jsx';
 import { FACTIONS, ROLE, parseRich, rolesOf, searchRoles } from './roles.js';
 import { GUIDES } from './guides.js';
+import { TOS, TOS_LICENCE, TOS_WIKI } from './tos.js';
 import { hrefOf, readPlace } from './place.js';
 
 // The Mafia wiki: what every role does and how to win with and against it. It only explains (no solver, no
@@ -107,6 +108,27 @@ function CopyLink() {
   return <button type="button" className="reset-btn mf-copy" onClick={copy} aria-live="polite">{said || 'COPY LINK'}</button>;
 }
 
+const Out = ({ href, children }) => <a className="mf-link" href={href} target="_blank" rel="noopener noreferrer">{children}</a>;
+
+/** What the Town of Salem 2 wiki adds: apart from our own text, because its rules aren't all ours. */
+function FromTos({ id }) {
+  const t = TOS[id];
+  return (
+    <Section title="From the Town of Salem 2 wiki">
+      {t.tips && <Bullets items={t.tips} />}
+      {t.open && (
+        <>
+          <p className="mf-note">Our card doesn’t say how this works. In Town of Salem 2 it goes like this, so it may be the same here:</p>
+          <Bullets items={t.open} />
+        </>
+      )}
+      <p className="mf-note">
+        Another game with similar roles. Reworded from <Out href={TOS_WIKI + t.page}>{t.page.replace(/_/g, ' ')}</Out> on the Town of Salem Wiki, <Out href={TOS_LICENCE}>CC BY-SA 4.0</Out>.
+      </p>
+    </Section>
+  );
+}
+
 function RolePage({ role: r }) {
   const others = rolesOf(r.faction).filter((x) => x !== r);
   return (
@@ -138,6 +160,7 @@ function RolePage({ role: r }) {
       </div>
 
       {r.unclear && <Section title="Not on the card"><Bullets items={r.unclear} /></Section>}
+      {TOS[r.id] && <FromTos id={r.id} />}
 
       <details className="mf-card">
         <summary>The card, word for word</summary>

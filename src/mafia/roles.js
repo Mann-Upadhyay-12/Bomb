@@ -1,6 +1,6 @@
 // The Mafia wiki's roles. `card` is the game's own text (from the bot, 27 Dec 2026), word for word; everything
 // else is ours: what it means in plain words, and how to play it. This is a Discord version with its own rules, NOT
-// Town of Salem: don't fill gaps from there. What the cards don't say was asked of the site's owner (1 Jan 2027):
+// Town of Salem: don't fill gaps from there (what its wiki adds is in tos.js, and shown apart). What the cards don't say was asked of the site's owner (1 Jan 2027):
 //   - defense is yes or no: any defense (Basic or Powerful makes no difference) stops Basic and Powerful attacks.
 //     Only Unstoppable ones go through it
 //   - the Sheriff sees Coven members as innocent

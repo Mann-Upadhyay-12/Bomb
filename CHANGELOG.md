@@ -4,6 +4,12 @@ Newest first. Dates are when the work was committed. Both games also show a shor
 players under About → CHANGELOG: Heist's in `src/heist/heistMarkup.html` (its v1.27 is this
 session's), the bomb app's in `src/core/bombChangelog.js`. Add a line there when a change ships.
 
+## 2027-01-01 — Mafia wiki: tips from the Town of Salem 2 wiki
+
+- At the owner's request. Only our 32 roles, only what fits our cards and confirmed rules, reworded, in a section of its own on
+  15 role pages with its source and licence (`src/mafia/tos.js`). Three open questions show how Town of Salem 2 settles them.
+- Still no card on the start page (`#play=mafia`).
+
 ## 2027-01-01 — Echo: a new list every stage
 
 - The list changes with every stage (user), the module was built for one list per bomb. A new picture was looked up in the last

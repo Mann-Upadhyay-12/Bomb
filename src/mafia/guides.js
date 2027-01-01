@@ -88,7 +88,7 @@ export const COVEN_GUIDE = {
       id: 'unknown', h: 'Not on the cards',
       p: ['Nobody has confirmed these yet, so don\'t build a plan on them.'],
       list: [
-        'Who gets the book if there is no [[coven-leader]], or after the holder dies. The cards only say "another living Coven member". It is probably random.',
+        'Who gets the book if there is no [[coven-leader]], or after the holder dies. The cards only say "another living Coven member". It is probably random. (In Town of Salem 2 the Coven votes on it.)',
         'Whether the hexes stay if the [[hex-master]] dies.',
       ],
     },
