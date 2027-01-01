@@ -63,6 +63,7 @@
     margin-bottom:34px;
   }
   .sub b{color:var(--ink); font-weight:600;}
+  .sub[hidden] + .mode-toggle{margin-top:26px;}
 
   /* stamp / output area — the signature element */
   .stamp{
@@ -1119,9 +1120,9 @@
     margin-right:auto;
   }
 
-  /* Building picture: pick one of the three, then only its name stays above the map */
+  /* Building pictures: pick one of the three or six, then only its name stays above the map */
   .map-pick[hidden], #buildingRow[hidden]{ display:none; }
-  .map-panel.picking > :not(.map-pick):not(.stamp-label){ display:none; }
+  .map-panel.picking > :not(.map-pick){ display:none; }
   .map-pick-cancel{ margin-left:auto; }
   .map-pick-row{ display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:12px; }
   .pick-btn{
@@ -1139,7 +1140,13 @@
   .pick-stat i{ flex:0 0 100%; height:4px; border-radius:2px; background:linear-gradient(var(--bar), var(--bar)) 0 0 / var(--share) 100% no-repeat var(--line); }
   #buildingStats{ display:block; margin-top:3px; font-weight:400; }
   .building-name{ flex:1 1 240px; font-size:14px; font-weight:700; color:var(--ink); margin-right:auto; }
-  @media (max-width:560px){ .map-pick-row{ grid-template-columns:1fr; } }
+  /* six: the outlines get smaller, so both rows fit on the screen */
+  .map-pick-row.six canvas{ max-height:max(90px, calc(50vh - 240px)); object-fit:contain; }
+  @media (max-width:560px){
+    .map-pick-row{ grid-template-columns:1fr; }
+    .map-pick-row.six{ grid-template-columns:repeat(2, minmax(0, 1fr)); gap:8px; }
+    .map-pick-row.six canvas{ max-height:90px; }
+  }
 
   /* Movement copy (map tab, under the paste box) */
   .move-copy{ display:none; margin-top:14px; }

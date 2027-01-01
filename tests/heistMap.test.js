@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { hasSelectionShape, readSelection, drawOutline, GRID_W, GRID_H } from '../src/heist/mapSelection.js';
 import { MAP_W, MAP_H, newTrack, readFrame, findFloor, mergeFrame } from '../src/heist/mapFloors.js';
+import { pictureSource, addPicture } from '../src/heist/buildingPictures.js';
 import { fakeCanvas, pngCanvas } from './helpers/fakeCanvas.js';
 
 const fixture = name => pngCanvas(new URL(`./fixtures/heist_${name}.png`, import.meta.url).pathname);
@@ -50,6 +51,39 @@ test('building picture: names, floors, modifiers, guards, wealth, time, lives', 
   assert.deepEqual(read('fairmont'), ['Fairmont Bank 4 14 10 9 4 2 C', 'Brighton Bank 3 6 2 15 4 2 ', 'Blackwater Museum 4 21 37 6 2 4 ']);
   assert.deepEqual(read('goldhaven'), ['Goldhaven Museum 4 12 47 9 2 4 C', 'Goldleaf Museum 3 9 21 6 2 4 ', 'Lakeshore Bank 3 6 1 14 4 2 ']);
   assert.deepEqual(read('redstone'), ['Blackwater Bank 3 10 22 8 2 4 ', 'Stonehaven Bank 3 6 1 14 4 2 ', 'Redstone Bank 4 10 50 8 3 3 BC']);
+});
+
+test('two building pictures of one message are six buildings, whichever comes first', () => {
+  // the ids of 2026-12-27, and of the message before
+  const link = (n, id) => `https://cdn.discordapp.com/attachments/1505680772626120914/${id}/heist-maps-${n}.png?ex=1`;
+  const pic = (name, source, read = 0) => ({ buildings: buildings(name), ...source, read });
+  const first = pic('redstone', pictureSource(['heist-maps-0.png'], '1586798848498470982'));
+  const second = pic('fairmont', pictureSource([link(1, '1586798848830087460'), 'Image']));
+  assert.deepEqual([first.page, second.page, second.posted - first.posted], [0, 1, 79]);
+  const names = ps => ps.flatMap(p => p.buildings.map(b => b.name));
+  const six = ['Blackwater Bank', 'Stonehaven Bank', 'Redstone Bank', 'Fairmont Bank', 'Brighton Bank', 'Blackwater Museum'];
+  assert.deepEqual(names(addPicture([first], second, true)), six);
+  assert.deepEqual(names(addPicture([second], first)), six);
+  const both = addPicture([first], second);
+  assert.equal(addPicture(both, pic('fairmont', second)), both); // the same picture again keeps the picked building
+  const later = pic('goldhaven', pictureSource(['heist-maps-1.png'], '1586806390062583828'));
+  assert.deepEqual(addPicture([first], later), [later]);
+  assert.deepEqual(addPicture(both, later), [later]);
+});
+
+test('building pictures pasted without a link: together within 5 minutes, before the first map screenshot', () => {
+  const pic = (name, read, text = 'image.png') => ({ buildings: buildings(name), ...pictureSource([text, undefined]), read });
+  const first = pic('redstone', 0), second = pic('fairmont', 60000);
+  assert.deepEqual([first.page, first.posted], [null, 0]);
+  assert.deepEqual(addPicture([first], second), [first, second]);
+  assert.deepEqual(addPicture([first], second, true), [second]);
+  assert.equal(addPicture([first], pic('fairmont', 10 * 60000)).length, 1);
+  assert.equal(addPicture([pic('redstone', 0, 'heist-maps-0.png')], pic('fairmont', 1000, 'heist-maps-0 (1).png')).length, 1); // two heists
+});
+
+test('the page keeps the elements the extension and the userscript find it by', () => {
+  const html = readFileSync(new URL('../src/heist/heistMarkup.html', import.meta.url), 'utf8');
+  for (const id of ['modeSub', 'rawInput']) assert.ok(html.includes(`id="${id}"`), id);
 });
 
 test('one outline per floor, the same tiles as the real floor', () => {

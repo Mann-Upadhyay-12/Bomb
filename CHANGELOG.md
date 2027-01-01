@@ -4,6 +4,17 @@ Newest first. Dates are when the work was committed. Both games also show a shor
 players under About → CHANGELOG: Heist's in `src/heist/heistMarkup.html` (its v1.27 is this
 session's), the bomb app's in `src/core/bombChangelog.js`. Add a line there when a change ships.
 
+## 2027-01-01 — Heist map: six buildings, and the map comes into view
+
+- Discord posts two building pictures in one message (`heist-maps-0` and `-1`, 79 ms apart in the log of 2026-12-27); the second one
+  replaced the first. `buildingPictures.js` keeps them together: by the time in the attachment id when it is known, else pasted within
+  5 minutes and before any map screenshot. The same picture twice changes nothing, a third one starts a new heist. A second picture from
+  the extension doesn't cover a map in use: CHANGE shows all six.
+- `focusMap` scrolls to the map, or to the buildings, when a picture lands there and it isn't fully on the screen. Scrolled down to the
+  movement buttons, the page stays until the screenshots pause for a minute. Settings closes like About did.
+- No intro text on the Map tab. `#modeSub` is hidden, not removed: the extension and `solver.js` find the page by it.
+- Checked in headless Firefox at 775×708 and 390×780 through the extension's message.
+
 ## 2027-01-01 — Rooms: pages from before an update; Echo shows what the teammate's page answers
 
 - **Reported**: in a real game the defuser had every Echo answer and the helper none ("NOT ON THE LIST", stage 1, the first word).

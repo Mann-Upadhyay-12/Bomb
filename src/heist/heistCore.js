@@ -10,6 +10,7 @@ import { isTouchScreen } from '../utils/touch.js';
 import { startingAutocopy, saveAutocopy } from '../core/autocopy.js';
 import { SKINS, isSkin, loadSkinFont } from '../core/skins.js';
 import { readSelection, drawOutline } from './mapSelection.js';
+import { pictureSource, addPicture } from './buildingPictures.js';
 import { MAP_W, MAP_H, newTrack, readFrame, findFloor, mergeFrame, drawPlayer } from './mapFloors.js';
 let mounted = false;
 export function mountHeist() {
@@ -1808,7 +1809,7 @@ global.NumericVision={recognize,version:'1.1.0'};
     caesar: ['Read Caesar cipher letters (<b>OXDBDI</b>). Pick the shift below: <b>left is negative (-), right is positive (+)</b>. Click letters to cycle them.', 'DETECTED LETTERS — click any letter to cycle A–Z', 'O X D B D I', 'OXDBDI', 'Caesar: enter letters (A–Z), the shift is picked below.'],
     colortext: ['Read words printed in various colors (<b>chamber, stone, night, glass...</b>). Extracts words matching the chosen color, separated by spaces. Order does not matter.', 'DETECTED WORDS — click to view detected word colors', 'chamber crystal', 'chamber:green stone:red', 'Color Text: enter word:color pairs separated by spaces, e.g. chamber:green stone:red. A bare word uses the selected color.'],
     captcha: ['Read the <b>captcha</b> (4, 6 or 8 case-sensitive characters). Uncertain characters are outlined; tap a small alternative under a character to swap it, or edit the text below.', 'DETECTED CHARACTERS — tap an alternative to correct it', 'aB3k', 'aB3k', 'Captcha: type the characters exactly (letters and digits, case-sensitive).'],
-    map: ['Paste the <b>picture of the three buildings</b> and pick yours to get its outline, one slot per floor. Then paste or drop <b>map screenshots</b> in a row (<b>468×360 px</b>). Pick a <b>MAP SLOT</b> (1–5) to swap maps. For blackout, this reveals the map as you paste screenshots. Vent screenshots lay on top of the map. Your maps stay in memory until you refresh the page. Any non-map image (like a puzzle strip) swaps you to All and is decoded instead. Clear layer wipes one layer; Clear slot wipes both layers of the current slot.', '', '▧ ▧ ▧', '', 'Map: Paste or drop 468×360 px screenshots to merge layers.']
+    map: ['', '', '▧ ▧ ▧', '', 'Map: Paste or drop 468×360 px screenshots to merge layers.']
   };
 
   function hideCopyNotice(){
@@ -2072,7 +2073,8 @@ global.NumericVision={recognize,version:'1.1.0'};
 
     const desc = descriptions[mode] || descriptions.all;
     const [sub, label, icon, placeholder, help] = desc;
-    modeSub.innerHTML = sub;
+    modeSub.innerHTML = sub; // the extension and the userscript find this page by this element: hide it, never remove it
+    modeSub.hidden = !sub;
     resultsLabel.textContent = label;
     dzIcon.textContent = icon;
     rawInput.placeholder = placeholder;
@@ -3141,17 +3143,18 @@ global.NumericVision={recognize,version:'1.1.0'};
       if (mode === 'map' || mode === 'all') {
         const buildings = readSelection(drawable.image, drawable.width, drawable.height);
         if (buildings) {
-          mainView.hidden = false; aboutView.hidden = true;
+          showOnlyView(mainView);
           if (mode !== 'map') setMode('map', { decode: false, preserve: true });
-          offerBuildings(buildings);
+          offerBuildings(buildings, pictureSource([srcObj.url, name, srcObj.file && srcObj.file.name], opts.id), opts.fromExtension);
           return;
         }
         if (looksLikeMapShot(drawable)) {
           // Map shots are additive, so they are never dropped as "stale".
-          mainView.hidden = false; aboutView.hidden = true;
+          showOnlyView(mainView);
           if (mode !== 'map') setMode('map', { decode: false, preserve: true }); // All -> Map (keeps the current answer)
           if (opts.slot >= 1 && opts.slot <= slots.length && opts.slot - 1 !== curSlot) setSlot(opts.slot - 1);
           addMapDrawable(drawable, { keepSlot: opts.slot >= 1 });
+          focusMap();
           return;
         }
         if (stale()) return; // the person switched tab or cleared while this was decoding
@@ -3215,7 +3218,7 @@ global.NumericVision={recognize,version:'1.1.0'};
       const before = state.result;
       // autoCopy off: the extension copies the right answer. The page only knows its own default (Caesar: left
       // shift), and copying that later, on the next click in this tab, replaced the extension's answer.
-      await loadBlob(blob, d.name || 'Discord image', { slot: d.slot, autoCopy: false });
+      await loadBlob(blob, d.name || 'Discord image', { slot: d.slot, autoCopy: false, id: String(d.id || ''), fromExtension: true });
       if (mode === 'map') return { ok: true, map: true, text: '' };
       const r = state.result;
       if (!r || r === before || !r.ok) return { ok: false, error: hint.textContent || 'Could not read the image', debug: { mode } };
@@ -3289,7 +3292,8 @@ global.NumericVision={recognize,version:'1.1.0'};
   let activeLayer = 'map';
   let ventShown = true;
   let building = null; // the picked building: its outline lies under slots 1…floors
-  let offered = null;  // the three buildings of the last building picture
+  let pictures = [];   // this heist's building pictures (buildingPictures.js): up to two, three buildings each
+  let offered = [];    // all their buildings
 
   function mapRender(){
     const w = Math.max(layers.map.canvas.width, layers.vent.canvas.width);
@@ -3331,7 +3335,7 @@ global.NumericVision={recognize,version:'1.1.0'};
     btn.addEventListener('click', () => setSlot(parseInt(btn.dataset.slot, 10)));
   });
 
-  // ── Building picture: pick one of three, its outline goes under the slots (floor 1 = slot 1) ──
+  // ── Building pictures: pick one of the three or six, its outline goes under the slots (floor 1 = slot 1) ──
   const mapPick = el('mapPick'), mapPickRow = el('mapPickRow'), buildingRow = el('buildingRow');
   const buildingInfo = b => [b.floors + ' FLOORS', b.blackout && 'BLACKOUT', b.concrete && 'CONCRETE', b.unsure && 'CHECK OUTLINE'].filter(Boolean).join(' · ');
 
@@ -3360,15 +3364,20 @@ global.NumericVision={recognize,version:'1.1.0'};
     mapPick.hidden = !show;
     mapPanel.classList.toggle('picking', show);
   }
-  function offerBuildings(buildings){
-    offered = buildings;
+  // source: pictureSource() of the picture. quiet: it wasn't pasted by hand, so it doesn't cover a map in use.
+  function offerBuildings(buildings, source, quiet){
+    const started = offered.includes(building) && slots.some(s => s.map.count + s.vent.count > 0);
+    pictures = addPicture(pictures, { buildings, ...source, read: Date.now() }, started);
+    offered = pictures.flatMap(p => p.buildings);
     hint.textContent = '';
-    srLive.textContent = 'Three buildings read. Pick yours.';
+    if (quiet && mapPick.hidden && offered.includes(building)) return; // already picked: CHANGE shows all of them
+    srLive.textContent = offered.length + ' buildings read. Pick yours.';
     drawPicks();
   }
   function drawPicks(){
     // Screenshots of an earlier building don't belong on a new one. Going back to CHANGE keeps them.
     const oldShots = building && !offered.includes(building) && slots.some(s => s.map.count + s.vent.count > 0);
+    mapPickRow.classList.toggle('six', offered.length > 3);
     mapPickRow.replaceChildren(...offered.map(b => {
       const btn = document.createElement('button');
       btn.type = 'button'; btn.className = 'pick-btn' + (b === building ? ' active' : '');
@@ -3386,6 +3395,7 @@ global.NumericVision={recognize,version:'1.1.0'};
       return btn;
     }));
     showPick(true);
+    focusMap(true);
   }
   function pickBuilding(b){
     const keepSlot = building && offered.includes(building); // CHANGE stays on the floor you were on
@@ -3398,6 +3408,26 @@ global.NumericVision={recognize,version:'1.1.0'};
     showPick(false);
     if (b) setActiveLayer('map');
     setSlot(b && !keepSlot ? 0 : curSlot);
+    if (b) focusMap(true);
+  }
+
+  // Brings the map (or the buildings to pick from) onto the screen, with the rows above it when they fit too.
+  // In a blackout a screenshot comes every 2–3 s: once you scroll down yourself, to the movement buttons, the page stays
+  // there until the screenshots pause for a minute. always: a new heist, or a building picked.
+  const mapFrame = mapCanvas.closest('.map-frame');
+  const focused = { y: 0, at: 0 };
+  function focusMap(always = false){
+    const atButtons = !always && Date.now() - focused.at < 60000 && window.scrollY > focused.y + 4;
+    focused.at = Date.now();
+    if (atButtons) return;
+    const gap = 12, room = document.documentElement.clientHeight;
+    const panel = mapPanel.getBoundingClientRect(), main = mapPick.hidden ? mapFrame.getBoundingClientRect() : panel;
+    if (main.top < 0 || main.bottom > room){
+      const by = main.bottom - panel.top + 2 * gap <= room ? panel.top - gap
+        : main.height + 2 * gap <= room ? main.bottom + gap - room : main.top - gap;
+      window.scrollBy({ top: by, behavior: 'instant' });
+    }
+    focused.y = window.scrollY;
   }
   el('mapPickCancel').addEventListener('click', () => showPick(false));
   el('buildingChange').addEventListener('click', drawPicks);
