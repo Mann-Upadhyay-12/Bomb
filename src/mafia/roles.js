@@ -5,7 +5,7 @@
 //     Only Unstoppable ones go through it
 //   - the Sheriff sees Coven members as innocent, and finds the Arsonist too (the card only names the Mafia and the SK)
 //   - Coven members know each other and have a private night chat; there is no shared kill
-//   - the Coven Leader is a leader in name only. The book passes on when the holder dies (probably at random: being tested)
+//   - the Coven Leader is a leader in name only. When the holder dies, the book goes to a random living member
 //   - poison does nothing if the Poisoner dies first (whether hexes stay without the Hex Master: not known)
 //   - the Vigilante's shot is Basic: it kills the Mafioso or a Vampire, not the Godfather (so they have defense)
 //     and not the holder of the book. The Veteran's alert and the Jailor's execution are Unstoppable
@@ -413,7 +413,7 @@ export const ROLES = [
     team: [
       'Ask for the roles they have learned. It tells the [[potion-master]] and the [[poisoner]] who to hit.',
       'Don\'t attack a puppet the Leader wants to use again.',
-      'The Leader has the book first, so the rest of you play without it until they die.',
+      'The Leader has the book first, so the rest of you play without it until they die. Then it goes to one of you at random.',
     ],
     against: [
       'If a trusted player did something senseless ("I shot Ana, but I never chose her"), ask if they were controlled before you vote them out.',

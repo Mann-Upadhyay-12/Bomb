@@ -26,7 +26,7 @@ export const COVEN_GUIDE = {
         ['Nights 1 and 2', 'Nobody has it. Every Coven role is at its weakest.'],
         ['From Night 3', 'One member holds it. If there is a [[coven-leader]], they get it first.'],
         ['The holder', 'Gets defense, so the [[vigilante]], the Mafia and the [[serial-killer]] can\'t kill them at night. Their ability also gets better, in a different way for each role.'],
-        ['The holder dies', 'The book moves to another living member. It is only gone when the whole Coven is.'],
+        ['The holder dies', 'The book goes to a **random** living member. It is only gone when the whole Coven is.'],
       ],
     },
     {
@@ -65,7 +65,7 @@ export const COVEN_GUIDE = {
         '**Talk.** The bot tells you when you are controlled, hexed or poisoned. Said out loud, that shows which Coven roles are in the game.',
         '**Don\'t trust "innocent".** The [[sheriff]] can\'t see them. The [[investigator]] can, as their list covers every role.',
         '**From Night 3, use the vote or the [[jailor]].** The holder of the book has defense, so normal night kills fail. An execution is Unstoppable and works.',
-        '**Killing the holder isn\'t the end.** The book moves on. Look for the next member straight away.',
+        '**Killing the holder isn\'t the end.** The book goes to a random living member, so you can\'t tell who has it next. Look for the others straight away.',
         '**Say who you will visit.** If [[medusa]] gets you, it is the only clue left.',
         '**A [[doctor]] is worth protecting.** Apart from the last hex, and poison with the book, a heal stops every attack the Coven cards list.',
         'Mafia and Neutral killers have to beat the Coven as well. Let the Town know what you found, without saying how.',
@@ -88,7 +88,7 @@ export const COVEN_GUIDE = {
       id: 'unknown', h: 'Not on the cards',
       p: ['Nobody has confirmed these yet, so don\'t build a plan on them.'],
       list: [
-        'Who gets the book if there is no [[coven-leader]], or after the holder dies. The cards only say "another living Coven member". It is probably random. (In Town of Salem 2 the Coven votes on it.)',
+        'Who gets the book first if there is no [[coven-leader]]. It is probably random, like when the holder dies.',
         'Whether the hexes stay if the [[hex-master]] dies.',
       ],
     },
