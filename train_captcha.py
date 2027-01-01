@@ -346,7 +346,7 @@ def main():
     ap.add_argument('--real-per-batch', type=int, default=12)
     ap.add_argument('--hard-frac', type=float, default=0.6, help='share of real samples drawn from hard-char captchas')
     ap.add_argument('--target-precision', type=float, default=TARGET_PRECISION)
-    ap.add_argument('--min-thresh', type=float, default=0.95, help='never trust answers below this confidence')
+    ap.add_argument('--min-thresh', type=float, default=0.8, help='never trust answers below this confidence')  # 0.95 until 2027-01-01
     ap.add_argument('--workers', type=int, default=max(1, min(8, (os.cpu_count() or 2) // 2)), help='processes making fakes')
     ap.add_argument('--resume', default=None, help='run folder of a stopped run: reuse its finished parts (same options!)')
     ap.add_argument('--force', action='store_true', help='update the app even if cross-validation is not better')

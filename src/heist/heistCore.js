@@ -12,6 +12,7 @@ import { SKINS, isSkin, loadSkinFont } from '../core/skins.js';
 import { readSelection, drawOutline } from './mapSelection.js';
 import { pictureSource, addPicture } from './buildingPictures.js';
 import { MAP_W, MAP_H, newTrack, readFrame, findFloor, mergeFrame, drawPlayer } from './mapFloors.js';
+import { ventOpenings, addDucts, drawVentPath } from './ventPath.js';
 let mounted = false;
 export function mountHeist() {
   if (mounted) return;
@@ -2737,8 +2738,10 @@ global.NumericVision={recognize,version:'1.1.0'};
     if (captchaConfEl){
       const low = !!(result && result.needsReview);
       captchaConfEl.className = 'captcha-conf' + (low ? ' low' : '');
+      // rawConfidence: in All mode `confidence` is a boosted score for ranking against the other readers; the copy limit goes by the raw one
+      const sure = result ? result.rawConfidence ?? result.confidence : 0;
       captchaConfEl.textContent = !info ? '' : (result && result.confidence === 1 && !slots) ? '' :
-        (low ? 'CHECK — not copied automatically · ' : '') + 'confidence ' + Math.round(((result && result.confidence) || 0) * 100) + '%';
+        (low ? 'CHECK — not copied automatically · ' : '') + 'confidence ' + Math.round((sure || 0) * 100) + '%';
     }
   }
 
@@ -3148,11 +3151,12 @@ global.NumericVision={recognize,version:'1.1.0'};
           offerBuildings(buildings, pictureSource([srcObj.url, name, srcObj.file && srcObj.file.name], opts.id), opts.fromExtension);
           return;
         }
-        if (looksLikeMapShot(drawable)) {
+        if (opts.vent === true || looksLikeMapShot(drawable)) {
           // Map shots are additive, so they are never dropped as "stale".
           showOnlyView(mainView);
           if (mode !== 'map') setMode('map', { decode: false, preserve: true }); // All -> Map (keeps the current answer)
           if (opts.slot >= 1 && opts.slot <= slots.length && opts.slot - 1 !== curSlot) setSlot(opts.slot - 1);
+          if (typeof opts.vent === 'boolean') followMapTitle(opts.vent);
           addMapDrawable(drawable, { keepSlot: opts.slot >= 1 });
           focusMap();
           return;
@@ -3218,7 +3222,7 @@ global.NumericVision={recognize,version:'1.1.0'};
       const before = state.result;
       // autoCopy off: the extension copies the right answer. The page only knows its own default (Caesar: left
       // shift), and copying that later, on the next click in this tab, replaced the extension's answer.
-      await loadBlob(blob, d.name || 'Discord image', { slot: d.slot, autoCopy: false, id: String(d.id || ''), fromExtension: true });
+      await loadBlob(blob, d.name || 'Discord image', { slot: d.slot, vent: d.vent, autoCopy: false, id: String(d.id || ''), fromExtension: true });
       if (mode === 'map') return { ok: true, map: true, text: '' };
       const r = state.result;
       if (!r || r === before || !r.ok) return { ok: false, error: hint.textContent || 'Could not read the image', debug: { mode } };
@@ -3226,7 +3230,7 @@ global.NumericVision={recognize,version:'1.1.0'};
       // why the app was sure or unsure — the extension logs this (its console and popup → Save log)
       const pct = c => Math.round((Number(c) || 0) * 100);
       const debug = {
-        mode, confidence: pct(r.confidence), reading: String(r.reading || r.output || '').slice(0, 120),
+        mode, confidence: pct(r.rawConfidence ?? r.confidence), reading: String(r.reading || r.output || '').slice(0, 120),
         candidates: (r.candidates || []).slice(0, 5).map(c => `${c.type} ${pct(c.confidence)}% ${String(c.output || '').slice(0, 60)}`),
         conflicting: (r.conflicting || []).map(c => `${c.type} ${pct(c.confidence)}%`),
         why: !r.needsReview ? '' : (r.conflicting && r.conflicting.length) ? 'another puzzle type scored almost as high'
@@ -3302,6 +3306,7 @@ global.NumericVision={recognize,version:'1.1.0'};
     mapCtx.clearRect(0, 0, w, h);
     if (building && building.outlines[curSlot]) drawOutline(mapCtx, building.outlines[curSlot], w, h);
     mapCtx.drawImage(layers.map.canvas, 0, 0);
+    drawVentPath(mapCtx, layers.vent.track.ducts, ventOpenings(layers.map.track)); // always, also with the vent view off
     if (ventShown) mapCtx.drawImage(layers.vent.canvas, 0, 0);
     drawPlayer(mapCtx, layers.map.track.player);
   }
@@ -3438,6 +3443,15 @@ global.NumericVision={recognize,version:'1.1.0'};
     if (name === 'vent') ventShown = true; // pasting into vent should show it
     mapRender(); mapUpdateInfo();
   }
+  // The extension and solver.js read the map's title in Discord: "Vent Map: …" goes to the vent layer and shows it, "Heist Map: …"
+  // goes to the map and hides the vents again. Only a change switches the view: in a blackout a picture comes every 2–3 s,
+  // and VENT: ON/OFF pressed by hand has to last.
+  let titleVent = null;
+  function followMapTitle(vent){
+    activeLayer = vent ? 'vent' : 'map';
+    if (vent !== titleVent) ventShown = vent;
+    titleVent = vent;
+  }
   layerMapBtn.addEventListener('click', () => setActiveLayer('map'));
   layerVentBtn.addEventListener('click', () => setActiveLayer('vent'));
   ventShowBtn.addEventListener('click', () => { ventShown = !ventShown; mapRender(); mapUpdateInfo(); });
@@ -3490,16 +3504,20 @@ global.NumericVision={recognize,version:'1.1.0'};
     if (L.history.length > MAP_HISTORY_MAX) L.history.shift();
   }
 
-  // Reads the screenshot and puts it on its floor. false = it can't be read as a whole map: paste it plainly.
-  function addToFloor(drawable, keepSlot){
-    if (!mapShaped(drawable)) return false;
+  function frameOf(drawable){ // throws when it can't be read as a whole map
     mapScratch.width = MAP_W; mapScratch.height = MAP_H;
     mapScratchCtx.fillStyle = 'rgb(' + MAP_BG.join(',') + ')';
     mapScratchCtx.fillRect(0, 0, MAP_W, MAP_H);
     mapScratchCtx.drawImage(drawable.image, 0, 0, MAP_W, MAP_H);
+    return readFrame(mapScratch);
+  }
+
+  // Reads the screenshot and puts it on its floor. false = it can't be read as a whole map: paste it plainly.
+  function addToFloor(drawable, keepSlot){
+    if (!mapShaped(drawable)) return false;
     let frame, found;
     try {
-      frame = readFrame(mapScratch);
+      frame = frameOf(drawable);
       const floors = building ? slots.slice(0, building.floors) : slots;
       found = findFloor(frame, floors.map(s => s.map.track), building, curSlot);
     } catch (_) { return false; }
@@ -3528,6 +3546,9 @@ global.NumericVision={recognize,version:'1.1.0'};
     const w = drawable.width, h = drawable.height, fits = mapShaped(drawable);
 
     snapshotLayer(L);
+    if (activeLayer === 'vent' && fits){
+      try { L.track = { ...L.track, ducts: addDucts(L.track.ducts, frameOf(drawable)) }; } catch (_) { /* no path from this one */ }
+    }
 
     // Grow the layer if this screenshot is bigger than anything so far (content stays put).
     if (!fits && (w > lc.width || h > lc.height)){

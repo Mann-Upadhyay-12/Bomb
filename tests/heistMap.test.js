@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { hasSelectionShape, readSelection, drawOutline, GRID_W, GRID_H } from '../src/heist/mapSelection.js';
 import { MAP_W, MAP_H, newTrack, readFrame, findFloor, mergeFrame } from '../src/heist/mapFloors.js';
+import { ventOpenings, addDucts } from '../src/heist/ventPath.js';
 import { pictureSource, addPicture } from '../src/heist/buildingPictures.js';
 import { fakeCanvas, pngCanvas } from './helpers/fakeCanvas.js';
 
@@ -166,4 +167,21 @@ test('Color Text knows ancient, bell and fossil', () => {
   const words = JSON.parse(src.match(/const CO_VOCAB = (\[.*?\]);/)[1]);
   for (const w of ['ancient', 'bell', 'fossil']) assert.ok(words.includes(w), w);
   assert.equal(new Set(words).size, words.length);
+});
+
+test('vent openings on a floor map are found, at their tiles', () => {
+  const at = (x, y) => y * GRID_W + x;
+  const open = (building, name) => { const r = run(building); const slot = Number(r.add(name, 1)[0]) - 1; return ventOpenings(r.slots[slot].track); };
+  assert.deepEqual(open(goldhaven, 'goldhaven_1_2'), [at(15, 6), at(14, 15)]);
+  assert.deepEqual(open(fairmont, 'fairmont_1_2'), [at(9, 10)]);
+  assert.deepEqual(open(fairmont, 'fairmont_1_1'), []);
+  assert.deepEqual(ventOpenings(newTrack()), []);
+});
+
+// No real vent map yet (2027-01-01): one-tile-wide corridors of a blackout stand in for ducts
+test('ducts are collected from narrow pictures; rooms and whole floors add nothing', () => {
+  const size = d => (d ? d.reduce((n, v) => n + v, 0) : 0);
+  const a = addDucts(undefined, shot('redstone_1_4')), b = addDucts(a, shot('redstone_1_3'));
+  assert.ok(size(a) >= 8 && size(b) > size(a), `${size(a)}, ${size(b)}`);
+  for (const name of ['goldhaven_1_1', 'goldhaven_1_2', 'fairmont_1_2', 'redstone_1_1']) assert.equal(addDucts(a, shot(name)), a, name);
 });

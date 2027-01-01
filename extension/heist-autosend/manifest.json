@@ -1,8 +1,8 @@
 {
   "manifest_version": 2,
   "name": "Heist auto-send",
-  "version": "1.9",
-  "description": "When Discord shows a new Heist image, sends it to the Heist app (https://bomb-tan-one.vercel.app/#play=heist) and copies the answer. Glass and Caesar instructions are read from a screenshot of the tab (OCR). Never reads or changes Discord's page.",
+  "version": "2.3",
+  "description": "When Discord shows a new Heist image, sends it to the Heist app (https://bomb-tan-one.vercel.app/#play=heist) and copies the answer. Reads the puzzle's instruction from its Discord message. Never changes Discord's page or sends anything to it.",
   "browser_specific_settings": {
     "gecko": {
       "id": "heist-autosend@Mann.dev"

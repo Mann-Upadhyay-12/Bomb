@@ -4,6 +4,24 @@ Newest first. Dates are when the work was committed. Both games also show a shor
 players under About → CHANGELOG: Heist's in `src/heist/heistMarkup.html` (its v1.27 is this
 session's), the bomb app's in `src/core/bombChangelog.js`. Add a line there when a change ships.
 
+## 2027-01-01 — Visitor counts and page speed (Vercel Analytics, Speed Insights)
+
+- `src/analytics.js`, called by `show()` in `main.jsx`. Only on the website (`__BB_SITE__`): saved copies, local builds and the dev server send nothing.
+- The games share one address, so each is counted as its own page: `/` (chooser), `/heist`, `/bomb`, `/mafia`.
+- Both scripts send the whole address, and a room link has the room's code after the `#`: everything from there on is cut off first.
+
+## 2027-01-01 — Heist map: the vent view follows Discord's title
+
+- "Vent Map: …" puts the picture on the vent layer and shows it, "Heist Map: …" puts it on the floor and hides the vents. The extension
+  (`parseVentMap`) and `solver.js` send `vent: true / false`; `followMapTitle` in `heistCore.js` switches only when the title changes, so
+  VENT: ON/OFF pressed by hand lasts.
+- Map pictures are sent in every heist now, not only in a blackout (extension 2.3, `solver.js` 3.6); the popup's tick box is gone.
+- `src/heist/ventPath.js`: on the normal map every vent opening the reader knows (`grille`) gets a thin ring, and the ducts seen in vent maps stay
+  as a hollow outline. Lime `#c6f24e` at 65 %, chosen by the owner over pink, which disappears on the purple camera zones. Undo and the clear buttons
+  cover it.
+- **Not checked on a real vent map yet** (none saved so far; corridors stood in). `addDucts` only takes pictures whose tiles are one wide, so a
+  vent map that is drawn differently gives no outline instead of a wrong one.
+
 ## 2027-01-01 — Heist map: six buildings, and the map comes into view
 
 - Discord posts two building pictures in one message (`heist-maps-0` and `-1`, 79 ms apart in the log of 2026-12-27); the second one
@@ -14,6 +32,17 @@ session's), the bomb app's in `src/core/bombChangelog.js`. Add a line there when
   movement buttons, the page stays until the screenshots pause for a minute. Settings closes like About did.
 - No intro text on the Map tab. `#modeSub` is hidden, not removed: the extension and `solver.js` find the page by it.
 - Checked in headless Firefox at 775×708 and 390×780 through the extension's message.
+
+## 2027-01-01 — Captcha copied from 80 %; Heist auto-send 2.0 reads Discord's text
+
+- **Captcha trust threshold 0.95 → 0.8** (the owner asked for 85–90 %). Cross-validation of the current model (run `20261224_020937`, 1,534
+  captchas): 1,362 trusted with 15 wrong at 0.95; 1,414 / 22 at 0.9; 1,422 / 22 at 0.85; 1,429 / 22 at 0.8; 1,432 / 23 at 0.75. So 0.8 costs
+  nothing over 0.9. `train_captcha.py --min-thresh` is 0.8 too, so a retrain keeps it.
+- The confidence on the page was the ranking score in All mode (92 % shown could be 77 %); it now shows the one the limit goes by.
+- **Extension 2.0, 2.1**: the instruction comes from the text of the puzzle's Discord message (`content.js`, read only); the screenshot + OCR is the
+  backup for when that message isn't found. The text also tells the app the puzzle type (Caesar posted as `vanguard-sort`), whether a
+  heist is a blackout (its maps are sent without the tick box) and the map's floor. The picture of the three buildings (`heist-maps-0` …) is sent
+  too. Map pictures give no notifications. Checked in headless Firefox with a stand-in Discord page.
 
 ## 2027-01-01 — Rooms: pages from before an update; Echo shows what the teammate's page answers
 

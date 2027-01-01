@@ -1,11 +1,12 @@
 // Heist auto-send — background script.
 //
-// Watches the images the browser downloads from Discord's CDN (it does not read or change Discord pages).
+// Watches the images the browser downloads from Discord's CDN.
 // When a NEW attachment with a Heist file name shows up:
-//   1. screenshots the Discord tab (pixels only, like Print Screen),
+//   1. reads the text of its message in Discord (content.js; it never changes the page),
 //   2. downloads the original image,
-//   3. for Glass / Guard (digits → words), Caesar and Sort, reads the instruction above the picture with OCR
-//      (reader.js, rules.js) to pick the right answer: odd/even digits, direction, shift amount, sort order,
+//   3. for Glass / Guard (digits → words), Color Text, Caesar and Sort, takes from that text which answer is asked for
+//      (rules.js): odd/even digits, direction, colour, shift amount, sort order. Only if the message can't be found:
+//      a screenshot of the Discord tab, with the instruction above the picture read by OCR (reader.js),
 //   4. hands the picture to the open Heist app tab (content.js → heistCore.js),
 //   5. copies the answer (whoever the puzzle is for — carrying others is fine), or only notifies when unsure.
 
@@ -14,8 +15,10 @@
 // attachments are logged in this extension's console (about:debugging → Inspect), so a missing name is
 // easy to spot and add here.
 const HEIST_NAMES = ['locksmith-captcha', 'locksmith-morse', 'locksmith-binary', 'locksmith-a1z26', 'vanguard-braille', 'vanguard-sort', 'gunner-shoot'];
-// Map screenshots: only sent when "Blackout" is ticked in the extension's toolbar popup.
+// Map screenshots, of every heist (until 2.2 only in a blackout).
 const MAP_NAMES = ['heist-map'];
+// The three buildings to choose from (heist-maps-0 and heist-maps-1, both in one message): always sent, to the app's map.
+const BUILDINGS_NAME = /^heist-maps-\d+$/;
 // The app tries these in their own mode before guessing in All (fewer "check the app"). Only a hint: Discord also
 // posts Caesar and Chinese puzzles as vanguard-sort / vanguard-braille, so what the app finds decides.
 // Names not listed (gunner-shoot …) are auto-detected.
@@ -23,6 +26,8 @@ const NAME_MODE = {
   'locksmith-morse': 'morse', 'locksmith-binary': 'binary', 'locksmith-a1z26': 'a1z26', 'vanguard-braille': 'braille',
   'vanguard-sort': 'sort', 'locksmith-captcha': 'captcha'
 };
+// These are always what their name says and have no instruction to follow: not kept waiting for the message's text.
+const NO_TEXT = ['morse', 'binary', 'a1z26', 'captcha'];
 // Only attachments posted in the last 2 minutes count. Discord also downloads OLD images when you scroll
 // up or switch channels; the attachment id contains its creation time, so those are skipped.
 const MAX_AGE_MS = 2 * 60 * 1000;
@@ -37,21 +42,19 @@ const appTabs = new Map();      // tabId → time the Heist app said it is open
 let chain = Promise.resolve();  // one image at a time, so answers reach the clipboard in order
 
 // popup settings
-const settings = { enabled: true, blackout: false };
+const settings = { enabled: true };
 // OFF: nothing is watched, screenshotted or read; the toolbar icon shows "OFF"
 const showState = () => {
   browser.browserAction.setBadgeText({ text: settings.enabled ? '' : 'OFF' });
   browser.browserAction.setBadgeBackgroundColor({ color: '#777' });
   browser.browserAction.setTitle({ title: `Heist auto-send — ${settings.enabled ? 'ON' : 'OFF'}` });
 };
-browser.storage.local.get(['enabled', 'blackout']).then(v => {
+browser.storage.local.get(['enabled']).then(v => {
   settings.enabled = v.enabled !== false;   // on unless switched off
-  settings.blackout = !!v.blackout;
   showState();
   if (settings.enabled) ocr().catch(e => console.log('OCR start failed:', e));
 });
 browser.storage.onChanged.addListener(ch => {
-  if (ch.blackout) settings.blackout = !!ch.blackout.newValue;
   if (ch.enabled) {
     settings.enabled = ch.enabled.newValue !== false;
     showState();
@@ -105,9 +108,10 @@ function keepWarm() {
 }
 
 const baseName = name => name.replace(/\.[a-z0-9]+$/, '');
+const isMapName = name => MAP_NAMES.includes(baseName(name));
+const isBuildings = name => BUILDINGS_NAME.test(baseName(name));
 function isHeistName(name) {
-  const base = baseName(name);
-  return HEIST_NAMES.includes(base) || (settings.blackout && MAP_NAMES.includes(base));
+  return HEIST_NAMES.includes(baseName(name)) || isBuildings(name) || isMapName(name);
 }
 
 function notify(title, message) {
@@ -204,7 +208,7 @@ async function findOrOpenAppTab() {
   return null;
 }
 
-async function sendToApp(att, buf, mime, slot = null, mode = '') {
+async function sendToApp(att, buf, mime, slot = null, mode = '', vent = null) {
   const isSw = typeof document === 'undefined';
   const payload = {
     type: 'image',
@@ -213,7 +217,8 @@ async function sendToApp(att, buf, mime, slot = null, mode = '') {
     mode,
     ...(isSw ? { bufBytes: Array.from(new Uint8Array(buf)) } : { buf }),
     mime,
-    slot: slot || 0
+    slot: slot || 0,
+    vent // true: a vent map, false: a floor map, null: its title wasn't read
   };
   const tabs = [...appTabs.entries()].sort((a, b) => b[1] - a[1]).map(([id]) => id);
   for (const tabId of tabs) {
@@ -240,7 +245,25 @@ async function sendToApp(att, buf, mime, slot = null, mode = '') {
   return null;
 }
 
-// ---- screenshot + OCR of the instruction ----------------------------------------------------------
+// ---- the instruction, from Discord's text ----------------------------------------------------------
+/** The text of the message the picture is in ({ text, message }, see content.js), or null. */
+async function pageText(tabId, id) {
+  const ask = () => browser.tabs.sendMessage(tabId, { type: 'puzzle-text', id });
+  try { return (await ask()) || null; } catch (_) {}
+  try { // Chromium: a Discord tab that was open before the extension has no content script yet
+    await browser.tabs.executeScript(tabId, { file: 'content.js' });
+    return (await ask()) || null;
+  } catch (e) { console.log('reading the message failed:', e); return null; }
+}
+
+/** What the message asks for. Same shape as reader.js's answer. */
+function fromPage(page, want = '') {
+  let text = page.text, rule = parseInstruction(text, want);
+  if (!rule && (rule = parseInstruction(page.message, want))) text = page.message;
+  return { text, rule, mention: mentionOf(text), how: "Discord's text", found: true };
+}
+
+// ---- backup: screenshot + OCR of the instruction ---------------------------------------------------
 let creatingOffscreen = null;
 async function ensureOffscreen() {
   if (typeof chrome === 'undefined' || !chrome.offscreen) return;
@@ -291,7 +314,9 @@ async function readInstruction(shot, opts) {
 // When to look at the screen (ms after the previous look). The picture is often not painted yet, or Discord
 // hasn't scrolled to it, on the first one — so look again until the puzzle's own picture is there and read.
 const LOOKS_MS = [300, 500, 900];
-async function findInstruction(look, first, picUrl, want = '') {
+async function findInstruction(page, look, first, blob, want = '') {
+  if (page) return { ins: fromPage(page, want), shot: null }; // exact: a screenshot can't know better
+  const picUrl = await blobToDataUrl(blob);
   let ins = null, shot = await first, read = 0;
   for (let i = 0; ; i++) {
     try {
@@ -365,52 +390,64 @@ const readBack = ins => {
   if (!ins) return '\nNo screenshot: the Discord tab was not on screen';
   if (ins.other) return '\nThis puzzle was not on screen, only a different one';
   const t = ins && String(ins.text || '').replace(/\s+/g, ' ').trim();
-  return t ? `\nOCR read: "…${t.slice(-90)}"` : '\nOCR read nothing';
+  return t ? `\nText read: "…${t.slice(-90)}"` : '\nNo text found';
 };
 
 // ---- one image --------------------------------------------------------------------------------------
-async function handle(att, shotP, look, seenAt) {
+async function handle(att, pageP, shotP, look, seenAt) {
   const t0 = performance.now();
   const entry = { at: new Date().toISOString(), name: att.name, url: att.original };
   let blob = null;
-  // every way out of here goes through finish(): it notifies AND writes the run to the saved log
+  const buildings = isBuildings(att.name), isMap = buildings || isMapName(att.name);
+  // every way out of here goes through finish(): it writes the run to the saved log AND notifies (not for maps:
+  // a new one comes every 2–3 seconds)
   const finish = (title, message, extra = {}) => {
     Object.assign(entry, { result: title, message: message || '', total: Math.round(performance.now() - seenAt), ...extra });
     addLog(entry, blob);
-    return notify(title, message);
+    if (!isMap) notify(title, message);
   };
 
   blob = await download(att).catch(() => download(att)); // started early; one more try if that failed
   downloads.delete(att.id);
   const tPic = performance.now();
 
-  const isMap = settings.blackout && MAP_NAMES.includes(baseName(att.name));
-  let mapSlot = null;
-  if (isMap) {
+  const named = NAME_MODE[baseName(att.name)] || '';
+  let page = buildings || NO_TEXT.includes(named) ? null : await pageP;
+  let mapSlot = null, vent = null;
+  if (isMap && !buildings) {
     try {
-      const ins = await readInstruction(await shotP, { map: true });
-      if (ins && ins.floor) mapSlot = ins.floor;
-      console.log(`${att.name}: map floor OCR`, ins);
+      if (page) {
+        mapSlot = parseMapFloor(page.text) || parseMapFloor(page.message);
+        vent = parseVentMap(page.text) ?? parseVentMap(page.message);
+      } else {
+        const read = (await readInstruction(await shotP, { map: true })) || {};
+        mapSlot = read.floor || null;
+        vent = parseVentMap(read.text || '');
+      }
+      entry.vent = vent;
     } catch (e) { console.log('map floor OCR failed:', e); }
   }
 
-  // gunner-shoot can be Glass, Caesar or Color Text: the instruction first, it tells the app which one.
-  // Other names: the app first (fast), then the instruction only if the puzzle it found has one. Morse, Braille,
-  // Chinese … don't, so they aren't kept waiting for it.
-  const named = NAME_MODE[baseName(att.name)] || '';
+  // The instruction first when Discord's text has it: it says which puzzle this is, whatever the file is called.
+  // gunner-shoot can be Glass, Caesar or Color Text, so there it's always first, from a screenshot if need be.
+  // Other names without the text: the app first (fast), then a screenshot only if the puzzle it found has an instruction.
   let ins = null, lastShot = null;
-  if (!isMap && !named) ({ ins, shot: lastShot } = await findInstruction(look, shotP, await blobToDataUrl(blob)));
+  if (!isMap && (page || !named)) ({ ins, shot: lastShot } = await findInstruction(page, look, shotP, blob));
   const t1 = performance.now();
-  const mode = named || (ins && ins.rule && ins.rule.kind) || '';
-  const answer = await sendToApp(att, await blob.arrayBuffer(), blob.type || 'image/png', mapSlot, mode);
+  const mode = (ins && ins.rule && ins.rule.kind) || named;
+  const answer = await sendToApp(att, await blob.arrayBuffer(), blob.type || 'image/png', mapSlot, mode, vent);
   if (!answer) return finish('Heist: app not open', `Open ${HEIST_APP_URL} to solve ${att.name}`);
   if (!answer.ok) return finish(`Heist: could not solve ${att.name}`, answer.error);
+  if (isMap && !answer.map) return finish('Heist: no map found in it', answer.kind);
   if (answer.map) return finish('Heist: map screenshot added', mapSlot ? `Slot ${mapSlot} — check the map in the app` : 'Check the map in the app');
 
   const t2 = performance.now();
   const needsText = ['words', 'caesar', 'sort', 'colortext'].includes(answer.kind);
-  if (needsText && named) ({ ins, shot: lastShot } = await findInstruction(look, shotP, await blobToDataUrl(blob), answer.kind));
-  if (needsText && !(ins && (ins.rule || ins.found || ins.other))) {
+  if (needsText && named && !(ins && ins.rule && ins.rule.kind === answer.kind)) {
+    page = await pageP;
+    ({ ins, shot: lastShot } = await findInstruction(page, look, shotP, blob, answer.kind));
+  }
+  if (needsText && !page && !(ins && (ins.rule || ins.found || ins.other))) {
     // no puzzle picture could be made out at all (light theme, something over it): the lowest instruction on screen
     try { ins = (await readInstruction(lastShot, { want: answer.kind, anywhere: true })) || ins; }
     catch (e) { console.log('instruction OCR failed:', e); }
@@ -494,22 +531,23 @@ browser.webRequest.onCompleted.addListener(details => {
   try { att = parseAttachment(details.url); } catch (e) { return; }
   if (!att || seen.has(att.id)) return;
   if (!isHeistName(att.name)) {
-    console.log(MAP_NAMES.includes(baseName(att.name)) ? `map ${att.name} ignored (Blackout is off)` : `ignored attachment: ${att.name}`);
-    if (/^(locksmith|vanguard|gunner|scout|hacker|heist)-/.test(att.name)) addSkip(att, MAP_NAMES.includes(baseName(att.name)) ? 'map, Blackout is off' : 'file name not in HEIST_NAMES');
+    console.log(`ignored attachment: ${att.name}`);
+    if (/^(locksmith|vanguard|gunner|scout|hacker|heist)-/.test(att.name)) addSkip(att, 'file name not in HEIST_NAMES');
     return;
   }
   seen.add(att.id);
   const age = Date.now() - att.created;
   if (age > MAX_AGE_MS) { console.log(`old ${att.name} (${Math.round(age / 1000)} s) — skipped`); addSkip(att, `posted ${Math.round(age / 1000)} s ago (limit ${MAX_AGE_MS / 1000} s)`); return; }
   console.log('heist image:', att.name, att.original);
-  // the screenshot right away, while the new message is surely on screen (even if an earlier image is
-  // still being solved); a short wait lets Discord paint it
+  // both right away, while the new message is surely there (even if an earlier image is still being solved):
+  // its text, and only if that can't be found a screenshot
+  const pageP = pageText(details.tabId, att.id);
   const look = () => screenshot(details.tabId).catch(e => { console.log('screenshot failed:', e); return null; });
-  const shotP = new Promise(r => setTimeout(r, 120)).then(look);
-  chain = chain.then(() => handle(att, shotP, look, seenAt)).catch(e => {
+  const shotP = pageP.then(page => (page || isBuildings(att.name) ? null : look()));
+  chain = chain.then(() => handle(att, pageP, shotP, look, seenAt)).catch(e => {
     console.log(`${att.name}: error`, e);
     addLog({ at: new Date().toISOString(), name: att.name, url: att.original, result: 'Heist: error', message: String(e.message || e) });
-    notify('Heist: error', String(e.message || e));
+    if (!isMapName(att.name) && !isBuildings(att.name)) notify('Heist: error', String(e.message || e));
   });
 }, DISCORD_PICTURES);
 

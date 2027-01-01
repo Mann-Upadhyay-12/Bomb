@@ -248,7 +248,13 @@ function parseMapFloor(text) {
   return floor;
 }
 
+/** Which map the title says it is: "💨 Vent Map: Oakridge Bank (Floor 1/4)" → true, "🗺️ Heist Map: …" → false, no title → null. */
+function parseVentMap(text) {
+  const m = /\b(vent|heist)\s*map\b/i.exec(clean(text));
+  return m ? m[1].toLowerCase() === 'vent' : null;
+}
+
 const shiftLetters = (s, by) => [...String(s).toUpperCase().replace(/[^A-Z]/g, '')]
   .map(c => String.fromCharCode(65 + ((((c.charCodeAt(0) - 65 + by) % 26) + 26) % 26))).join('');
 
-if (typeof module !== 'undefined') module.exports = { instructionFits, closestColor, findPanel, findPanels, matchPanel, findMapPanel, instructionRect, parseInstruction, parseMapFloor, mentionOf, shiftLetters };
+if (typeof module !== 'undefined') module.exports = { instructionFits, closestColor, findPanel, findPanels, matchPanel, findMapPanel, instructionRect, parseInstruction, parseMapFloor, parseVentMap, mentionOf, shiftLetters };
