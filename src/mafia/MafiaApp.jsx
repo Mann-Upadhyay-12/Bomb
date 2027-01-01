@@ -46,22 +46,13 @@ const Table = ({ head, rows }) => (
   </table>
 );
 
-const LEVELS = ['None', 'Basic', 'Powerful'];
-const ATTACKS = ['Basic', 'Powerful', 'Unstoppable'];
-/** Attack against defense: dies when the attack is the stronger one. */
+/** Attack against defense: defense is yes or no, and only Unstoppable attacks go through it. */
 const StrengthGrid = () => (
   <table className="mf-grid">
-    <thead>
-      <tr><td /><th colSpan={3} scope="colgroup">Defense</th></tr>
-      <tr><th scope="col">Attack</th>{LEVELS.map((d) => <th key={d} scope="col">{d}</th>)}</tr>
-    </thead>
+    <thead><tr><th scope="col">Attack</th><th scope="col">No defense</th><th scope="col">Any defense</th></tr></thead>
     <tbody>
-      {ATTACKS.map((a, i) => (
-        <tr key={a}>
-          <th scope="row">{a}</th>
-          {LEVELS.map((d, j) => <td key={d} className={i + 1 > j ? 'dies' : 'lives'}>{i + 1 > j ? 'dies' : 'lives'}</td>)}
-        </tr>
-      ))}
+      <tr><th scope="row">Basic or Powerful</th><td className="dies">dies</td><td className="lives">lives</td></tr>
+      <tr><th scope="row">Unstoppable</th><td className="dies">dies</td><td className="dies">dies</td></tr>
     </tbody>
   </table>
 );

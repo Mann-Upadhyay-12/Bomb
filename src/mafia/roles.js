@@ -1,15 +1,17 @@
 // The Mafia wiki's roles. `card` is the game's own text (from the bot, 27 Dec 2026), word for word; everything
 // else is ours: what it means in plain words, and how to play it. This is a Discord version with its own rules, NOT
 // Town of Salem: don't fill gaps from there. What the cards don't say was asked of the site's owner (1 Jan 2027):
-//   - an attack only kills if it is stronger than the defense (same level: they live)
+//   - defense is yes or no: any defense (Basic or Powerful makes no difference) stops Basic and Powerful attacks.
+//     Only Unstoppable ones go through it
 //   - the Sheriff sees Coven members as innocent
 //   - Coven members know each other and have a private night chat; there is no shared kill
 //   - the Coven Leader is a leader in name only. The book passes on when the holder dies (probably at random: being tested)
 //   - poison does nothing if the Poisoner dies first (whether hexes stay without the Hex Master: not known)
-//   - the Vigilante's shot is Basic: it kills the Mafioso or a Vampire, not the Godfather (so they have Basic defense)
+//   - the Vigilante's shot is Basic: it kills the Mafioso or a Vampire, not the Godfather (so they have defense)
 //     and not the holder of the book. The Veteran's alert and the Jailor's execution are Unstoppable
 //   - an execution can be role blocked
-//   - the Mafia's and the Serial Killer's kills are stronger than Basic (so Powerful), but can't kill each other
+//   - the Mafia's and the Serial Killer's kills are stronger than Basic (so Powerful), but defense stops them all
+//     the same: a heal, a vest, the book. They can't kill each other
 //   - a Pirate's duel: each side picks one of three, and the Pirate wins if both picked the same place
 //   - controlled, hexed and poisoned players are told
 //
@@ -60,7 +62,7 @@ export const ROLES = [
     card: 'Each night you may heal one person, giving them Powerful defense for that night. You may heal yourself only once per game.',
     goal: TOWN_GOAL,
     how: [
-      'Powerful defense stops Basic and Powerful attacks. That includes the Mafia\'s kill and the [[serial-killer]]\'s.',
+      'Your heal stops every attack that isn\'t Unstoppable. That includes the Mafia\'s kill and the [[serial-killer]]\'s.',
       'It does not stop **Unstoppable** ones: the [[arsonist]]\'s fire and the [[hex-master]]\'s final hex.',
       'A healed player also isn\'t turned into a [[vampire]], and is cured of the [[poisoner]]\'s poison (unless the Poisoner has the Necronomicon).',
       'You can\'t heal a [[mayor]] who has revealed.',
@@ -81,14 +83,14 @@ export const ROLES = [
     card: 'Each night you may guard one person. If they are attacked, you will fight off the attacker with a Basic attack and die in the process. You have Basic defense.',
     goal: TOWN_GOAL,
     how: [
-      'If your person is attacked, you step in, hit the attacker with a Basic attack, and die.',
-      'An attacker with Basic defense survives your hit: the [[godfather]], the [[serial-killer]], the [[arsonist]], or whoever holds the Necronomicon.',
-      'You have Basic defense yourself, so a Basic attack aimed at you fails.',
+      'If your person is attacked, you step in, hit the attacker back, and die.',
+      'An attacker who has defense survives your hit: the [[godfather]], the [[serial-killer]], the [[arsonist]], or whoever holds the Necronomicon.',
+      'You have defense yourself, so an attack aimed at you fails unless it is Unstoppable.',
     ],
     play: [
       'Guard a revealed [[mayor]]. Doctors can\'t heal them, so you are their best protection.',
       'Guard people who will almost certainly be attacked. One of you for one killer is a good trade for the Town.',
-      'Keep your last will up to date with who you guarded. If you die and nobody else does, the attacker probably had Basic defense.',
+      'Keep your last will up to date with who you guarded. If you die and nobody else does, the attacker probably had defense.',
     ],
     team: ['If a Bodyguard is alive, let the [[doctor]] cover someone else. Two protectors on one person is a waste.'],
     against: ['Don\'t send your most important killer at a player who is clearly being guarded.'],
@@ -214,15 +216,15 @@ export const ROLES = [
     goal: TOWN_GOAL,
     how: [
       'No shooting on Night 1. From Night 2, one shot a night.',
-      'Your shot is a **Basic** attack. It kills a [[mafioso]] or a [[vampire]].',
-      'It doesn\'t kill anyone with Basic defense: the [[godfather]], the [[serial-killer]], the [[arsonist]], or the Coven member who holds the Necronomicon.',
+      'Your shot kills anyone without defense, such as a [[mafioso]] or a [[vampire]].',
+      'It doesn\'t kill anyone who has defense: the [[godfather]], the [[serial-killer]], the [[arsonist]], or the Coven member who holds the Necronomicon.',
       'Shoot a Townie and you die the next night. The Town has then lost two.',
     ],
     play: [
       'Shoot on evidence, such as a Sheriff\'s result or a claim that has fallen apart. Never on a feeling.',
       'Shoot suspected [[jester|Jesters]]. Being shot isn\'t a win for them, being voted out is.',
       'Use your gun when the vote went wrong. If someone guilty got away by one vote, finish it at night.',
-      'If your target lives, that is a clue: they were protected, or they have Basic defense. Tell the Town and vote.',
+      'If your target lives, that is a clue: they were protected, or they have defense of their own. Tell the Town and vote.',
     ],
     team: ['Give the Vigilante names with reasons. An informed one is a second vote every night.'],
     against: ['Make them shoot a Townie: push suspicion onto someone innocent, or force them with the [[coven-leader]].'],
@@ -235,7 +237,7 @@ export const ROLES = [
     goal: TOWN_GOAL,
     how: [
       'You have three alerts. On those nights every visitor dies, friends included. The attack is **Unstoppable**, so a heal doesn\'t save them.',
-      'You have Basic defense, but only on alert.',
+      'You have defense, but only on alert.',
     ],
     play: [
       'You need visitors, so look important: hint at having results, without claiming Veteran.',
@@ -256,14 +258,14 @@ export const ROLES = [
     how: [
       'You choose the target. The [[mafioso]] makes the visit while they are alive, and you do it after that.',
       'The [[sheriff]] always sees you as innocent.',
-      'You have Basic defense, so a [[vigilante]]\'s shot doesn\'t kill you.',
-      'The Mafia\'s kill is **Powerful**: only a heal or a [[guardian-angel]] stops it. It never kills the [[serial-killer]], though.',
+      'You have defense, so a [[vigilante]]\'s shot doesn\'t kill you.',
+      'The Mafia\'s kill fails on anyone with defense: a healed player, a [[survivor]] in a vest, the [[serial-killer]], the [[arsonist]], or the Coven member with the Necronomicon.',
     ],
     play: [
       'Remove the ones who can find you. The Sheriff can\'t, but an [[investigator]] or a [[lookout]] can.',
       'Let the [[mafioso]] take the risks. They are the one a [[lookout]] sees and a [[veteran]] kills.',
       'You can be the public face of the team. Invite the Sheriff to check you, and use the result to lead votes.',
-      'Get the [[serial-killer]] voted out. You can\'t kill them at night, so don\'t waste a kill trying.',
+      'Get the [[serial-killer]], the [[arsonist]] and the holder of the Necronomicon voted out. A kill on them is wasted.',
       'Agree the target with the [[janitor]], or the clean is wasted.',
       'Kill a revealed [[mayor]] quickly. Doctors can\'t heal them.',
     ],
@@ -281,7 +283,7 @@ export const ROLES = [
     goal: MAFIA_GOAL,
     how: [
       'You make the kill, so you are the one who visits.',
-      'It is a **Powerful** attack, but it doesn\'t kill the [[serial-killer]].',
+      'It fails on anyone with defense, and that always includes the [[serial-killer]].',
       'The Godfather\'s choice beats yours. If they die, you are promoted.',
       'The [[sheriff]] sees you as Mafia.',
     ],
@@ -389,7 +391,7 @@ export const ROLES = [
     ],
     book: {
       before: 'Control a puppet and learn their role. You don\'t hurt anyone yourself.',
-      after: 'The same, and your puppet also takes a **Basic attack**. You have Basic defense. You are the first to get the book.',
+      after: 'The same, and your puppet is **attacked**. You have defense. You are the first to get the book.',
     },
     nights: [
       ['Night 1', 'You pick Ana, then Ben. Ana is a [[doctor]], so she heals Ben and not the person she wanted. You now know Ana is the Doctor, and she knows she was controlled.'],
@@ -413,7 +415,7 @@ export const ROLES = [
       'If a trusted player did something senseless ("I shot Ana, but I never chose her"), ask if they were controlled before you vote them out.',
       'You are **told** when you were controlled. Say so at once: it explains what you did, and shows that the Leader is alive.',
       'Don\'t rely on the [[escort]]: the Leader can\'t be role blocked. Jail them instead.',
-      'From Night 3 they have Basic defense, so use the vote or an execution.',
+      'From Night 3 they have defense, so shots and night kills fail. Use the vote or an execution.',
     ],
     unclear: ['What happens if the puppet has no ability that can be aimed at someone.'],
   },
@@ -430,7 +432,7 @@ export const ROLES = [
     ],
     book: {
       before: 'Mark one player. They aren\'t hurt.',
-      after: 'The mark also deals a **Basic attack**, so you get a mark and maybe a kill every night. You have Basic defense.',
+      after: 'The mark is also an **attack**, so you get a mark and maybe a kill every night. You have defense.',
     },
     nights: [
       ['Start', 'Five players are not Coven: Ana, Ben, Cleo, Dev and Eli.'],
@@ -465,13 +467,13 @@ export const ROLES = [
     goal: COVEN_GOAL,
     how: [
       'You don\'t choose a victim. You choose a **night**, and whoever visits you then dies.',
-      'The attack is Powerful. Basic defense doesn\'t save them, a [[doctor]]\'s heal does.',
+      'Only visitors with defense live, such as a healed player or a [[bodyguard]].',
       'The Town sees neither their role nor their last will.',
       '"Anyone" includes your own Coven.',
     ],
     book: {
       before: 'Three gazes in the whole game, and you can only wait at home.',
-      after: 'Gaze every night, **and** go out to turn one player to stone yourself. You have Basic defense.',
+      after: 'Gaze every night, **and** go out to turn one player to stone yourself. You have defense.',
     },
     nights: [
       ['Day 2', 'You act a little suspicious. The [[sheriff]] and the [[investigator]] both decide to check you.'],
@@ -508,12 +510,12 @@ export const ROLES = [
       'Your kill is one night late. You visit on one night, and they are attacked on the next. They are told, so they have a day to ask for help.',
       'A heal or protection on **either** of those nights cures it.',
       'You can poison someone new every night, so after Night 1 there can be an attack every night.',
-      'It is a Basic attack, so a target with Basic defense survives it.',
+      'A target with defense survives it.',
       'If you die before the attack comes, the poison does nothing.',
     ],
     book: {
       before: 'Attack one night later. The [[doctor]] has two chances to cure it.',
-      after: 'The same delay, but **nothing cures it**. You have Basic defense.',
+      after: 'The same delay, but **nothing cures it**. You have defense.',
     },
     nights: [
       ['Night 1', 'You poison Ana. She lives, and is told that she is poisoned.'],
@@ -526,7 +528,7 @@ export const ROLES = [
       'The best target without the book is a revealed [[mayor]], as Doctors can\'t heal them. The second best is someone the Town won\'t spend a heal on.',
       'Your poison needs you alive until the next night. Don\'t be the one who gets voted out the day after.',
       'Save well-protected targets for when you have the book.',
-      'Don\'t waste poison on Basic defense: the [[godfather]], the [[bodyguard]], the [[serial-killer]], the [[arsonist]].',
+      'Don\'t waste poison on those who always have defense: the [[godfather]], the [[bodyguard]], the [[serial-killer]], the [[arsonist]].',
     ],
     team: [
       'Attack someone who isn\'t poisoned. The Doctor can\'t be in two places.',
@@ -548,17 +550,17 @@ export const ROLES = [
     goal: COVEN_GOAL,
     how: [
       '**One** potion a night, and each one has its own timer.',
-      '**Heal** protects like a [[doctor]]. **Reveal** gives an exact role. **Kill** is a Basic attack.',
+      '**Heal** protects like a [[doctor]]. **Reveal** gives an exact role. **Kill** attacks.',
       'Using one potion doesn\'t slow down the others, so you can use a different one three nights in a row.',
     ],
     book: {
       before: 'After you use a potion, that one needs 3 nights to brew. You can\'t kill two nights in a row.',
-      after: '**No waiting.** Kill every night if you like. You have Basic defense.',
+      after: '**No waiting.** Kill every night if you like. You have defense.',
     },
     nights: [
       ['Night 1', 'Reveal on Ana: she is the [[jailor]].'],
       ['Night 2', 'Kill on Ana. Nobody protected her, so she dies.'],
-      ['Night 3', 'Heal on your teammate. The [[vampire|Vampires]] bite them that night, which is a Basic attack, and they live.'],
+      ['Night 3', 'Heal on your teammate. The [[vampire|Vampires]] bite them that night, and they live.'],
       ['After that', 'The potions come back in the same order. Reveal first, then Kill, then Heal.'],
     ],
     play: [
@@ -592,7 +594,7 @@ export const ROLES = [
     ],
     book: {
       before: 'You need a body, and you get what that player could do.',
-      after: 'You can still do that, **or** send a ghoul: a Basic attack with no body needed. You have Basic defense.',
+      after: 'You can still do that, **or** send a ghoul to **attack**, with no body needed. You have defense.',
     },
     nights: [
       ['Night 1', 'Nobody is dead yet. You wait.'],
@@ -628,9 +630,9 @@ export const ROLES = [
     card: 'Each night you may attack one person. You have Basic defense and you kill anyone who role blocks you. You win when nothing can stop you.',
     goal: 'Live to see everyone else dead. You win once no one is left who could stand against you.',
     how: [
-      'One attack a night, from Night 1. It is **Powerful**, so Basic defense doesn\'t stop it.',
+      'One attack a night, from Night 1. It fails on anyone with defense, such as a healed player.',
       'You and the Mafia can\'t kill each other at night.',
-      'You always have Basic defense, so Basic attacks on you fail.',
+      'You always have defense. Only an Unstoppable attack or the vote gets you.',
       'Role blocking you gets the blocker killed.',
       'The [[sheriff]] can find you.',
     ],
@@ -645,6 +647,7 @@ export const ROLES = [
       'Don\'t send the [[escort]] or count on the [[vigilante]]. Use the [[jailor]] or the vote.',
       'If an Escort dies, read who they blocked.',
     ],
+    unclear: ['Whether every Mafia member is safe from the Serial Killer, or only the [[godfather]].'],
   },
   {
     id: 'arsonist', name: 'Arsonist', faction: 'neutral', type: 'Neutral Killing', aka: ['arso', 'ars', 'fire'],
@@ -655,7 +658,7 @@ export const ROLES = [
       'Each night is **either** a douse **or** the fire, not both.',
       'The fire is Unstoppable, so heals and vests don\'t help.',
       'People who visit you get doused for free.',
-      'You always have Basic defense.',
+      'You always have defense, so night kills on you fail unless they are Unstoppable.',
     ],
     play: [
       'Be patient. One big fire beats three small ones, because after the first the Town knows about you.',
@@ -738,14 +741,14 @@ export const ROLES = [
     card: 'Each night you may put on a bulletproof vest, giving you Basic defense until morning. You have 4 vests. You side with no one and win alongside whoever wins, as long as you are alive when the game ends.',
     goal: 'Survive until the end of the game. You win with whichever faction wins, so long as you are still breathing.',
     how: [
-      'You have four vests. Each gives Basic defense for one night.',
-      'A vest stops the [[vigilante]], the [[vampire|Vampires]] and most Coven attacks.',
-      'It doesn\'t stop anything stronger: the Mafia, the [[serial-killer]], [[medusa]], the [[arsonist]]\'s fire or the final hex.',
+      'You have four vests. Each gives you defense for one night.',
+      'A vest stops nearly everything: the Mafia, the [[serial-killer]], the [[vigilante]] and the Coven\'s attacks.',
+      'It doesn\'t stop what is Unstoppable: an execution, a [[veteran]] on alert, the [[arsonist]]\'s fire or the final hex.',
       'You win with any side.',
     ],
     play: [
-      'Save your vests for when a Basic attacker is about, such as the Coven or [[vampire|Vampires]]. Against the Mafia they don\'t help, so stay unnoticed.',
-      'Wear one the night after you were accused, in case a [[vigilante]] believed it.',
+      'Save your vests for the second half, when fewer players are left and you are more likely to be hit.',
+      'Wear one the night after you spoke up, claimed or were accused.',
       'Be useful but not important. Nobody kills a player who threatens no one.',
       'Late in the game, your vote can decide it. Side with whoever is winning.',
     ],
@@ -782,7 +785,7 @@ export const ROLES = [
       'You pick your opponent in the **day**. The duel is that night.',
       'The duel is like rock, paper, scissors. You each pick one of three weapons, and you win if both picks are in the **same place**: first and first, second and second, third and third.',
       'If nobody can read the other, that is a one in three chance.',
-      'They are role blocked, and if you win they take a Powerful attack.',
+      'They are role blocked, and if you win they are attacked as well.',
       'You need two duel wins. After that you have won, even if you die.',
     ],
     play: [
@@ -792,7 +795,7 @@ export const ROLES = [
       'Dueling a suspected killer also blocks them that night, which the Town will like.',
     ],
     team: ['The Pirate needs two wins and has no side. Suggest opponents that suit you.'],
-    against: ['You lose only if you pick the same place as the Pirate, so you win two out of three by luck alone. Don\'t pick by habit.', 'A [[doctor]]\'s heal saves the loser of a duel: Powerful defense holds against a Powerful attack.', 'If you were blocked and nobody admits it, a Pirate may have dueled you.'],
+    against: ['You lose only if you pick the same place as the Pirate, so you win two out of three by luck alone. Don\'t pick by habit.', 'If you lose, defense still saves you, such as a [[doctor]]\'s heal.', 'If you were blocked and nobody admits it, a Pirate may have dueled you.'],
   },
   {
     id: 'vampire', name: 'Vampire', faction: 'neutral', type: 'Neutral Chaos', aka: ['vamp', 'vamps'],
@@ -801,7 +804,7 @@ export const ROLES = [
     goal: 'Convert everyone who would oppose you. The Vampires win once the Town, the Mafia, and every rival killer have been dealt with.',
     how: [
       'A bite **converts** Townies, [[survivor|Survivors]], [[amnesiac|Amnesiacs]] and [[jester|Jesters]] who have no defense.',
-      'Everyone else takes a Basic attack. So does everyone once four Vampires are alive.',
+      'Everyone else is attacked. So is everyone once four Vampires are alive.',
       'After a conversion you rest for one night.',
       'The youngest Vampire makes the visit, and takes the risk.',
       'The [[sheriff]] sees you as innocent.',

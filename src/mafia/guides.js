@@ -25,7 +25,7 @@ export const COVEN_GUIDE = {
       steps: [
         ['Nights 1 and 2', 'Nobody has it. Every Coven role is at its weakest.'],
         ['From Night 3', 'One member holds it. If there is a [[coven-leader]], they get it first.'],
-        ['The holder', 'Gets Basic defense, so Basic attacks fail on them. The Mafia and the [[serial-killer]] hit harder and can still kill them. Their ability also gets better, in a different way for each role.'],
+        ['The holder', 'Gets defense, so the [[vigilante]], the Mafia and the [[serial-killer]] can\'t kill them at night. Their ability also gets better, in a different way for each role.'],
         ['The holder dies', 'The book moves to another living member. It is only gone when the whole Coven is.'],
       ],
     },
@@ -34,12 +34,12 @@ export const COVEN_GUIDE = {
       table: {
         head: ['Role', 'Without the book', 'With the book', 'What stops them'],
         rows: [
-          ['[[coven-leader]]', 'Makes one player use their ability on another, and learns their role.', 'Also attacks the player they control (Basic).', 'Jail or the vote. Role blocks don\'t work.'],
-          ['[[hex-master]]', 'Marks one player. When all are marked, they all die.', 'Each mark also attacks (Basic).', 'Time: block or jail them so that no new marks come.'],
-          ['[[medusa]]', 'Three nights in the game, kills everyone who visits her (Powerful).', 'Every night, and she can go out and stone someone.', 'Don\'t visit her. Vote.'],
-          ['[[poisoner]]', 'Poisons someone, who is attacked the next night (Basic).', 'The poison can\'t be cured.', 'Before the book: a heal on either night. Always: the Poisoner dying first.'],
-          ['[[potion-master]]', 'One potion a night: heal, reveal or kill (Basic). Each needs 3 nights to brew again.', 'No waiting between potions.', 'A heal on their target.'],
-          ['[[necromancer]]', 'Uses a dead player\'s ability, once per body.', 'Can send a ghoul instead (Basic), no body needed.', 'Few deaths early. Find them before the graveyard fills up.'],
+          ['[[coven-leader]]', 'Makes one player use their ability on another, and learns their role.', 'Also attacks the player they control.', 'Jail or the vote. Role blocks don\'t work.'],
+          ['[[hex-master]]', 'Marks one player. When all are marked, they all die.', 'Each mark also attacks.', 'Time: block or jail them so that no new marks come.'],
+          ['[[medusa]]', 'Three nights in the game, kills everyone who visits her.', 'Every night, and she can go out and stone someone.', 'Don\'t visit her. Vote.'],
+          ['[[poisoner]]', 'Poisons someone, who is attacked the next night.', 'The poison can\'t be cured.', 'Before the book: a heal on either night. Always: the Poisoner dying first.'],
+          ['[[potion-master]]', 'One potion a night: heal, reveal or kill. Each needs 3 nights to brew again.', 'No waiting between potions.', 'A heal on their target.'],
+          ['[[necromancer]]', 'Uses a dead player\'s ability, once per body.', 'Can send a ghoul to attack instead, no body needed.', 'Few deaths early. Find them before the graveyard fills up.'],
         ],
       },
     },
@@ -64,7 +64,7 @@ export const COVEN_GUIDE = {
         '**Hurry.** Before Night 3 there is no book. Use the first votes, don\'t skip them.',
         '**Talk.** The bot tells you when you are controlled, hexed or poisoned. Said out loud, that shows which Coven roles are in the game.',
         '**Don\'t trust "innocent".** The [[sheriff]] can\'t see them. The [[investigator]] can, as their list covers every role.',
-        '**From Night 3, use the vote or the [[jailor]].** The holder of the book has Basic defense, so a [[vigilante]] can\'t kill them. An execution is Unstoppable.',
+        '**From Night 3, use the vote or the [[jailor]].** The holder of the book has defense, so normal night kills fail. An execution is Unstoppable and works.',
         '**Killing the holder isn\'t the end.** The book moves on. Look for the next member straight away.',
         '**Say who you will visit.** If [[medusa]] gets you, it is the only clue left.',
         '**A [[doctor]] is worth protecting.** Apart from the last hex, and poison with the book, a heal stops every attack the Coven cards list.',
@@ -102,17 +102,15 @@ export const BASICS_GUIDE = {
   sections: [
     {
       id: 'strength', h: 'Attack and defense',
-      p: ['An attack only kills if it is **stronger** than the defense. At the same level, the player lives.'],
+      p: ['The cards name levels of defense, but in play it is simply **yes or no**. Any defense saves you, unless the attack is **Unstoppable**.'],
       strength: true,
-      table: {
-        head: ['Level', 'Who attacks with it', 'Who has it as defense'],
-        rows: [
-          ['**Basic**', '[[vigilante]], [[bodyguard]], [[poisoner]], [[vampire]], [[potion-master]]\'s Kill, a ghoul, and the [[coven-leader]] and [[hex-master]] with the book', 'Always: [[godfather]], [[bodyguard]], [[serial-killer]], [[arsonist]]. Sometimes: [[veteran]] on alert, [[survivor]] in a vest, the holder of the Necronomicon'],
-          ['**Powerful**', 'The Mafia\'s kill, [[serial-killer]], [[medusa]], and a [[pirate]] who wins the duel', 'Anyone healed by a [[doctor]] or by the [[potion-master]]'],
-          ['**Unstoppable**', '[[jailor]]\'s execution, [[veteran]] on alert, [[arsonist]]\'s fire, and the [[hex-master]]\'s final hex', 'Nobody. Only a [[guardian-angel]] says they ward off **any** attack'],
-        ],
-      },
-      after: ['One exception: the Mafia and the [[serial-killer]] can\'t kill each other, whatever the table says.'],
+      steps: [
+        ['Always has defense', '[[godfather]], [[bodyguard]], [[serial-killer]], [[arsonist]]'],
+        ['Has it on some nights', '[[veteran]] on alert, [[survivor]] in a vest, the holder of the Necronomicon, and anyone healed by a [[doctor]] or the [[potion-master]]'],
+        ['Unstoppable attacks', '[[jailor]]\'s execution, [[veteran]] on alert, [[arsonist]]\'s fire, [[hex-master]]\'s final hex'],
+        ['All other attacks', 'The Mafia, [[serial-killer]], [[vigilante]], [[bodyguard]], [[vampire]], [[pirate]], and the rest of the Coven\'s'],
+      ],
+      after: ['A [[guardian-angel]] goes further: their card says they ward off **any** attack, an execution and fire included. The Mafia and the [[serial-killer]] can\'t kill each other.'],
     },
     {
       id: 'visits', h: 'Visiting',
