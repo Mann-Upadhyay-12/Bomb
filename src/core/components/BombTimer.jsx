@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { useBombClock, bombSecondsLeft, bombStartsIn, parseClock, typeClock, fmtClock, useNow, BOMB_START } from '../bombClock.js';
+import { useBombClock, bombSecondsLeft, bombStartsIn, parseClock, typeClock, fmtClock, useNow, BOMB_START, BOMB_MAX } from '../bombClock.js';
 
 /**
  * The bomb's timer in the top bar, counting down from 8:00 — for modules that may only be disarmed
@@ -20,7 +20,7 @@ export function BombTimer() {
   const typedSec = parseClock(typed);
   const shown = fmtClock(running ? left : preset != null ? preset : BOMB_START);
   const sync = () => {
-    if (typedSec == null || typedSec > BOMB_START) return;
+    if (typedSec == null || typedSec > BOMB_MAX) return;
     setTime(typedSec); // running: corrects it; stopped: shows it and waits for ▶
     setTyped('');
   };

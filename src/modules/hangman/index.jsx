@@ -15,6 +15,7 @@ import { useToast } from '../../core/ToastContext.jsx';
 import { useClipboard } from '../../core/useClipboard.js';
 import { useAnswerGate } from '../../core/useAnswerGate.js';
 import { useSharedSetting } from '../../core/sharedSetting.js';
+import { useMissing } from '../../core/missing.js';
 import { useInstance } from '../../core/InstanceContext.jsx';
 import { ModuleLayout } from '../../core/components/ModuleLayout.jsx';
 import { ModuleInput } from '../../core/components/ModuleInput.jsx';
@@ -39,9 +40,11 @@ export function HangmanModule({ isActive = true }) {
   const { copy } = useClipboard();
   const answerChanged = useAnswerGate();
 
-  // the word list is the same for every Hangman on the bomb
-  const [wordText, setWordText] = useSharedSetting(HANGMAN_WORDS_KEY, HANGMAN_DEFAULT_WORDS);
+  // the word list is the same for every Hangman on the bomb, and another one every game: none is built in
+  // (the one from 22 Nov is there for the asking)
+  const [wordText, setWordText] = useSharedSetting(HANGMAN_WORDS_KEY, '');
   const words = React.useMemo(() => parseHangmanWords(wordText), [wordText]);
+  useMissing(!words.length && 'manual');
   const lengths = React.useMemo(() => [...new Set(words.map(w => w.length))].sort((a, b) => a - b), [words]);
   // number of blanks: from the screenshot, else picked, else the list's only length
   // In a room all of this is the room's: only the app that took a picture reads it, and a tap on "R at 3"
@@ -73,7 +76,8 @@ export function HangmanModule({ isActive = true }) {
   const [strikeHint, setStrikeHint] = useCardState('strikeHint', null); // { entered, shown, strikes }
   const repairs = React.useMemo(() => (len == null || cands.length ? [] : missRepairs(words, guesses, len)), [words, guesses, len, cands]);
   let answer = '', label = 'GUESS THIS LETTER', problem = '';
-  if (len == null) problem = 'Paste the defuser’s screenshot (or pick the number of blanks).';
+  if (!words.length) problem = `The word list is missing: paste this bomb’s Hangman manual (${touch ? 'into the 📖 manual box' : 'Ctrl+V anywhere'}).`;
+  else if (len == null) problem = 'Paste the defuser’s screenshot (or pick the number of blanks).';
   else if (!lengths.includes(len)) problem = `This word has ${len} letters, but the word list has no ${len}-letter words — paste this bomb’s Hangman manual (${touch ? 'into the 📖 manual box' : 'Ctrl+V anywhere'}).`;
   else if (!cands.length) problem = 'No word in the list fits these guesses — undo the last one and check where the letter appeared, or check the word list.';
   else if (cands.length === 1) { answer = cands[0]; label = 'GUESS THE WORD'; }
@@ -288,7 +292,7 @@ export function HangmanModule({ isActive = true }) {
             </>
           )}
           <div className="hm-dim hm-list">
-            Word list: <b>{words.length} words</b>{wordText === HANGMAN_DEFAULT_WORDS ? ' (built in, from the 22 Nov manual)' : ' (pasted)'} · paste a new manual anywhere to replace it
+            Word list: <b>{words.length} words</b>{!words.length ? '' : wordText === HANGMAN_DEFAULT_WORDS ? ' (built in, from the 22 Nov manual: an old game’s)' : ' (pasted)'} · paste a new manual anywhere to replace it
           </div>
           {!grouped && (
             <details className="hm-manual">
@@ -300,7 +304,7 @@ export function HangmanModule({ isActive = true }) {
                 value={wordText}
                 onChange={e => setWordText(e.target.value)}
               />
-              <button type="button" className="bg-btn" onClick={() => setWordText(HANGMAN_DEFAULT_WORDS)}>🔄 RESTORE BUILT-IN LIST</button>
+              <button type="button" className="bg-btn" onClick={() => setWordText(HANGMAN_DEFAULT_WORDS)}>USE THE BUILT-IN LIST (22 NOV, AN OLD GAME’S)</button>
             </details>
           )}
         </ModuleInput>
@@ -311,7 +315,7 @@ export function HangmanModule({ isActive = true }) {
           <AnswerPanel
             label={label}
             answers={answer}
-            placeholder="— — —"
+            placeholder={!words.length ? 'PASTE THE HANGMAN MANUAL (THE WORD LIST)' : len == null ? 'PASTE THE HANGMAN PICTURE' : '— — —'}
             stats={len == null ? null : cands.length === 1 ? 'only word left' : next ? `${cands.length} words left · at most ${next.worst} more letter${next.worst === 1 ? '' : 's'}` : null}
           />
           {problem && <div className="hm-status warn">⚠ {problem}</div>}

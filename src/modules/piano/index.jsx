@@ -19,6 +19,7 @@ import { CopyLines } from '../../core/components/CopyLines.jsx';
 import { WorkingPanel } from '../../core/components/WorkingPanel.jsx';
 import { PianoWorking } from './working.jsx';
 import { useCardState } from '../../core/room/useCardState.js';
+import { useMissing } from '../../core/missing.js';
 import { PIANO_KEY_SIGNATURES } from '../../core/gameRules.js';
 
 export const PN_KEY = 'bombvision_piano_codes';
@@ -65,7 +66,7 @@ export function PianoModule({ isActive = true }) {
     return true;
   };
   // The interval → code table is the same for every Piano module, so all windows share it
-  const [codesText, setCodesText] = useSharedSetting(PN_KEY, PN_DEFAULT_CODES);
+  const [codesText, setCodesText] = useSharedSetting(PN_KEY, '');
   const inst = useInstance();
   const strikes = useStrikes();
   const grouped = Boolean(inst && inst.grouped);
@@ -86,12 +87,13 @@ export function PianoModule({ isActive = true }) {
   const iv = pnInterval(ns[0].semi, ns[1].semi);
   const name = touched ? iv.name : '';
 
-  // the code the helpers give for that interval: only trusted once this game's table is pasted
-  // (the built-in table is an old game's)
+  // the code the helpers give for that interval is the answer: none without this game's table
+  // (the built-in one is an old game's, and a "Restore default" before 2027-01-02 may have saved it)
   const parsedCodes = pnParseCodes(codesText);
-  const defaultCodes = codesText.replace(/\s+/g, ' ').trim() === PN_DEFAULT_CODES.replace(/\s+/g, ' ').trim();
+  const defaultCodes = !Object.keys(parsedCodes).length || codesText.replace(/\s+/g, ' ').trim() === PN_DEFAULT_CODES.replace(/\s+/g, ' ').trim();
   const code = touched && !defaultCodes ? addPerStrike(parsedCodes[iv.name.toLowerCase()] || '', 0.01, strikes) : ''; // + 0.01 per strike
-  const copyVal = name ? (code ? `${name} ${code}` : name) : '';
+  const copyVal = name && code ? `${name} ${code}` : '';
+  useMissing(defaultCodes && 'code table');
 
   useEffect(() => {
     const fresh = answerChanged(copyVal); // false when only isActive changed
@@ -102,6 +104,10 @@ export function PianoModule({ isActive = true }) {
 
   // this copy's one-line answer in a module group
   const summary = copyVal;
+  // (the interval is shown as what was read, next to what is missing)
+  const placeholder = !touched ? (defaultCodes ? 'PASTE THE CODE TABLE AND THE STAFF' : 'PASTE THE STAFF OR TAP BOTH NOTES')
+    : defaultCodes ? `${iv.name.toUpperCase()} — PASTE THIS GAME’S CODE TABLE FOR ITS CODE`
+    : `THE CODE TABLE HAS NO ${iv.name.toUpperCase()}: CHECK THE NOTES`;
   useEffect(() => { if (inst && inst.report) inst.report(summary); }, [summary]);
 
   const handleImage = (img, dataUri, fileBlob) => {
@@ -207,7 +213,7 @@ export function PianoModule({ isActive = true }) {
     ? Object.entries(keyAcc).map(([l, a]) => l + (a > 0 ? '♯' : '♭')).join(' ')
     : 'no ♯ / ♭';
   const stats = touched
-    ? `${ns[0].name} → ${ns[1].name} · ${iv.distance} HALF-STEP${iv.distance === 1 ? '' : 'S'}${iv.octaveDropped ? ' (OCTAVE DROPPED)' : ''}${PIANO_KEY_SIGNATURES ? ` · KEY: ${keySig ? keySig.toUpperCase() : 'NONE'}` : ''}${defaultCodes ? ' · PASTE THIS GAME\'S CODE TABLE FOR THE CODE' : ''}`
+    ? `${ns[0].name} → ${ns[1].name} · ${iv.distance} HALF-STEP${iv.distance === 1 ? '' : 'S'}${iv.octaveDropped ? ' (OCTAVE DROPPED)' : ''}${PIANO_KEY_SIGNATURES ? ` · KEY: ${keySig ? keySig.toUpperCase() : 'NONE'}` : ''}`
     : null;
 
   return (
@@ -307,11 +313,11 @@ export function PianoModule({ isActive = true }) {
                   className="bg-btn"
                   style={{ fontSize: '11px', padding: '2px 8px' }}
                   onClick={() => {
-                    setCodesText(PN_DEFAULT_CODES);
-                    showToast('RESET CODES TO DEFAULT ✓');
+                    setCodesText('');
+                    showToast('CODE TABLE CLEARED ✓');
                   }}
                 >
-                  Reset Defaults
+                  Clear the table
                 </button>
               </div>
               <textarea
@@ -341,7 +347,7 @@ export function PianoModule({ isActive = true }) {
           stats={stats}
           answers={copyVal ? [copyVal] : []}
           copyValue={copyVal || null}
-          placeholder="PASTE THE STAFF OR TAP BOTH NOTES"
+          placeholder={placeholder}
         />
         </>
       }

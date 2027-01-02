@@ -6,6 +6,12 @@ export const BOMB_CHANGELOG = [
     date: '2 Jan',
     items: [
       ['Discord script for the bomb', 'a Tampermonkey script (bomb-solver.js) brings the bot\'s messages here by itself. The bombs you can choose are listed at the top with their time and modules, the timer starts when the bomb goes live, each module\'s picture goes to its own card (#1, #2 …), and the answer shows under the module in Discord. Manuals and the serial come along too.'],
+      ['Nothing is answered without its manual', 'every module that needs this game\'s manual, the serial or a rule diagram now asks for it instead of answering from an old game\'s table or a guess. Wire Sequences, Piano, Hangman, Logic, Complex Wires, Diagram and Batteries used to.'],
+      ['Morse Code has a manual', 'its frequencies change every game, and the ones built in were an old game\'s. Paste the manual: the answer is the frequency now, with the strikes counted in.'],
+      ['Still needed', 'under the tabs of a level: the serial and every manual nobody has given yet. Tap one to open its module.'],
+      ['Solved modules', 'with the script, a module whose light turns green on the bomb gets a ✓. When the bomb detonates, the timer stops and it says why.'],
+      ['Two of the same module', 'press "Enter Movements" on Maze #1 in Discord and #1\'s answer is copied, never #2\'s.'],
+      ['Best pick', 'the bombs on offer show their Mora and about how long their modules take. BEST PICK is the most Mora you can still do in time. The times are estimates.'],
       ['Complex Wires: no answer before the wires are in', 'with only the rules pasted it said to cut all six.'],
       ['Wire Sequences and Simon on the room\'s answers board', 'their answers were missing there.'],
       ['Opening #2 from the answers board', 'for modules shown as cards side by side it opened an empty page. It opens the card now.'],

@@ -17,23 +17,15 @@ import { CopyLines } from '../../core/components/CopyLines.jsx';
 import { WorkingPanel } from '../../core/components/WorkingPanel.jsx';
 import { LogicWorking } from './working.jsx';
 import { useSharedSetting } from '../../core/sharedSetting.js';
+import { useMissing } from '../../core/missing.js';
 import { useAirText } from '../../core/airPaste.js';
 import {STAGE_SYMBOLS, evaluateExpression, parseManualText, readLogicGrid, detectStage} from './logicSolver.js';
 
 // This game's P–T values, saved (a reload keeps them) and shared by every Logic window; New game
-// puts the built-in ones back (core/newGame.js).
+// forgets them (core/newGame.js). None are built in: a formula with one that isn't known has no answer.
 const LOGIC_VARS_KEY = 'bombvision_logic_vars';
+const LETTERS = ['P', 'Q', 'R', 'S', 'T'];
 const varsText = (v) => Object.entries(v).map(([k, x]) => `${k} = ${x ? 'T' : 'F'}`).join(', ');
-
-const DEFAULT_MANUAL_TEXT = 'P = T, Q = T, R = F, S = T, T = T';
-
-const DEFAULT_VARS = {
-  P: true,
-  Q: true,
-  R: false,
-  S: true,
-  T: true
-};
 
 export function LogicModule({ isActive = true }) {
   const { copyOnDecode, setLastCopyString, setLastImage } = useAppState();
@@ -42,8 +34,10 @@ export function LogicModule({ isActive = true }) {
   const answerChanged = useAnswerGate();
   const uid = useId(); // per-instance ids: missions can show the same module several times
 
-  const [savedVars, setSavedVars] = useSharedSetting(LOGIC_VARS_KEY, DEFAULT_MANUAL_TEXT);
-  const vars = useMemo(() => ({ ...DEFAULT_VARS, ...parseManualText(savedVars) }), [savedVars]);
+  const [savedVars, setSavedVars] = useSharedSetting(LOGIC_VARS_KEY, '');
+  const vars = useMemo(() => parseManualText(savedVars), [savedVars]);
+  const unknown = LETTERS.filter(k => typeof vars[k] !== 'boolean');
+  useMissing(unknown.length > 0 && 'manual');
   const setVars = (next) => setSavedVars(varsText(typeof next === 'function' ? next(vars) : next));
   const [manualText, setManualText] = useState(savedVars);
   // the P–T values changed from outside this box (a teammate's paste in a room, Sample, New game): the
@@ -65,6 +59,7 @@ export function LogicModule({ isActive = true }) {
   // phone's copy from Discord, which keeps the **bold** marks (**P** = **T** wasn't read before).
   const handleManualTextChange = (text) => {
     setManualText(text);
+    if (!text.trim()) { typedVars.current = ''; setSavedVars(''); return; }
     const updates = parseManualText(text);
     if (Object.keys(updates).length === 0) return;
     const next = varsText({ ...vars, ...updates });
@@ -92,7 +87,7 @@ export function LogicModule({ isActive = true }) {
         return { val, greek: seen };
       } catch (err) {
         const msg = (err && err.message) || 'invalid';
-        return { error: msg, pending: /not solved yet/.test(msg), greek: seen };
+        return { error: msg, pending: /not solved yet|not known/.test(msg), greek: seen };
       }
     });
   })();
@@ -109,6 +104,7 @@ export function LogicModule({ isActive = true }) {
     })
     .filter(Boolean);
   const validResults = solved.map(r => r.text);
+  const waits = results.some(r => r && /not known/.test(r.error || ''));
   // a false result is a red chip / copy button (true ones stay green), so α=F reads as false at a glance
   const resultTones = solved.map(r => (r.val ? null : 'bad'));
 
@@ -193,6 +189,7 @@ export function LogicModule({ isActive = true }) {
     tone: r.val ? null : 'bad'
   }));
 
+  const ask = `PASTE THE LOGIC MANUAL (${unknown.map(k => `${k} = ?`).join(', ')})`;
   const stampStats =
     `STAGES SOLVED: ${validResults.length} / 5 | EVAL: ${copyFormatted || 'NONE'}`;
 
@@ -267,13 +264,14 @@ onImage={(img, dataUri, fileBlob) => {
       answers={
         <>
         {solved.length > 0 && <StrikeNote id="logic" />}
+        {solved.length > 0 && waits && <div className="module-hint bad">⚠ A stage needs a letter the manual hasn’t given: {unknown.join(', ')}.</div>}
         <AnswerPanel
           label="EVALUATED LOGIC STAGE RESULTS"
           stats={stampStats}
           answers={validResults}
           tones={resultTones}
           copyValue={copyFormatted}
-          placeholder="ENTER STAGE EXPRESSIONS"
+          placeholder={waits ? ask : unknown.length ? 'PASTE THE LOGIC MANUAL AND THE FORMULA' : 'PASTE THE FORMULA'}
         />
         </>
       }
@@ -313,21 +311,13 @@ onImage={(img, dataUri, fileBlob) => {
                 type="button"
                 className="bg-btn"
                 style={{ fontSize: '11px', padding: '3px 8px' }}
-                onClick={() => handleManualTextChange(DEFAULT_MANUAL_TEXT)}
-              >
-                🔄 RESTORE DEFAULT
-              </button>
-              <button
-                type="button"
-                className="bg-btn"
-                style={{ fontSize: '11px', padding: '3px 8px' }}
                 onClick={() => handleManualTextChange('')}
               >
                 🗑️ CLEAR MANUAL
               </button>
               <span style={{ fontSize: '12px', opacity: 0.8, marginLeft: 'auto', fontFamily: 'monospace' }}>
-                {Object.entries(vars)
-                  .map(([key, value]) => `${key}=${value ? 'T' : 'F'}`)
+                {LETTERS
+                  .map(key => `${key}=${typeof vars[key] !== 'boolean' ? '?' : vars[key] ? 'T' : 'F'}`)
                   .join('  ·  ')}
               </span>
             </div>

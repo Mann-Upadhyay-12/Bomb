@@ -7,26 +7,37 @@
 //   choices  the "Choose a Bomb" picture: the bombs are offered on the page (BombOffers.jsx)
 //   chose    "You chose Beta.": that bomb's level opens, its time waits in the timer
 //   bomb     bomb.webp: the clock runs from when it was posted. The first one fills the modules from its cards;
-//            later ones of the same bomb only set the strikes (a module's own pictures are newer by then)
+//            later ones of the same bomb only set the strikes and the solved marks (a module's own pictures are
+//            newer by then)
 //   module   a module the Defuser opened: its picture goes to its card, and the answer goes back
+//   open     a button of a module's message was pressed: its card is the one in hand now
 //   manual   anything else of the bot's that names a module: its text and pictures go to that module
+//   over     the bomb detonated, or is defused: the clock stops
 // Back: { source: 'bomb-app', type: 'done', id, … } for each job, { type: 'cards' } whenever an answer
-// changes, { type: 'copy' } when the page would have copied an answer (copyOut.js).
+// changes, { type: 'status' } whenever what is missing or solved does, { type: 'copy' } when the page would have
+// copied an answer (copyOut.js).
+// The script only carries: everything that is worked out, and every rule about it, is in the page.
 import { useSyncExternalStore } from 'react';
 import { imageToData, readBoard, boardIsRed } from '../level/levelVision.js';
 import { inspectPicture } from '../pictureCheck.js';
 import { readStrikes } from '../level/strikeVision.js';
 import { levelFromBoard, openBoardLevel, boardLevelNow, takeBoardPicture, queueCard } from '../level/boardDrop.js';
 import { KNOWN_MODULE_NAMES } from '../sectionsData.js';
-import { startBombClock, setBombStrikes, fmtClock, BOMB_CLOCK_KEY } from '../bombClock.js';
-import { setSharedState, setSharedSetting, peekSharedSetting } from '../sharedSetting.js';
+import { startBombClock, setBombStrikes, bombSecondsLeft, fmtClock, BOMB_CLOCK_KEY } from '../bombClock.js';
+import { setSharedState, peekSharedState, setSharedSetting, peekSharedSetting, onSharedState } from '../sharedSetting.js';
 import { SERIAL_KEY } from '../bombSerial.js';
 import { startNewGame } from '../newGame.js';
 import { inRoom, roomNow, roomNewGame } from '../room/roomClient.js';
+import { cardHasPicture, cardUpdatingNow, onCardUpdating } from '../room/roomCards.js';
 import { onLocalAnswers, localAnswer } from '../room/roomBoard.js';
 import { pause, later } from '../../utils/later.js';
+import { giveManual } from '../manualRouter.js';
+import { missingNow, onMissing, thingsToGet } from '../missing.js';
+import { setSolvedFrom, solvedNow, solvedCount, endBomb, clearBombEnd, SOLVED_KEY, END_KEY } from '../bombProgress.js';
+import { NAME_OF } from '../components/BombStatus.jsx';
 import { setCopyOut } from './copyOut.js';
-import { pageOf, chosenName, liveSeconds, serialIn, moduleIn, readOffers, matchOffer, alike, liveAt, wholeTime } from './bombMessages.js';
+import { bestPick, readMora } from './bestPick.js';
+import { pageOf, chosenName, liveSeconds, serialIn, moduleIn, subjectIn, manualPicture, manualText, bombOver, readOffers, matchOffer, alike, liveAt, wholeTime } from './bombMessages.js';
 
 // ── the bombs on offer (BombOffers.jsx shows them) ──────────────────────────────────────────────
 let offers = { key: '', list: [], chosen: null }; // key: the Discord message they came in
@@ -58,13 +69,16 @@ const loadImage = (file) => new Promise((ok, no) => {
   img.src = url;
 });
 
-/** A new bomb is being chosen: the last one's manuals, serial and answers go, as with NEW GAME. */
-async function newGame() {
+/** A new bomb is being chosen: the last one's manuals, serial and answers go, as with NEW GAME. within: in a
+ *  room, not when a teammate's page did it this long ago. */
+async function newGame(within = 60000) {
   cards.clear();
   after.clear();
+  for (const id of Object.keys(lastCard)) delete lastCard[id];
+  spare.clear();
   if (!inRoom()) { startNewGame(); return; }
   const last = roomNow().newGame;
-  if (last && Date.now() - last.at < 60000) return; // a teammate's page just did
+  if (last && Date.now() - last.at < within) return;
   try { await roomNewGame(); } catch (e) { console.warn('New game for the room failed', e); }
 }
 
@@ -73,12 +87,26 @@ async function choices(job) {
     setOffers({ key: job.key, list: [], chosen: null });
     await newGame();
   }
-  const found = await readOffers(imageToData(await loadImage(job.files[0]), 1800), pageOf(job.text), () => pause(0));
+  const img = imageToData(await loadImage(job.files[0]), 1800), found = await readOffers(img, pageOf(job.text), () => pause(0));
   if (!found.length) return { ok: false, error: 'no bombs found in that picture' };
   const list = [...offers.list.filter((o) => !found.some((f) => f.name === o.name && f.sec === o.sec)), ...found];
   setOffers({ ...offers, list });
   if (offers.chosen && found.some((o) => o.name === offers.chosen)) pickOffer(offers.chosen);
+  addMora(img, found, job.key); // not waited for: the text reader can take seconds to start, and a choice may be next
   return { ok: true, note: found.map((o) => `${o.name ? `${o.name} ` : ''}${fmtClock(o.sec)}`).join(' · ') };
+}
+
+/** Reads what each of these bombs pays, and says which one looks best (also under the picture in Discord). */
+async function addMora(img, found, key) {
+  for (const o of found) {
+    let mora = null;
+    try { mora = await readMora(img, o.box); } catch (e) { console.warn('The Mora couldn’t be read', e); }
+    if (offers.key !== key) return; // chosen and gone, or another bomb's choices
+    setOffers({ ...offers, list: offers.list.map((x) => (x.box === o.box ? { ...x, mora } : x)) });
+  }
+  const { best, easiest } = bestPick(offers.list), pick = best || easiest;
+  if (!pick || !pick.name || offers.chosen) return;
+  post({ type: 'status', bomb: key, needs: [], done: 0, total: 0, best: best ? `best pick: ${best.name} (${best.mora.toLocaleString('en-US')} Mora)` : `easiest: ${easiest.name}` });
 }
 
 /** The text reader takes seconds to start: done while the bomb is still on its way, not in its first module. */
@@ -92,17 +120,46 @@ function chose(job) {
   return { ok: true, note: o ? `${name}: level open, ${fmtClock(o.sec)} waits for the bomb` : name };
 }
 
-let liveKey = '';
+let liveKey = ''; // the bomb this page filled its modules from
+// The bomb the manuals belong to: kept over a reload, shared with the room, forgotten by New game
+const LIVE_KEY = 'bombvision_live_bomb';
+const lastLive = () => peekSharedSetting(LIVE_KEY) || '';
+
+/** Is this the bomb that is already open, in a new message or brought by a teammate's page before? */
+function sameBomb(job, names) {
+  if (job.key === liveKey) return true;
+  const clock = peekSharedState(BOMB_CLOCK_KEY), left = clock && Number.isFinite(clock.at) ? bombSecondsLeft(clock, Date.now()) : 0;
+  // (alone: the page was reloaded since, and its pictures are gone: filled again)
+  if (lastLive() === job.key) return inRoom() && (left > 0 || Boolean(peekSharedState(END_KEY)));
+  if (!lastLive() || !(left > 0)) return false;
+  // (posted again, it says what is left; more time than that is the next bomb)
+  const said = liveSeconds(job.text), level = boardLevelNow();
+  if (said && said > left + 60) return false;
+  return Boolean(liveKey || inRoom()) && Boolean(level && names.length && alike(level.modules, names) === 1);
+}
+
 async function bomb(job) {
   warmUp();
   const data = imageToData(await loadImage(job.files[0]), 1400);
   const { titles } = readBoard(data);
-  const strikes = readStrikes(data, titles);
-  if (job.key === liveKey) {
+  const strikes = readStrikes(data, titles), end = bombOver(job.text);
+  if (sameBomb(job, titles.map((t) => t.name).filter(Boolean))) {
+    liveKey = job.key;
+    dropOffers();
     if (strikes != null) setBombStrikes(strikes);
-    return { ok: true, note: strikes ? `strikes: ${strikes}` : '', again: true };
+    setSolvedFrom(titles);
+    if (end) endBomb(end.how, { at: job.seen, why: end.why });
+    setSharedSetting(LIVE_KEY, job.key);
+    publishStatus();
+    return { ok: true, note: end ? 'timer stopped' : strikes ? `strikes: ${strikes}` : '', again: true };
   }
+  if (end) return { ok: true, note: 'this bomb is over' };
+  // a second bomb whose choices this page never saw: the first one's manuals are wrong for it
+  if (lastLive() && lastLive() !== job.key) await newGame(10 * 60000);
+  setSharedSetting(LIVE_KEY, job.key);
   liveKey = job.key;
+  clearBombEnd();
+  setSolvedFrom(titles, { fresh: true });
   const names = titles.map((t) => t.name).filter(Boolean);
   const at = liveAt(job), age = Math.max(0, job.seen - at);
   const text = liveSeconds(job.text), said = text && job.ticking ? wholeTime(text, age) : text;
@@ -118,7 +175,8 @@ async function bomb(job) {
     await pause(30);
   }
   dropOffers();
-  if (level.modules.length) await takeBoardPicture({ titles, timer: null, red, data, strikes }, { levelDone: true });
+  publishStatus();
+  if (level.modules.length) await takeBoardPicture({ titles, timer: null, red, data, strikes }, { levelDone: true, key: job.files[0].roomId || '' });
   return { ok: true, note: `${offer && offer.name ? `${offer.name} · ` : ''}${!sec ? 'the time isn’t known: type it on the site' : age < 5000 ? `timer started at ${fmtClock(sec)}` : `timer running, ${fmtClock(Math.max(0, Math.round(sec - age / 1000)))} left`} · ${names.length} module${names.length === 1 ? '' : 's'}` };
 }
 
@@ -156,7 +214,9 @@ async function give(id, index, files, puzzle) {
   reading.set(key, (reading.get(key) || 0) + files.length);
   publish();
   const all = files.map((file) => new Promise((resolve) => {
-    queueCard({ id, index, file, done: (ok, error) => {
+    // a teammate's script brought this very picture first: the card has it (or is reading it)
+    const had = cardHasPicture(id, index, file.roomId);
+    (had ? ({ done }) => done(true) : queueCard)({ id, index, file, done: (ok, error) => {
       reading.set(key, reading.get(key) - 1);
       if (puzzle) after.set(key, { was, error: ok ? '' : error || 'couldn’t read that picture' });
       if (!(reading.get(key) > 0) && held && held.card === key) {
@@ -173,25 +233,89 @@ async function give(id, index, files, puzzle) {
 // the modules that read something from the Defuser's message itself
 const READS_MESSAGE = new Set(['piano', 'laundry', 'bluescreen', 'battleship']);
 
+/** Which copies an unnumbered manual is for: all of them (Complex Wires' diagram), the one opened last, or the
+ *  first that still has none. A manual that says "#2" is the second's. */
+function manualCards(m) {
+  if (m.index != null) return [m.index];
+  const level = boardLevelNow(), copies = level && level.modules ? level.modules.filter((n) => n === m.name).length : 1;
+  if (m.id === 'complexwires' && copies > 1) return Array.from({ length: copies }, (_, i) => i);
+  if (lastCard[m.id] != null) return [lastCard[m.id]];
+  const lacks = missingNow().filter((x) => x.module === m.id).map((x) => x.card);
+  return [lacks.length ? Math.min(...lacks) : 0];
+}
+const lacking = (id, cardsOf) => missingNow().filter((x) => x.module === id && cardsOf.includes(x.card)).flatMap((x) => x.items.filter((i) => i !== 'serial').map((i) => `${x.card} ${i}`));
+
 async function aboutModule(job) {
   const serial = serialIn(job.text);
   if (serial && serial !== peekSharedSetting(SERIAL_KEY)) setSharedSetting(SERIAL_KEY, serial);
   const isModule = job.kind === 'module';
-  const m = moduleIn(job.alt, job.title, job.text.split('\n').find((l) => l.trim())) || (isModule ? await titled(job.files[0]) : null);
+  // what a manual says it is about, before anything its text mentions
+  const subject = isModule ? '' : subjectIn(job.title) || subjectIn(job.text) || job.files.map((f) => manualPicture(f.name)).find(Boolean) || '';
+  const m = subject ? moduleIn(subject) : moduleIn(job.alt, job.title, job.text.split('\n').find((l) => l.trim())) || (isModule ? await titled(job.files[0]) : null);
   const nothing = { ok: true, card: null, note: serial ? `serial ${serial}` : '' };
   if (!m) return isModule ? { ok: false, error: 'the message doesn’t name a module the site knows' } : nothing;
   // (the serial and the batteries are in one message: Batteries only when this bomb has them)
   if (!m.solvable || (m.id === 'batteries' && !hasModule('Batteries'))) return nothing;
-  const index = m.index != null ? m.index : isModule ? 0 : lastCard[m.id] || 0;
-  if (isModule) lastCard[m.id] = index;
+  if (!isModule) return manual(job, m, Boolean(subject), nothing);
+  const index = m.index != null ? m.index : 0, card = `${m.id}:${index}`;
+  lastCard[m.id] = index;
   await openCard(m.id, index);
-  const text = !isModule || READS_MESSAGE.has(m.id) ? pasteText(job.text) : false;
-  const card = `${m.id}:${index}`;
-  if (isModule) cards.add(card);
-  const read = job.files.length ? give(m.id, index, job.files, isModule) : Promise.resolve(false);
-  if (isModule) return { ok: true, card, ...cardsNow() };
-  const picture = await read;
-  return text || picture ? { ok: true, card: null, note: `${m.name} manual loaded` } : { ok: false, error: `the site didn’t take this as ${m.name}’s manual` };
+  const kept = spare.get(m.id);
+  if (kept && spare.delete(m.id)) await loadManual(kept, m, true, nothing);
+  if (READS_MESSAGE.has(m.id)) pasteText(job.text);
+  cards.add(card);
+  readingCard = card;
+  if (job.files.length) give(m.id, index, job.files, true);
+  return { ok: true, card, ...cardsNow() };
+}
+
+// manuals of modules this bomb doesn't have (the wrong line of the menu, or a title the picture's reading missed):
+// kept until that module is opened, because showing them would leave the bomb's level. module id → job
+const spare = new Map();
+const onBomb = (name) => { const l = boardLevelNow(); return !l || !l.modules || !l.modules.length || l.modules.includes(name); };
+
+/** A manual (told: it says so itself), or another message about a module: its text and pictures go there. */
+async function manual(job, m, told, nothing) {
+  if (!onBomb(m.name) && lastCard[m.id] == null) {
+    if (!told) return nothing;
+    spare.set(m.id, job);
+    return { ok: true, card: null, note: `${m.name} isn’t on this bomb: its manual is kept in case it is` };
+  }
+  return loadManual(job, m, told, nothing);
+}
+async function loadManual(job, m, told, nothing) {
+  const to = manualCards(m), text = manualText(job.text), before = lacking(m.id, to);
+  await openCard(m.id, to[0]);
+  readingCard = `${m.id}:${to[0]}`;
+  let took = giveManual(m.id, text) || pasteText(text);
+  for (const index of to) if (job.files.length) took = (await give(m.id, index, job.files, false)) || took;
+  await pause(60); // (the module says what it still lacks once it has drawn)
+  const still = lacking(m.id, to);
+  if (took && (!still.length || still.length < before.length)) {
+    return { ok: true, card: null, note: `${m.name} manual loaded${still.length ? `, still needed: ${[...new Set(still.map((i) => i.slice(2)))].join(', ')}` : ''}` };
+  }
+  const failed = { ok: false, manual: told, error: `the site couldn’t read this as ${m.name}’s manual` };
+  // (a module that needs no manual: Chess's is only an explanation)
+  return still.length ? (told || job.files.length ? failed : nothing) : told || !job.files.length ? nothing : failed;
+}
+
+/** A button of this module's message was pressed in Discord: the page shows its card, and copies its answers. */
+async function open(job) {
+  const [, id, n] = /^([a-z0-9]{2,20}):(\d)$/.exec(job.card || '') || [];
+  if (!id) return { ok: false, error: 'no such card' };
+  lastCard[id] = Number(n);
+  readingCard = job.card;
+  cards.add(job.card);
+  await openCard(id, Number(n));
+  return { ok: true, card: job.card, ...cardsNow() };
+}
+
+function over(job) {
+  const end = bombOver(job.text);
+  if (!end) return aboutModule({ ...job, kind: 'manual' }); // (only sounded like it)
+  // (an old message that changed: it happened when it was seen)
+  endBomb(end.how, { at: job.edited ? job.seen : liveAt(job), why: end.why });
+  return { ok: true, note: end.how === 'boom' ? 'timer stopped' : 'defused: timer stopped' };
 }
 /** The module by the title on its picture, when the message's words don't name it. */
 async function titled(file) {
@@ -201,7 +325,7 @@ async function titled(file) {
 }
 const hasModule = (name) => { const l = boardLevelNow(); return Boolean(l && l.modules && l.modules.includes(name)); };
 
-const KINDS = { choices, chose, bomb, module: aboutModule, manual: aboutModule };
+const KINDS = { choices, chose, bomb, module: aboutModule, manual: aboutModule, open, over };
 
 // one at a time, in the order Discord posted them
 let line = Promise.resolve();
@@ -209,7 +333,12 @@ let lastJobAt = -Infinity;
 function take(d) {
   line = line.then(async () => {
     lastJobAt = Date.now();
-    const files = (d.files || []).map((f) => new File([f.buf], f.name || 'discord.png', { type: f.mime || 'image/png' }));
+    const files = (d.files || []).map((f) => {
+      const file = new File([f.buf], f.name || 'discord.png', { type: f.mime || 'image/png' });
+      // the same on every teammate's page (room/roomCards.js); sent again by hand: a new picture
+      if (/^\d{5,25}$/.test(f.id || '') && !d.again) file.roomId = `dc-${f.id}`;
+      return file;
+    });
     let res;
     try { res = await KINDS[d.kind]({ key: '', text: '', title: '', alt: '', posted: Date.now(), seen: Date.now(), ...d, files }); } catch (e) {
       console.error('A message from Discord couldn’t be used', e);
@@ -224,15 +353,16 @@ const post = (msg) => window.postMessage({ source: 'bomb-app', ...msg }, '*');
 let soon = false, last = '', stamp = 0;
 /** → { cards: { 'wireseq:0': { a, hint, copy, busy, error } }, n } (n: the newer one has the higher) */
 function cardsNow() {
-  const out = {};
+  const out = {}, solved = new Set(solvedNow());
   for (const key of cards) {
     const [id, index] = key.split(':');
-    const busy = reading.get(key) > 0, { a, hint, copy } = localAnswer(id, Number(index));
+    const busy = reading.get(key) > 0 || Boolean(cardUpdatingNow(id, Number(index))), { a, hint, copy } = localAnswer(id, Number(index));
     // An old answer next to a new picture would be entered: none is given while it's being read, nor when
     // it couldn't be. Many modules say that only on the page and keep their answer, so "the same" is said too.
     const last = after.get(key), old = !busy && last && a === last.was ? last : null;
     out[key] = busy || (old && old.error) ? { a: '', hint: '', copy: '', busy, error: busy ? '' : old.error }
       : { a, hint: hint || (old && a ? 'the same as before this picture' : ''), copy, busy, error: '' };
+    if (solved.has(key)) out[key].solved = true;
   }
   stamp = Math.max(stamp + 1, Date.now());
   return { cards: out, n: stamp };
@@ -249,6 +379,23 @@ function publish() {
   }, 20);
 }
 
+/** What is missing and what is solved, for the bar under the bomb in Discord. → { needs: [words], done, total } */
+let lastStatus = '', statusSoon = false;
+function publishStatus() {
+  if (statusSoon || !(liveKey || lastLive())) return;
+  statusSoon = true;
+  later(() => {
+    statusSoon = false;
+    const level = boardLevelNow(), solved = new Set(solvedNow()), copies = {};
+    for (const n of (level && level.modules) || []) { const k = KNOWN_MODULE_NAMES[n]; if (k) copies[k.id] = (copies[k.id] || 0) + 1; }
+    const needs = peekSharedState(END_KEY) ? [] : thingsToGet(missingNow().filter((x) => copies[x.module] && !solved.has(`${x.module}:${x.card}`)), NAME_OF, copies).map((n) => n.what);
+    const now = { bomb: liveKey || lastLive(), needs, ...solvedCount(level, solved) }, text = JSON.stringify(now);
+    if (text === lastStatus) return;
+    lastStatus = text;
+    post({ type: 'status', ...now });
+  }, 150);
+}
+
 const COPY_WITHIN_MS = 60000;
 /** App, once. → a function that stops it. */
 export function startDiscordBridge() {
@@ -258,7 +405,8 @@ export function startDiscordBridge() {
     take(d);
   };
   window.addEventListener('message', onMessage);
-  const offAnswers = onLocalAnswers(publish);
+  const offAnswers = onLocalAnswers(publish), offMissing = onMissing(publishStatus), offUpdating = onCardUpdating(publish);
+  const offSolved = onSharedState(SOLVED_KEY, () => { publish(); publishStatus(); }), offEnd = onSharedState(END_KEY, publishStatus);
   setCopyOut((text) => {
     if (Date.now() - lastJobAt > COPY_WITHIN_MS) return false;
     if (reading.get(readingCard) > 0) held = { text, card: readingCard };
@@ -270,6 +418,10 @@ export function startDiscordBridge() {
   return () => {
     window.removeEventListener('message', onMessage);
     offAnswers();
+    offMissing();
+    offUpdating();
+    offSolved();
+    offEnd();
     setCopyOut(null);
     delete document.documentElement.dataset.bombBridge;
   };

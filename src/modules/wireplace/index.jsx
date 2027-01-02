@@ -3,6 +3,7 @@ import { classifyWirePicture } from './wireplaceVision.js';
 import { solveWirePlacement, wireLabel, cap, CELLS, PICK_COLORS, SAMPLE_TABLE, SAMPLE_WIRES } from './wireplaceSolver.js';
 import { useAppState } from '../../core/AppStateContext.jsx';
 import { useStrikes } from '../../core/bombClock.js';
+import { useMissing } from '../../core/missing.js';
 import { strikeFlips } from '../../core/strikeRules.js';
 import { useClipboard } from '../../core/useClipboard.js';
 import { useAnswerGate } from '../../core/useAnswerGate.js';
@@ -157,6 +158,7 @@ export function WirePlacementModule({ isActive = true }) {
   const matched = new Set();
   if (res.ready) res.verdicts.forEach(v => v.rows.forEach(r => matched.add(r)));
 
+  useMissing(!table && 'table');
   const placeholder = !table && !wires.length ? "PASTE THIS MODULE'S TABLE AND ITS PICTURE"
     : !table ? "PASTE THIS MODULE'S TABLE" : !wires.length ? 'PASTE THE MODULE PICTURE' : res.reason ? res.reason.toUpperCase() : '— — —';
   const answers = res.ready ? (res.cut.length ? res.cut.map(wireLabel) : ['CUT NOTHING']) : [];

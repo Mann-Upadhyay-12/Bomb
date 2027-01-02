@@ -28,6 +28,7 @@ import { listenForManuals, useManualNote } from './core/manualRouter.js';
 import { BOMB_CLOCK_KEY } from './core/bombClock.js';
 import { ReportButton } from './core/components/ReportButton.jsx';
 import { BombOffers } from './core/discord/BombOffers.jsx';
+import { BombStatus } from './core/components/BombStatus.jsx';
 import { startDiscordBridge } from './core/discord/discordBridge.js';
 import { account } from './core/report.js';
 import { Chess63Module } from './modules/chess63/index.jsx';
@@ -522,6 +523,7 @@ export function App() {
 
           <OldPageNote />
           <BombOffers />
+          <BombStatus level={activeMission && Array.isArray(activeMission.modules) ? activeMission : null} />
           {/* Module Header */}
           <div className="module-head-bar">
             <h1 id="appTitle">{currentMeta.title}</h1>

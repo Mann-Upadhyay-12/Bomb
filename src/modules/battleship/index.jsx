@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { analyzeBattleship, parseBattleshipText, cellName, colLetter, parseCell, SAMPLE_MANUAL } from './battleshipSolver.js';
 import { useAppState } from '../../core/AppStateContext.jsx';
 import { useStrikes } from '../../core/bombClock.js';
+import { useMissing } from '../../core/missing.js';
 import { strikeFlips } from '../../core/strikeRules.js';
 import { useClipboard } from '../../core/useClipboard.js';
 import { useAnswerGate } from '../../core/useAnswerGate.js';
@@ -115,6 +116,7 @@ export function BattleshipModule({ isActive = true }) {
   const addShip = (len) => setFleet(f => [...f, { len, status: null }]);
 
   const fleetCells = fleet.reduce((a, s) => a + s.len, 0);
+  useMissing(!fleet.length && 'fleet list');
   const placeholder = !fleet.length ? 'PASTE THE MANUAL TEXT (THE ENEMY FLEET)' : res.ok ? '— — —' : res.reason.toUpperCase();
   const answers = res.done ? ['ALL SHIPS SUNK'] : targetName ? [`FIRE ${targetName}`] : [];
   const stats = !res.ok ? 'FLEET + YOUR HIT / MISS MARKS → BEST CELL'

@@ -4,6 +4,7 @@ import { decodeGIFRGBA } from '../../utils/gif.js';
 import { useAppState } from '../../core/AppStateContext.jsx';
 import { ReadError } from '../../core/readError.js';
 import { useStrikes } from '../../core/bombClock.js';
+import { useMissing } from '../../core/missing.js';
 import { useToast } from '../../core/ToastContext.jsx';
 import { useClipboard } from '../../core/useClipboard.js';
 import { useAnswerGate } from '../../core/useAnswerGate.js';
@@ -89,6 +90,7 @@ export function SimonsModule({ isActive = true }) {
   const rules = oddEven ? simonRules(table, vowel) : null;
   const strikeRules = simonStrikeRules(table, vowel, strikes);
   const ready = Boolean(table && hasSerial);
+  useMissing(!table && 'manual table', !hasSerial && 'serial');
   // Which answer COPY ON DECODE puts on the clipboard (both are always shown)
   const [autoCopy, setAutoCopy] = useSharedSetting('bombvision_simon_autocopy', 'odd');
   // in a room: everyone's list, read by the app that took the picture (a late joiner reading the old

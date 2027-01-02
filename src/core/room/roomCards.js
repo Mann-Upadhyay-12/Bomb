@@ -52,6 +52,17 @@ export function lastPictureAt(module, card) {
   return Math.max(0, ...((log && log.pics) || []).map((p) => Number(p.at) || 0));
 }
 
+/** The id a picture from Discord has on every teammate's page (the userscript's File carries it): two
+ *  players' scripts bring the same picture, and it must not be read twice (Memory would count two stages). */
+const sameIdOf = (source, blob) => {
+  const id = (blob && blob.roomId) || (source && source.file && source.file.roomId) || '';
+  return ENTRY_ID_RE.test(id) ? id : '';
+};
+/** Did this card take the picture with this id already (a teammate's page was first)? */
+export const cardHasPicture = (module, card, id) => Boolean(id) && inRoom()
+  && ((logs.get(cardKey(module, card)) || {}).pics || []).some((p) => p.id === id);
+const takenHere = (key, id) => [...zones].some((z) => z.key === key && z.taken.has(id));
+
 /** Where a drop box (or a CLEAR button) is: its module window's id and its card number. */
 function whereIs(el) {
   const win = el && el.closest && el.closest('[data-module]');
@@ -179,7 +190,7 @@ const incomingTimers = new Map();
 const incomingListeners = new Set();
 const incomingChanged = () => incomingListeners.forEach((l) => l());
 function startIncoming(key, id, from) {
-  if (!id || (incoming[key] && incoming[key].id === id) || read.get(key) === id) return;
+  if (!id || (incoming[key] && incoming[key].id === id) || read.get(key) === id || takenHere(key, id)) return;
   incoming = { ...incoming, [key]: { id, from, at: Date.now() } };
   clearTimeout(incomingTimers.get(key));
   const t = setTimeout(() => endIncoming(key, id), UPDATING_MAX_MS);
@@ -216,6 +227,7 @@ export function useCardUpdating(module, card) {
   return useCardUpdatingKey(module ? cardKey(module, Number(card) || 0) : '');
 }
 /** The same, now (not a hook). */
+export function onCardUpdating(l) { incomingListeners.add(l); return () => incomingListeners.delete(l); }
 export const cardUpdatingNow = (module, card) => incoming[cardKey(module, Number(card) || 0)] || null;
 /** The same, by the card's key (card:<module>:<n>). */
 export function useCardUpdatingKey(key) {
@@ -356,7 +368,7 @@ function flushWaiting() {
  *  in one write); false for one taken before the room was in (it was read alone: the teammates read it).
  *  → the picture's id */
 function share(z, source, blob, reading = z.shared) {
-  const id = newId();
+  const id = sameIdOf(source, blob) || newId();
   z.taken.add(id);
   localIds.add(id);
   picOwn(z.key, id);
@@ -397,12 +409,14 @@ function share(z, source, blob, reading = z.shared) {
  */
 export function attachCardZone(el, load, onFrom = () => {}, { shared = false } = {}) {
   const where = whereIs(el);
-  if (!where) return { took() {}, readDone() {}, where: null, detach() {} };
+  if (!where) return { took() {}, readDone() {}, has: () => false, where: null, detach() {} };
   const z = { ...where, load, onFrom, shared, taken: new Set(), chain: Promise.resolve(), alive: true, from: null, reading: new Set() };
   zones.add(z);
   feed(z);
   return {
     where: { key: z.key, zone: z.zone },
+    /** A teammate's page brought this very picture first: it is (or is being) read already. */
+    has: (source, blob) => { const id = sameIdOf(source, blob); return Boolean(id) && (z.taken.has(id) || cardHasPicture(z.module, z.card, id)); },
     /** This card took a picture here: share it with the room. → its id, for readDone (null: no room) */
     took(source, blob) {
       if (!source) return null;

@@ -18,6 +18,7 @@ import { useInstance } from '../../core/InstanceContext.jsx';
 import { dgSplitPanels, dgStripStore, useDiagramStrip } from './diagramStrip.js';
 import { useCardState } from '../../core/room/useCardState.js';
 import { useBombSerial, serialHasVowel } from '../../core/bombSerial.js';
+import { useMissing } from '../../core/missing.js';
 
 const DG_LETTERS = ['A', 'B', 'C'];
 
@@ -80,13 +81,17 @@ export function DiagramModule({ isActive = true }) {
   const [serial] = useBombSerial();
   const hasSerial = Boolean(serial);
   const swapped = strikeFlips(useStrikes()); // at 1 strike shaded and non-shaded are swapped
-  const ruleUnshaded = (hasSerial && serialHasVowel(serial)) !== swapped; // no serial yet → SHADED
+  const ruleUnshaded = (hasSerial && serialHasVowel(serial)) !== swapped;
   const [answerFor, setAnswerFor] = useCardState('answerFor', 'auto'); // 'auto' | 'shaded' | 'unshaded'
   const pinned = answerFor === 'shaded' || answerFor === 'unshaded';
   const showUnshaded = pinned ? answerFor === 'unshaded' : ruleUnshaded;
-  const overridden = pinned && showUnshaded !== ruleUnshaded;
+  const overridden = pinned && (!hasSerial || showUnshaded !== ruleUnshaded);
   // The side the serial already picks stays on 'auto' (so typing the serial later still counts)
-  const pickSide = (unshaded) => setAnswerFor(unshaded === ruleUnshaded ? 'auto' : (unshaded ? 'unshaded' : 'shaded'));
+  const pickSide = (unshaded) => setAnswerFor(hasSerial && unshaded === ruleUnshaded ? 'auto' : (unshaded ? 'unshaded' : 'shaded'));
+  // without the serial nobody knows which side it is, so none is answered (it used to say SHADED) until
+  // the serial is in or a side is picked by hand
+  const needSerial = !hasSerial && !pinned;
+  useMissing(needSerial && 'serial');
 
   const [lettersState, setLettersState] = useCardState('letters', {
     c3: Object.assign({}, DG_LAYOUTS.c3.defaults),
@@ -154,10 +159,11 @@ export function DiagramModule({ isActive = true }) {
   // An empty diagram's UNSHADED answer ("S", everything) used to be copied on opening the tab.
   const hasContent = currentSel.size > 0 || shots.some(sh => sh.type === 'shade' || sh.type === 'both');
   const needNames = !named[layoutKey] && shots.some(sh => sh.type === 'shade');
+  const ready = hasContent && !needNames && !needSerial;
   React.useEffect(() => {
-    const fresh = answerChanged(hasContent && !needNames ? expr : null); // false when only isActive changed
+    const fresh = answerChanged(ready ? expr : null); // false when only isActive changed
     if (!isActive) return;
-    if (hasContent && !needNames && expr && expr !== 'Null') {
+    if (ready && expr && expr !== 'Null') {
       setLastCopyString(expr);
       if (copyOnDecode && fresh) {
         copy(expr);
@@ -165,7 +171,7 @@ export function DiagramModule({ isActive = true }) {
     } else {
       setLastCopyString('');
     }
-  }, [expr, isActive, hasContent, needNames]);
+  }, [expr, isActive, ready]);
 
   // Tracks the current "round" of screenshots: the game shows the circle labels and
   // the shading in separate screenshots, so a labels-only shot must not wipe shading.
@@ -351,8 +357,9 @@ export function DiagramModule({ isActive = true }) {
   // "Null" is only an answer once the shading screenshot was read (or something was shaded by hand) —
   // not after a labels-only screenshot
   const shown = Boolean(expr) && (expr !== 'Null' || currentSel.size > 0 || roundRef.current.shade);
+  const given = shown && !needNames && !needSerial;
   const copyItems = [];
-  if (shown) {
+  if (given) {
     copyItems.push({ label: `COPY FORMULA (${expr})`, value: expr });
   }
 
@@ -389,20 +396,20 @@ export function DiagramModule({ isActive = true }) {
             <div className="seg-wrap">
               <span className="seg-label">ANSWER FOR</span>
               <div className="seg" role="group" aria-label="Answer for the shaded or the unshaded region">
-                <button type="button" className={!showUnshaded ? 'on' : ''} aria-pressed={!showUnshaded} onClick={() => pickSide(false)}>SHADED</button>
-                <button type="button" className={showUnshaded ? 'on' : ''} aria-pressed={showUnshaded} onClick={() => pickSide(true)}>UNSHADED</button>
+                <button type="button" className={!needSerial && !showUnshaded ? 'on' : ''} aria-pressed={!needSerial && !showUnshaded} onClick={() => pickSide(false)}>SHADED</button>
+                <button type="button" className={!needSerial && showUnshaded ? 'on' : ''} aria-pressed={!needSerial && showUnshaded} onClick={() => pickSide(true)}>UNSHADED</button>
               </div>
             </div>
             <div className={`dg-rule ${overridden ? 'manual' : ''} ${!hasSerial && !pinned ? 'need' : ''}`}>
               {overridden ? (
                 <>
-                  <span>✎ Set by hand — the serial{hasSerial ? <> <b>{serial}</b></> : ''}{swapped ? ' with 1 strike' : ''} says <b>{ruleUnshaded ? 'UNSHADED' : 'SHADED'}</b>.</span>
+                  <span>✎ Set by hand — the serial{hasSerial ? <> <b>{serial}</b></> : ''}{swapped ? ' with 1 strike' : ''} says <b>{!hasSerial ? 'nothing yet' : ruleUnshaded ? 'UNSHADED' : 'SHADED'}</b>.</span>
                   <button type="button" className="bg-btn" onClick={() => setAnswerFor('auto')}>↺ FOLLOW SERIAL</button>
                 </>
               ) : hasSerial ? (
                 <span>Serial <b>{serial}</b> {serialHasVowel(serial) ? 'has a vowel' : 'has no vowel'}{swapped ? ', and 1 strike swaps it' : ''} → <b>{ruleUnshaded ? 'UNSHADED' : 'SHADED'}</b> region.</span>
               ) : (
-                <span>No serial yet → <b>{ruleUnshaded ? 'UNSHADED' : 'SHADED'}</b>{swapped ? ' (swapped by 1 strike)' : ''}. Type it in the top bar: a vowel (A E I O U) means <b>{swapped ? 'SHADED' : 'UNSHADED'}</b>.</span>
+                <span>No serial yet, so no answer. Type it in the top bar: a vowel (A E I O U) means <b>{swapped ? 'SHADED' : 'UNSHADED'}</b>, none <b>{swapped ? 'UNSHADED' : 'SHADED'}</b>{swapped ? ' (swapped by 1 strike)' : ''}.</span>
               )}
             </div>
             {hint.text && (
@@ -497,16 +504,18 @@ export function DiagramModule({ isActive = true }) {
         <>
         {needNames && shown && (
           <div className="module-hint bad">
-            ⚠ The circle names weren't read yet: {letterNames.join(', ')} are only placeholders, so don't enter this. Paste the picture with the letters, or set CIRCLE NAMES.{' '}
+            ⚠ The circle names weren't read yet: {letterNames.join(', ')} are only placeholders. Paste the picture with the letters, or set CIRCLE NAMES.{' '}
             <button type="button" className="bg-btn" onClick={() => setNamed(prev => ({ ...prev, [layoutKey]: true }))}>THEY ARE {letterNames.join(', ')}</button>
           </div>
         )}
         <AnswerPanel
-          label={`SET NOTATION — ${word} REGION`}
-          stats={stampStats}
-          answers={shown ? [expr] : []}
-          copyValue={shown ? expr : ''}
-          placeholder={`Null — nothing ${word.toLowerCase()}`}
+          label={needSerial ? 'SET NOTATION' : `SET NOTATION — ${word} REGION`}
+          stats={needSerial ? null : stampStats}
+          answers={given ? [expr] : []}
+          copyValue={given ? expr : ''}
+          placeholder={!hasContent ? 'PASTE BOTH DIAGRAM PICTURES'
+            : needSerial ? 'NEED: THE SERIAL (VOWEL OR NOT), OR TAP SHADED / UNSHADED'
+            : needNames ? 'NEED: THE PICTURE WITH THE CIRCLE LETTERS' : `Null — nothing ${word.toLowerCase()}`}
         />
         </>
       }

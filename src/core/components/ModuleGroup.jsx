@@ -5,10 +5,11 @@ import { useRoomFrom } from '../room/roomSync.js';
 import { nameOf, myId } from '../room/roomClient.js';
 import { useToast } from '../ToastContext.jsx';
 import { useAppState } from '../AppStateContext.jsx';
+import { useSolved } from '../bombProgress.js';
 import { PASSWORD_WORDS_KEY, PASSWORD_DEFAULT_WORDS } from '../../modules/password/index.jsx';
-import { WS_DEFAULT_MANUAL } from '../../modules/wireseq/wireseqRules.js';
+import { WS_DEFAULT_MANUAL, wsParseManual } from '../../modules/wireseq/wireseqRules.js';
 import { PN_KEY } from '../../modules/piano/index.jsx';
-import { PN_DEFAULT_CODES, pnParseCodes } from '../../modules/piano/pianoSolver.js';
+import { pnParseCodes } from '../../modules/piano/pianoSolver.js';
 import { KEY as WOF_KEY } from '../../modules/wof/index.jsx';
 import { DEFAULT_RULES as WOF_DEFAULT_RULES, looksLikeWofManual, mergeWofManual } from '../../modules/wof/wofSolver.js';
 import { CIRCUIT_MANUAL_KEY } from '../../modules/circuit/index.jsx';
@@ -31,6 +32,8 @@ import { ECHO_PAIRS_KEY } from '../../modules/echo/index.jsx';
 import { parseEchoPairs } from '../../modules/echo/echoSolver.js';
 import { parseWiresManual } from '../../modules/wires/wiresSolver.js';
 import { parseMemoryManual } from '../../modules/memory/memorySolver.js';
+import { MORSE_WORDS_KEY } from '../../modules/morse/index.jsx';
+import { parseMorseWords } from '../../modules/morse/morseDecoder.js';
 
 // Modules whose manual is an image strip shared by every copy (pasted / dropped anywhere on the page)
 const IMAGE_MANUALS = { maze: MazeManualBar };
@@ -41,19 +44,22 @@ const IMAGE_MANUALS = { maze: MazeManualBar };
 // 2") must not replace a manual nobody is looking at.
 // `picture`: the manual comes as a picture (named here). Pasted / dropped anywhere it goes to the
 // selected card, whose module tells it apart from a puzzle screenshot and reads it into this text.
+// `builtIn`: an old game's table, which the player can ask for; `fallback` is what is used without asking,
+// so only a list that stays the same every game is one (2027-01-02).
 const MANUALS = {
   password: {
     key: PASSWORD_WORDS_KEY, fallback: PASSWORD_DEFAULT_WORDS, label: 'POSSIBLE PASSWORDS LIST', rows: 4,
     looks: t => wordListOwner(t, { tab: 'password' }) === 'password'
   },
   wireseq: {
-    key: 'bombvision_wireseq_rules_v4', fallback: WS_DEFAULT_MANUAL, label: 'WIRE OCCURRENCE RULES (RED / BLUE / BLACK)', rows: 8,
+    key: 'bombvision_wireseq_rules_v4', fallback: '', builtIn: WS_DEFAULT_MANUAL, label: 'WIRE OCCURRENCE RULES (RED / BLUE / BLACK)', rows: 8,
     picture: 'Red / Blue / Black manual picture', pasteAs: 'Wire Sequences manual',
-    looks: t => /occurrence/i.test(t) && /\b(red|blue|black)\b/i.test(t)
+    // (the words around the manual's picture talk of occurrences too: only real rules count)
+    looks: t => Object.values(wsParseManual(t)).reduce((n, c) => n + Object.keys(c).length, 0) >= 3
   },
   simons: null, // manual table picture changes every game: the Simon card reads it (shared in memory)
   piano: {
-    key: PN_KEY, fallback: PN_DEFAULT_CODES, label: 'INTERVAL → CODE TABLE', rows: 3,
+    key: PN_KEY, fallback: '', label: 'INTERVAL → CODE TABLE', rows: 3,
     looks: t => (/(minor|major|perfect)\s+\d/i.test(t) && /\d\.\d/.test(t)) || Object.keys(pnParseCodes(t)).length >= 3
   },
   wof: {
@@ -71,14 +77,17 @@ const MANUALS = {
     looks: t => (t.match(/\b(red|orange|yellow|green|blue|violet|purple|white|gr[ae]y)\s*[=:]\s*\d/gi) || []).length >= 3
   },
   hangman: {
-    key: HANGMAN_WORDS_KEY, fallback: HANGMAN_DEFAULT_WORDS, label: 'HANGMAN WORD LIST', rows: 4,
+    key: HANGMAN_WORDS_KEY, fallback: '', builtIn: HANGMAN_DEFAULT_WORDS, label: 'HANGMAN WORD LIST', rows: 4,
     looks: t => wordListOwner(t, { tab: 'hangman' }) === 'hangman'
   },
   astrology: {
     key: ASTRO_STARS_KEY, fallback: '', label: 'CONSTELLATIONS BY NUMBER OF STARS (this game)', rows: 10,
     looks: looksLikeStarList
   },
-  morse: null,
+  morse: {
+    key: MORSE_WORDS_KEY, fallback: '', label: 'WORD → FREQUENCY LIST (this game)', rows: 8,
+    looks: t => Object.keys(parseMorseWords(t)).length >= 3
+  },
   // the field-guide modules: every copy on a bomb reads the same Helper text
   wires: {
     key: WIRES_MANUAL_KEY, fallback: '', label: 'WIRES MANUAL (THE 3, 4, 5 AND 6 WIRE LISTS)', rows: 10,
@@ -115,16 +124,17 @@ function SharedManual({ cfg, count, visible }) {
   const [open, setOpen] = useState(false);
   const [note, setNote] = useState(''); // phones: what the 📋 paste button did, when it didn't just work
   const replaceNext = useRef(false); // the clipboard was blocked: the next paste into the box replaces it
-  const isDefault = text.trim() === String(cfg.fallback || '').trim();
+  const isDefault = Boolean(cfg.fallback) && text.trim() === cfg.fallback.trim();
+  const isOld = Boolean(cfg.builtIn) && text.trim() === cfg.builtIn.trim();
   // a manual read from its picture carries "# read from the … picture <time>" on its first line
   const m = /^# read from the [a-z ]+ picture (\S+)/m.exec(text);
   const readAt = m ? Date.parse(m[1]) : NaN;
   const mins = Number.isFinite(readAt) ? Math.round((Date.now() - readAt) / 60000) : null;
   const status = !text.trim() ? 'NOT LOADED'
     : mins != null ? `FROM PICTURE ✓ ${mins < 1 ? 'just now' : mins < 60 ? `${mins} min ago` : `${Math.round(mins / 60)} h ago`}`
-    : isDefault ? (cfg.picture ? 'OLD DEFAULT' : 'DEFAULT') : 'LOADED ✓';
-  // a picture manual changes every game: the built-in one is a warning, not a pass
-  const bad = status === 'NOT LOADED' || status === 'OLD DEFAULT';
+    : isOld ? 'AN OLD GAME’S' : isDefault ? 'DEFAULT' : 'LOADED ✓';
+  // the manual changes every game: the built-in one is a warning, not a pass
+  const bad = status === 'NOT LOADED' || isOld;
   const textNow = useRef(text); // the manual a part-paste (cfg.merge) is added to
   textNow.current = text;
   // a pasted manual replaces the one in use (Who's on First: one step pasted alone keeps the other)
@@ -234,6 +244,11 @@ function SharedManual({ cfg, count, visible }) {
               <button type="button" className="bg-btn" onClick={() => setText(cfg.fallback)}>🔄 Restore default</button>
             </div>
           )}
+          {cfg.builtIn && (
+            <div className="mgroup-manual-foot">
+              <button type="button" className="bg-btn" onClick={() => setText(cfg.builtIn)}>Use the built-in one (an old game’s)</button>
+            </div>
+          )}
         </div>
       )}
     </div>
@@ -335,6 +350,7 @@ export function ModuleGroup({ id, label, count, isActive, renderInstance, onCoun
 
   const { copyOnDecode, setCopyOnDecode } = useAppState();
   const phone = useTouchScreen();
+  const onBomb = useSolved(); // the copies whose light is green on the bomb
   const solved = Array.from({ length: count }, (_, i) => answers[i]).filter(Boolean).length;
 
   return (
@@ -378,6 +394,7 @@ export function ModuleGroup({ id, label, count, isActive, renderInstance, onCoun
           {count > 1 && (
             <div className="mgroup-card-head">
               <span className="mgroup-card-n">{label} #{i + 1}</span>
+              {onBomb.has(`${id}:${i}`) && <span className="mgroup-card-solved">✓ SOLVED</span>}
               {i === sel && <span className="mgroup-card-tag">PASTE TARGET</span>}
               <span className={`mgroup-card-ans ${answers[i] ? 'done' : ''}`}>{answers[i] || '—'}</span>
             </div>

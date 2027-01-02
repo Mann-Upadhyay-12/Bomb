@@ -17,6 +17,7 @@ import { useToast } from '../../core/ToastContext.jsx';
 import { useClipboard } from '../../core/useClipboard.js';
 import { useAnswerGate } from '../../core/useAnswerGate.js';
 import { Dropzone, ManualPasteBox } from '../../core/Dropzone.jsx';
+import { useMissing } from '../../core/missing.js';
 import { manualBoxPaste, useAirText } from '../../core/airPaste.js';
 import { ModuleLayout } from '../../core/components/ModuleLayout.jsx';
 import { ModuleInput } from '../../core/components/ModuleInput.jsx';
@@ -173,6 +174,7 @@ export function KnobModule({ isActive = true }) {
     : `TOP: ${topPat} | BOT: ${botPat}`;
 
   const totRules = (rules.UP?.length || 0) + (rules.DOWN?.length || 0) + (rules.LEFT?.length || 0) + (rules.RIGHT?.length || 0);
+  useMissing(!totRules && 'manual');
   const ruleCountsStr = `${totRules} rules loaded (UP:${rules.UP?.length || 0}, DOWN:${rules.DOWN?.length || 0}, LEFT:${rules.LEFT?.length || 0}, RIGHT:${rules.RIGHT?.length || 0})`;
   const manualLine = !totRules
     ? 'Paste this game’s Knobs manual picture (the UP / DOWN / LEFT / RIGHT panels) first'

@@ -105,18 +105,18 @@ export function ComplexWiresWorking({
                     marginLeft: 'auto',
                     fontWeight: 700,
                     fontSize: '12px',
-                    color: res.cut ? '#68D391' : '#EF5350',
-                    border: `1px solid ${res.cut ? 'var(--select-green)' : '#EF5350'}`,
+                    color: res.cut === null ? 'var(--ink-soft)' : res.cut ? '#68D391' : '#EF5350',
+                    border: `1px solid ${res.cut === null ? 'var(--line)' : res.cut ? 'var(--select-green)' : '#EF5350'}`,
                     padding: '3px 8px',
                     borderRadius: '4px'
                   }}
                 >
-                  {res.cut ? 'CUT' : 'LEAVE'}
+                  {res.cut === null ? '?' : res.cut ? 'CUT' : 'LEAVE'}
                 </div>
               )}
               {w.active && res.why && (
                 <div style={{ flexBasis: '100%', fontSize: '11px', color: 'var(--ink-soft)', paddingLeft: '32px' }}>
-                  {cwKey(w) === 'None' ? 'no features' : cwKey(w).replace(/\+/g, ' + ')} → letter <b>{rules[cwKey(w)] || 'D'}</b> → {res.why}
+                  {cwKey(w) === 'None' ? 'no features' : cwKey(w).replace(/\+/g, ' + ')} → letter <b>{rules[cwKey(w)] || '?'}</b> → {res.why}
                 </div>
               )}
             </div>
@@ -148,7 +148,7 @@ export function ComplexWiresWorking({
             >
               <span style={{ color: 'var(--ink-soft)' }}>{reg.label}</span>
               <select
-                value={rules[reg.id] || 'C'}
+                value={rules[reg.id] || ''}
                 onChange={(e) => onRuleChange(reg.id, e.target.value)}
                 style={{
                   background: 'var(--paper-raised)',
@@ -159,6 +159,7 @@ export function ComplexWiresWorking({
                   padding: '2px 4px'
                 }}
               >
+                <option value="" disabled>?</option>
                 {CW_LETTERS.map(l => (
                   <option key={l} value={l}>{l}</option>
                 ))}

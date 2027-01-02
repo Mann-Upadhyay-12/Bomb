@@ -4,6 +4,7 @@ import { CONSTELLATIONS, astroRefs, parseStarList, solveAstrology, looksLikeStar
 import { imageToData } from '../../core/level/levelVision.js';
 import { useAppState } from '../../core/AppStateContext.jsx';
 import { useStrikes } from '../../core/bombClock.js';
+import { useMissing } from '../../core/missing.js';
 import { stepRing } from '../../core/strikeRules.js';
 import { useToast } from '../../core/ToastContext.jsx';
 import { useClipboard } from '../../core/useClipboard.js';
@@ -63,6 +64,7 @@ export function AstrologyModule({ isActive = true }) {
   const quads = pastedMap || {};
   const listOk = list.count >= 40;
   const mapOk = Boolean(pastedMap);
+  useMissing(!mapOk && 'sky map', !listOk && 'star list');
 
   const [read, setRead] = useState(null); // { stars, starBlobs, bigBlobs, buttons, uri, w, h, thumbs }
   // in a room: the room's (a teammate sees what is tapped or typed here)

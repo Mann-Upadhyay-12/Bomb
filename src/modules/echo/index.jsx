@@ -11,6 +11,7 @@ import { useSharedSetting, peekSharedSetting } from '../../core/sharedSetting.js
 import { manualBoxPaste } from '../../core/airPaste.js';
 import { useInstance } from '../../core/InstanceContext.jsx';
 import { Dropzone } from '../../core/Dropzone.jsx';
+import { useMissing } from '../../core/missing.js';
 import { useCardState, useShareWork, textId } from '../../core/room/useCardState.js';
 import { useRoomFrom } from '../../core/room/roomSync.js';
 import { ModuleLayout } from '../../core/components/ModuleLayout.jsx';
@@ -56,6 +57,7 @@ export function EchoModule({ isActive = true }) {
   const [previewUri, setPreviewUri] = useState('');
 
   const parsed = parseEchoPairs(list);
+  useMissing(!parsed.pairs.length && 'word list');
   const strikes = useStrikes();
   const hit = lookupEcho(parsed, word, strikes); // each strike: the right word one row lower
   const list1 = listId(parsed);

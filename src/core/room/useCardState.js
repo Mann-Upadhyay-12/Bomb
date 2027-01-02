@@ -201,6 +201,11 @@ roomPart({
     if (msg.t === 'puts' && Array.isArray(msg.items)) {
       if (msg.tab === TAB) return;
       const c = changeTime(msg);
+      // the same picture from Discord, read by both pages: this one's own reading is about to say the same,
+      // and theirs coming in halfway would be taken for the stage before it
+      const r = msg.items.find((it) => it && (stateOf(it.key) || {}).name === READ_NAME), at = r && stateOf(r.key);
+      const mine = at && reading.get(`${at.module}:${at.card}`);
+      if (mine && mine.ids.has(String(r.value))) return;
       for (const it of msg.items) if (it && typeof it.key === 'string') applyRemote(it.key, it.value, c);
       return;
     }

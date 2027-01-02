@@ -4,6 +4,7 @@ import { solvePipes, pressText } from './pipesSolver.js';
 import { imageToData } from '../../core/level/levelVision.js';
 import { useAppState } from '../../core/AppStateContext.jsx';
 import { useStrikes } from '../../core/bombClock.js';
+import { useMissing } from '../../core/missing.js';
 import { strikeFlips } from '../../core/strikeRules.js';
 import { useToast } from '../../core/ToastContext.jsx';
 import { useClipboard } from '../../core/useClipboard.js';
@@ -39,6 +40,7 @@ export function PipesModule({ isActive = true }) {
   const [defuser, setDefuser] = useState(null); // grey picture (shapes only), to cross-check
   const [status, setStatus] = useState({ text: '', ok: null });
   const [focus, setFocus] = useState(null);     // colour to highlight on the boards
+  useMissing(!helper && 'manual picture');
 
   // the same final board either way; only the press counts differ (1 one way = 3 the other)
   // cw / ccw = the way the bomb turns them without strikes: at 1 strike they really turn the other way

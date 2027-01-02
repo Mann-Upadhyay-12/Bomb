@@ -6,6 +6,7 @@ import { useInstance } from '../../core/InstanceContext.jsx';
 import { useAppState } from '../../core/AppStateContext.jsx';
 import { ReadError } from '../../core/readError.js';
 import { useStrikes } from '../../core/bombClock.js';
+import { useMissing } from '../../core/missing.js';
 import { strikeFlips, OPPOSITE_DIR } from '../../core/strikeRules.js';
 import { useToast } from '../../core/ToastContext.jsx';
 import { useClipboard } from '../../core/useClipboard.js';
@@ -45,6 +46,7 @@ export function MazeModule({ isActive = true }) {
   const { mazes } = useMazeManual();
   const myMaze = mazes[myIndex] || null;
   const wallsLoaded = Boolean(myMaze);
+  useMissing(!wallsLoaded && 'manual');
 
   // in a room: the room's (a teammate sees what is tapped or typed here)
   const [startPos, setStartPos] = useCardState('startPos', { r: 0, c: 0 });

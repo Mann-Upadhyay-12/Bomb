@@ -1,5 +1,5 @@
-import React, { useState, useRef } from 'react';
-import { decodeMorseBothWays } from './morseDecoder.js';
+import React, { useState } from 'react';
+import { decodeMorseBothWays, parseMorseWords, nearMorseWord } from './morseDecoder.js';
 import { parseGIFFrames, framesToRLE, lightIsRed } from '../../utils/gif.js';
 import { useAppState } from '../../core/AppStateContext.jsx';
 import { usePictureQueue } from '../../core/usePictureQueue.js';
@@ -8,6 +8,9 @@ import { addPerStrike } from '../../core/strikeRules.js';
 import { useToast } from '../../core/ToastContext.jsx';
 import { useClipboard } from '../../core/useClipboard.js';
 import { useInstance } from '../../core/InstanceContext.jsx';
+import { useAnswerGate } from '../../core/useAnswerGate.js';
+import { useSharedSetting } from '../../core/sharedSetting.js';
+import { useMissing } from '../../core/missing.js';
 import { Dropzone } from '../../core/Dropzone.jsx';
 import { ModuleLayout } from '../../core/components/ModuleLayout.jsx';
 import { ModuleInput } from '../../core/components/ModuleInput.jsx';
@@ -31,16 +34,25 @@ const DIRS = MORSE_LIGHT_COLOURS
   ? [['forward', '▶ FORWARD'], ['backward', '◀ BACKWARD'], ['swapped', '⇄ SWAPPED']]
   : [['forward', '▶ WORD']];
 
+// this game's word → frequency list (the manual bar of ModuleGroup.jsx), for every Morse on the bomb
+export const MORSE_WORDS_KEY = 'bombvision_morse_words';
+
 export function MorseModule({ isActive = true }) {
   const { copyOnDecode, setLastCopyString, setLastImage } = useAppState();
   const { showToast } = useToast();
   const { copy } = useClipboard();
   const inst = useInstance();
   const strikes = useStrikes();
+  const answerChanged = useAnswerGate();
   const freqOf = (d) => (d && d.frequency ? addPerStrike(d.frequency, 0.001, strikes) : ''); // + 0.001 per strike
+  const [wordsText] = useSharedSetting(MORSE_WORDS_KEY, '');
+  const table = React.useMemo(() => parseMorseWords(wordsText), [wordsText]);
+  const listIn = Object.keys(table).length > 0;
+  useMissing(!listIn && 'manual');
 
-  const [rle, setRle] = useState([]);
-  const [decoded, setDecoded] = useState(null);
+  const [rle, setRle] = useState(null); // the flashes; null: no GIF read yet
+  // worked out from the flashes and the list, so the manual and the GIF can come in either order
+  const decoded = React.useMemo(() => (rle ? decodeMorseBothWays(rle, { table }) : null), [rle, table]);
   const [frameCount, setFrameCount] = useState(0);
   const [previewUri, setPreviewUri] = useState('');
   const [previewMeta, setPreviewMeta] = useState('');
@@ -48,9 +60,6 @@ export function MorseModule({ isActive = true }) {
   const [error, setError] = useState('');
   // red light: long and short flashes are swapped, so the SWAPPED reading is the one auto-copied
   const [redLight, setRedLight] = useState(false);
-  // async results read the live tab state, not the one captured when the work started
-  const activeRef = useRef(isActive);
-  activeRef.current = isActive;
 
   const handleImage = (img, dataUri, fileBlob) => {
     setPreviewUri(dataUri);
@@ -58,8 +67,7 @@ export function MorseModule({ isActive = true }) {
     setLastImage(img, fileBlob);
     setError('');
     // the last GIF's word must not stay up next to one that can't be read
-    setRle([]);
-    setDecoded(null);
+    setRle(null);
     setFrameCount(0);
     setLastCopyString('');
 
@@ -82,24 +90,23 @@ export function MorseModule({ isActive = true }) {
       const red = lightIsRed(frames);
       setRedLight(red);
       setFrameCount(frames.length);
-      applyDecode(generatedRle, red);
+      setRle(generatedRle);
     } catch (err) {
       console.error('Morse GIF processing error:', err);
       if (wanted()) setError(`Failed to process GIF: ${err.message}`);
     }
   };
 
-  // decode all three readings, show them, and auto-copy the preferred one
-  const applyDecode = (pulses, red) => {
-    const dec = decodeMorseBothWays(pulses);
-    setRle(pulses);
-    setDecoded(dec);
-    const word = preferred(dec, red).word || '';
-    if (activeRef.current) {
-      setLastCopyString(word);
-      if (copyOnDecode && word) copy(word);
-    }
-  };
+  // The word is matched to its frequency in the manual's list, and that is what gets entered: no answer
+  // without the list, nor for a word that isn't in it.
+  const best = decoded ? preferred(decoded, redLight) : null;
+  const answer = freqOf(best);
+  React.useEffect(() => {
+    const fresh = answerChanged(answer); // false when only isActive changed
+    if (!isActive) return;
+    setLastCopyString(answer);
+    if (copyOnDecode && fresh && answer) copy(answer);
+  }, [answer, isActive]);
 
   const handleSample = () => {
     const unit = 100;
@@ -117,23 +124,15 @@ export function MorseModule({ isActive = true }) {
       dot, intra, dash, intra, dot, intra, dot, interWord
     ];
 
-    const dec = decodeMorseBothWays(sampleRle);
     setRle(sampleRle);
-    setDecoded(dec);
     setRedLight(false);
     setFrameCount(30);
-    const w = preferred(dec).word || 'SHELL';
-    if (isActive) {
-      setLastCopyString(w);
-      if (copyOnDecode && w) copy(w);
-    }
     showToast('SAMPLE MORSE ("SHELL") LOADED ✓');
   };
 
   const handleReset = () => {
     dropPictures();
-    setRle([]);
-    setDecoded(null);
+    setRle(null);
     setFrameCount(0);
     setPreviewUri('');
     setPreviewMeta('');
@@ -152,26 +151,32 @@ export function MorseModule({ isActive = true }) {
       const { word } = decoded[k];
       const freq = freqOf(decoded[k]);
       const side = MORSE_LIGHT_COLOURS ? `${name.split(' ')[1]} ` : '';
+      if (word && freq) copyItems.push({ label: `COPY ${side}FREQUENCY (${freq})`, value: freq });
       if (word) copyItems.push({ label: `COPY ${side}WORD (${word})`, value: word });
       if (word && freq) copyItems.push({ label: `COPY ${side}BOTH (${word} - ${freq})`, value: `${word} ${freq}` });
     }
   }
   // one line for this card's box when several Morse modules are grouped
-  const summary = decoded ? DIRS.map(([k, n]) => `${n[0]} ${decoded[k].word || '—'}`).join('  ') : '';
+  const summary = answer ? `${best.word} ${answer}` : '';
   React.useEffect(() => { if (inst && inst.report) inst.report(summary); }, [summary]);
 
   const dirPanel = ([k, name]) => {
     const d = decoded && decoded[k];
     const n = d ? d.letters.filter(l => l.char !== ' ').length : 0;
+    const freq = freqOf(d);
+    const near = d && d.word && listIn && !freq ? nearMorseWord(d.word, table) : '';
     return (
       <AnswerPanel
         key={k}
         report={false}
         label={name}
-        stats={d ? `${n} LETTERS · ${d.frequency ? 'IN WORD LIST' : d.valid ? 'NOT IN WORD LIST' : 'UNKNOWN LETTERS'}${k === 'swapped' && redLight ? ' · 🔴 RED LIGHT' : ''}` : (k === 'forward' ? `FRAMES: ${frameCount}` : null)}
-        answers={d && d.word ? [d.word, freqOf(d)].filter(Boolean) : []}
-        copyValue={(d && d.word) || null}
-        placeholder="WAITING FOR MORSE GIF"
+        stats={d ? `${n} LETTERS · ${d.frequency ? 'IN THE LIST' : !d.valid ? 'UNKNOWN LETTERS' : listIn ? 'NOT IN THE LIST' : 'NO LIST YET'}${k === 'swapped' && redLight ? ' · 🔴 RED LIGHT' : ''}` : (k === 'forward' ? `FRAMES: ${frameCount}` : null)}
+        answers={freq ? [d.word, freq] : []}
+        copyValue={freq || null}
+        placeholder={!d ? (listIn ? 'LIST IN — PASTE THE MORSE GIF' : 'PASTE THE MORSE MANUAL AND THE GIF')
+          : !d.word ? 'NO FLASHES FOUND IN THAT GIF'
+          : !listIn ? `${d.word} — PASTE THE MORSE MANUAL FOR ITS FREQUENCY`
+          : `${d.word} ISN’T IN THE LIST${near ? ` — DID IT SAY ${near}?` : ''}`}
       />
     );
   };
@@ -226,7 +231,7 @@ export function MorseModule({ isActive = true }) {
       }
       answers={
         <>
-          {decoded && <StrikeNote id="morse" />}
+          {answer && <StrikeNote id="morse" />}
           <div className="morse-stamps">{DIRS.map(dirPanel)}</div>
         </>
       }
@@ -236,7 +241,7 @@ export function MorseModule({ isActive = true }) {
           title="SIGNAL WAVEFORM — dot/dash breakdown and timing"
           legend={legend}
         >
-          <MorseWorking rle={rle} decoded={decoded} frameCount={frameCount} />
+          <MorseWorking rle={rle || []} decoded={decoded} frameCount={frameCount} />
         </WorkingPanel>
       }
     />

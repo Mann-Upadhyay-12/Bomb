@@ -79,6 +79,13 @@ export function resetSharedState(key) {
 /** In-memory state's value now, outside React (the ⚑ report); undefined when nothing used it yet. */
 export const peekSharedState = (key) => memValues.get(key);
 
+/** Tells `l` whenever this in-memory state changes. → a function that stops it. */
+export function onSharedState(key, l) {
+  if (!memListeners.has(key)) memListeners.set(key, new Set());
+  memListeners.get(key).add(l);
+  return () => memListeners.get(key).delete(l);
+}
+
 /** In-memory state set from outside React (a room member's Simon table …). */
 export function setSharedState(key, value) {
   memValues.set(key, value);

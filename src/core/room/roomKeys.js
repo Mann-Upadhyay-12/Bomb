@@ -33,6 +33,8 @@ export const ROOM_SETTINGS = {
   bombvision_wires_manual: 'Wires manual',
   bombvision_memory_manual: 'Memory manual',
   bombvision_echo_pairs: 'Echo word list',
+  bombvision_morse_words: 'Morse word list',
+  bombvision_live_bomb: '',
 };
 
 /** Word lists that stay the same every game: shared too, and kept by the room across New games. */
@@ -49,6 +51,8 @@ export const ROOM_MEMORY = {
   batteries_timer_sync: '',
   laundry_manual: 'Laundry manual',
   'button-facts': 'Button counts',
+  bomb_solved: '',
+  bomb_end: '',
 };
 
 const MODULE_RE = /^[a-z0-9]{2,20}$/;

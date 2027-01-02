@@ -4,6 +4,22 @@ Newest first. Dates are when the work was committed. Both games also show a shor
 players under About → CHANGELOG: Heist's in `src/heist/heistMarkup.html` (its v1.27 is this
 session's), the bomb app's in `src/core/bombChangelog.js`. Add a line there when a change ships.
 
+## 2027-01-02 — Bomb: nothing answered without its manual; script 1.1 with the real message formats
+
+- **Missing information is asked for, never guessed** (owner). `src/core/missing.js`: each module says what it lacks (`useMissing`), `BombStatus.jsx` lists it
+  under the tabs, and the script shows it under the bomb in Discord. Built-in tables of old games are used only when asked for ("Use the built-in one").
+- Morse Code: the built-in frequencies were another game's (FLICK 3.555 there, 3.535 in the owner's manual). It has a manual now and answers with the frequency.
+- Real formats (from the owner): "On the subject of X" + `x-manual.webp`, "ℹ️ Bomb Info / Serial Number: …", "… The bomb detonated.". The module a
+  manual names itself gets it, and no other. A manual of a module the bomb doesn't have is kept until that module is opened (showing it left the level).
+- `bombProgress.js`: green lights on later bomb pictures mark modules solved (needy ones never are); the end stops the clock and keeps the strikes.
+- Pressing a button of a module's message makes that card the one in hand: only its answer is copied. The script still never clicks or sends anything.
+- Both players can run the script: a picture carries its Discord id, so the room keeps it once (`roomCards.js`). The bomb's id is shared, so a page that
+  comes late doesn't fill the cards again. A bomb picture posted again in the same bomb doesn't clear the manuals.
+- A bomb of more than 8 minutes works (the practice bomb has 10).
+- `bestPick.js`: the Mora is read twice and only shown when both readings agree; the seconds per module are **estimates**.
+- **Not tried in the real Discord yet.** Unknown: how a defused bomb is announced, whether Limbo has a per-game colour table, and whether Complex Wires
+  has one diagram per bomb or per module. Digits 4, 6, 8 and 9 haven't been seen in a Mora line.
+
 ## 2027-01-02 — Bomb: a userscript that brings Discord's messages to the page
 
 - `bomb-solver.js` (Tampermonkey, the bomb's `solver.js`) reads the bot's messages and posts them to the Bomb tab; it never clicks or sends

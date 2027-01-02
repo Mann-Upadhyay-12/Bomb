@@ -173,6 +173,27 @@
 .manual-routed { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 0 0 12px; color: var(--ink); }
 [data-theme="parchment"] .module-hint.bad { color: #B04A3A; }
 
+/* ── Under the tabs: what the bomb still needs, what is solved, how it ended (components/BombStatus.jsx) ── */
+.bomb-status { display: flex; flex-direction: column; gap: 8px; margin: 0 0 16px; }
+.bomb-status-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.bomb-status .search-config-label { margin: 0; }
+.bomb-need {
+  font: inherit; font-size: 13px; line-height: 1.4; padding: 4px 11px; cursor: pointer; color: var(--ink);
+  background: var(--paper-raised); border: 1px solid var(--line); border-radius: 999px;
+}
+.bomb-need:hover, .bomb-need:focus-visible { border-color: var(--ink-soft); }
+.bomb-status-done { font-size: 13px; color: var(--ink-soft); }
+.bomb-need ~ .bomb-status-done { margin-left: auto; }
+.bomb-status-end {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 16px; font-size: 14px; line-height: 1.5;
+  background: var(--paper-raised); border: 1px solid var(--line); border-left: 3px solid #E57373; border-radius: 14px;
+}
+.bomb-status-end.defused { border-left-color: var(--select-green); }
+.mode-btn-main.solved { opacity: .5; }
+.mode-btn-main.solved.active { opacity: 1; }
+.mgroup-card-solved { font-size: 11px; font-weight: 700; color: #68D391; }
+[data-theme="parchment"] .mgroup-card-solved { color: #3E7C4A; }
+
 /* ── The bombs offered in Discord (core/discord/BombOffers.jsx) ── */
 .bomb-offers { margin: 0 0 18px; }
 .bomb-offers-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
@@ -186,6 +207,10 @@
 .bomb-offer.on { border-color: var(--brass); }
 .bomb-offer:disabled { cursor: default; }
 .bomb-offer-top { display: flex; justify-content: space-between; gap: 10px; font-size: 16px; }
+.bomb-offer-top b { margin-right: auto; }
+.bomb-offer-tag { align-self: center; font-size: 10px; font-weight: 800; letter-spacing: .06em; padding: 2px 7px; border-radius: 5px; background: var(--brass); color: #121419; }
+.bomb-offer-pay { font-size: 13px; color: var(--ink-soft); }
+.bomb-offer-pay b { color: var(--ink); }
 .bomb-offer-time { font-family: ui-monospace, 'Cascadia Code', Consolas, monospace; font-variant-numeric: tabular-nums; }
 .bomb-offer.on .bomb-offer-time { color: var(--brass); }
 .bomb-offer-mods { display: flex; flex-wrap: wrap; gap: 2px 10px; font-size: 13px; line-height: 1.45; color: var(--ink-soft); }

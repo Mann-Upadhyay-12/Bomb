@@ -11,6 +11,7 @@ import { useSharedSetting } from '../../core/sharedSetting.js';
 import { manualBoxPaste } from '../../core/airPaste.js';
 import { useInstance } from '../../core/InstanceContext.jsx';
 import { Dropzone } from '../../core/Dropzone.jsx';
+import { useMissing } from '../../core/missing.js';
 import { useCardState } from '../../core/room/useCardState.js';
 import { ModuleLayout } from '../../core/components/ModuleLayout.jsx';
 import { ModuleInput } from '../../core/components/ModuleInput.jsx';
@@ -43,6 +44,7 @@ export function MemoryModule({ isActive = true }) {
   const [previewUri, setPreviewUri] = useState('');
 
   const parsed = parseMemoryManual(manual);
+  useMissing(!parsed.count && 'manual');
   const stage = Math.min(5, history.length + 1);
   const done = history.length >= 5;
   const labelNums = labels.map(l => (/^[1-4]$/.test(String(l)) ? Number(l) : null));

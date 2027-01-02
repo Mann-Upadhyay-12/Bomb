@@ -99,6 +99,7 @@ export function evaluateExpression(src, greek, vars) {
       p++;
       return v;
     }
+    if (/^[PQRST]$/.test(c || '') && vars && typeof vars[c] !== 'boolean') throw new Error(`${c} not known: paste the manual`);
     if (vars && c in vars) {
       p++;
       return vars[c];

@@ -20,6 +20,7 @@ import { ModuleInput } from '../../core/components/ModuleInput.jsx';
 import { AnswerPanel } from '../../core/components/AnswerPanel.jsx';
 import { CopyLines } from '../../core/components/CopyLines.jsx';
 import { WorkingPanel } from '../../core/components/WorkingPanel.jsx';
+import { useMissing } from '../../core/missing.js';
 
 const KIND_ORDER = ['yellow', 'orange', 'red', 'blue', 'green', 'purple'];
 const MODULE_NAMES = Object.keys(KNOWN_MODULE_NAMES).filter(n => KNOWN_MODULE_NAMES[n].id !== 'batteries').sort();
@@ -123,7 +124,10 @@ export function BatteriesModule({ isActive = true }) {
   const [thumbs, setThumbs] = useState({ table: '', batteries: '' });
 
   const res = table ? solveBatteries(table, batteries, overrides) : null;
-  const answer = res && res.ready ? res.copy : '';
+  // a row nobody could decide, or rows that contradict each other: an order made without them is no answer
+  const unsureRows = res && res.ready ? res.unknownRows.map(i => i + 1) : [];
+  const answer = res && res.ready && !unsureRows.length && !res.cycle ? res.copy : '';
+  useMissing(!table && 'table');
 
   React.useEffect(() => {
     const fresh = answerChanged(answer); // false when only isActive changed
@@ -222,7 +226,7 @@ export function BatteriesModule({ isActive = true }) {
   const total = batteries.reduce((a, b) => a + (Number(b.volts) || 0), 0);
 
   const lines = [];
-  if (res && res.ready) {
+  if (answer) {
     const named = (n) => { const t = res.timer.find(x => x.name === n); return t ? `${n} ⏱${digitsLabel(t.digits)}` : n; };
     for (const lv of res.chains) lines.push(lv.map(l => l.map(named).join(' + ')).join(' → '));
     for (const t of res.timer) if (!res.chains.some(lv => lv.some(l => l.includes(t.name)))) lines.push(named(t.name));
@@ -231,6 +235,8 @@ export function BatteriesModule({ isActive = true }) {
   const placeholder = busy ? '📷 READING…'
     : !table ? "PASTE THIS GAME'S BATTERIES TABLE"
     : !batteries.length ? 'PASTE THE BATTERIES PICTURE'
+    : unsureRows.length ? `IS ROW ${unsureRows.join(', ')} TRUE? TAP ITS ? IN THE TABLE`
+    : res.cycle ? 'THE TRUE ROWS CONTRADICT EACH OTHER: CHECK THEM'
     : '— — —';
   const stats = res && res.ready
     ? `${res.rows.filter(r => r.truth === true).length} OF ${res.rows.length} ROWS TRUE · ${fmtVolts(total)} IN ${batteries.length} BATTER${batteries.length === 1 ? 'Y' : 'IES'}`

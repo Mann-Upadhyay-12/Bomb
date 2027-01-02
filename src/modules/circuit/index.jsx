@@ -9,6 +9,7 @@ import { useInstance } from '../../core/InstanceContext.jsx';
 import { useSharedSetting } from '../../core/sharedSetting.js';
 import { useCardState } from '../../core/room/useCardState.js';
 import { Dropzone } from '../../core/Dropzone.jsx';
+import { useMissing } from '../../core/missing.js';
 import { manualBoxPaste } from '../../core/airPaste.js';
 import { ModuleLayout } from '../../core/components/ModuleLayout.jsx';
 import { ModuleInput } from '../../core/components/ModuleInput.jsx';
@@ -59,6 +60,7 @@ export function CircuitModule({ isActive = true }) {
   const [manualText, setManualText] = useSharedSetting(CIRCUIT_MANUAL_KEY, '');
   const manual = useMemo(() => parseCircuitManual(manualText), [manualText]);
   const manualCount = Object.keys(manual).length;
+  useMissing(!manualCount && 'colour legend');
   const readAt = stampedAt(manualText);
   const [learnedJson, setLearnedJson] = useSharedSetting(DIGITS_KEY, '');
   const learned = useMemo(() => { try { return learnedJson ? JSON.parse(learnedJson) : {}; } catch (e) { return {}; } }, [learnedJson]);

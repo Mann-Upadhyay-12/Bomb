@@ -266,6 +266,7 @@ export function Dropzone({
         return undefined;
       }
     }
+    if (!remote && roomZone.current && roomZone.current.has(origin, fileBlob)) return undefined;
     const id = took(fileBlob || dataUri, origin || (fileBlob ? { type: 'file', file: fileBlob } : null), remote);
     const result = onImage ? runReader(() => (fileBlob && fileBlob.type === 'image/gif'
       ? reader.current.onImage(img, dataUri, fileBlob)
@@ -274,7 +275,10 @@ export function Dropzone({
     return result;
   };
   // cut: the same files with the card cut out of its surroundings (the room gets them as they came)
-  const readFiles = (files, remote, cut = null) => {
+  const readFiles = (given, remote, givenCut = null) => {
+    const fresh = given.map((f) => remote || !roomZone.current || !roomZone.current.has(null, f));
+    const files = given.filter((f, i) => fresh[i]), cut = givenCut && givenCut.filter((f, i) => fresh[i]);
+    if (!files.length) return undefined;
     const ids = files.slice(-3).map((f) => took(f, { type: 'file', file: f }, remote));
     const result = runReader(async () => reader.current.onFiles(cut || await Promise.all(files.map(async (f) => (await lookAt(f)).cut))));
     if (!remote) readDone(result, ids);

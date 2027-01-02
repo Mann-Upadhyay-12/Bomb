@@ -4,6 +4,7 @@ import { syReadPanels, syReadModule } from './symbolsVision.js';
 import { useAppState } from '../../core/AppStateContext.jsx';
 import { ReadError } from '../../core/readError.js';
 import { useStrikes } from '../../core/bombClock.js';
+import { useMissing } from '../../core/missing.js';
 import { strikeFlips } from '../../core/strikeRules.js';
 import { useToast } from '../../core/ToastContext.jsx';
 import { useClipboard } from '../../core/useClipboard.js';
@@ -89,6 +90,7 @@ export function SymbolsModule({ isActive = true, instance = 0, instanceCount = 1
   // would just be the button numbers.
   const validButtons = buttons.map((k, i) => (k ? { n: i + 1, k, c: counts[k] || 0 } : null)).filter(Boolean);
   const hasCounts = countedGrids.length > 0 || Object.values(adj).some(d => d);
+  useMissing(!hasCounts && 'grids');
   const order = validButtons.length === 4 && hasCounts
     ? pressOrder(validButtons, lowFirst)
     : [];

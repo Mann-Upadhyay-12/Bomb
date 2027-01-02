@@ -23,13 +23,16 @@ export const cwKey = w => {
   return p.length ? p.join('+') : 'None';
 };
 
+/** edge: { even, needy, gte5 }, each null while it isn't known: then `cut` is null and `need` says what for. */
 export function cwRuleFor(letter, edge) {
+  const need = { S: edge.even === null && 'serial', P: edge.needy === null && 'whether there is a needy module', B: edge.gte5 === null && 'number of modules' }[letter];
+  if (need) return { cut: null, need, why: `Rule ${letter}: needs the ${need}` };
   switch (letter) {
     case 'C': return { cut: true, why: 'Rule C: always CUT' };
     case 'D': return { cut: false, why: 'Rule D: never cut → LEAVE' };
     case 'S': return { cut: edge.even, why: 'Rule S: last serial digit is ' + (edge.even ? 'even → CUT' : 'odd → LEAVE') };
     case 'P': return { cut: edge.needy, why: 'Rule P: needy module ' + (edge.needy ? 'present → CUT' : 'not present → LEAVE') };
     case 'B': return { cut: edge.gte5, why: 'Rule B: ' + (edge.gte5 ? '5 or more modules → CUT' : 'fewer than 5 modules → LEAVE') };
-    default: return { cut: false, why: 'Unknown rule letter “' + letter + '”' };
+    default: return { cut: null, need: 'rule diagram', why: 'its letter isn’t known: paste the rule diagram' };
   }
 }

@@ -345,6 +345,43 @@ test('shared reading, a teammate: UPDATING from the picture\'s arrival until the
   zone.detach();
 });
 
+// 2027-01-02: both players run the Discord script, so both pages bring every picture
+const fromDiscord = (id) => { const f = new File([new Uint8Array(500)], 'module.png', { type: 'image/png' }); f.roomId = id; return f; };
+
+test('the same Discord picture on both pages, the teammate\'s first: it isn\'t taken again here', async () => {
+  const id = 'dc-1455000000000000001', loads = [];
+  const zone = cards.attachCardZone(zoneEl('memory', 1), (src, done) => { loads.push(src); done(true); }, () => {}, { shared: true });
+  assert.equal(zone.has(null, fromDiscord(id)), false);
+  live.deliver(msg({ t: 'card', key: 'card:memory:1', added: { id, kind: 'pic', type: 'image/png', zone: 0, from: MATE, at: Date.now() }, mid: 'mid-samepic1-1', fast: 1 }));
+  await wait(10);
+  assert.equal(zone.has(null, fromDiscord(id)), true);
+  assert.equal(cards.cardHasPicture('memory', 1, id), true);
+  assert.equal(cards.cardHasPicture('memory', 0, id), false); // the other Memory never got it
+  assert.equal(zone.has(null, fromDiscord('dc-1455000000000000002')), false); // the next stage is another picture
+  assert.equal(zone.has(null, new File([new Uint8Array(5)], 'x.png', { type: 'image/png' })), false); // a paste has no id: always read
+  live.deliver(msg({ t: 'puts', key: 'card:memory:1', items: [{ key: 'state:memory:1:pictureRead', value: id }], mid: 'mid-samepic1-2', fast: 1 }));
+  zone.detach();
+});
+
+test('the same Discord picture on both pages at once: one entry, read once, and a reading halfway isn\'t mixed with the teammate\'s', async () => {
+  const id = 'dc-1455000000000000003', loads = [], file = fromDiscord(id);
+  const zone = cards.attachCardZone(zoneEl('memory', 2), (src, done) => { loads.push(src); done(true); }, () => {}, { shared: true });
+  posts.length = 0;
+  assert.equal(zone.took({ type: 'file', file }, file), id);
+  live.deliver(msg({ t: 'card', key: 'card:memory:2', added: { id, kind: 'pic', type: 'image/png', zone: 0, from: MATE, at: Date.now() }, mid: 'mid-samepic2-1', fast: 1 }));
+  live.deliver(msg({ t: 'puts', key: 'card:memory:2', items: [{ key: 'state:memory:2:history', value: ['theirs'] }, { key: 'state:memory:2:pictureRead', value: id }], mid: 'mid-samepic2-2', fast: 1 }));
+  await wait(10);
+  assert.equal(loads.length, 0);
+  assert.equal(cards.cardUpdatingNow('memory', 2), null);
+  assert.equal(cardState.cardValue('memory', 2, 'history'), undefined);
+  cardState.writeCardValue('memory', 2, 'history', ['mine'], false);
+  zone.readDone();
+  await wait(10);
+  assert.deepEqual(cardState.cardValue('memory', 2, 'history'), ['mine']);
+  assert.equal(posts.find((p) => p.action === 'picture').body.id, id); // the server keeps one entry per id
+  zone.detach();
+});
+
 test('a card read the usual way: UPDATING until this app has read the teammate\'s picture', async () => {
   let finish;
   const zone = cards.attachCardZone(zoneEl('maze', 3), (src, done) => { finish = done; }, () => {});

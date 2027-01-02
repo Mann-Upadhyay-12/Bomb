@@ -22,7 +22,9 @@ import { ComplexWiresWorking } from './working.jsx';
 import { Dropzone } from '../../core/Dropzone.jsx';
 import { cwReadDiagramImage, cwReadWiresImage } from './complexwiresVision.js';
 import { useCardState, useCardStateFor } from '../../core/room/useCardState.js';
+import { useMissing } from '../../core/missing.js';
 
+const NO_RULES = {}; // no letter is known before the rule diagram is in (it used to start on preset 1)
 const CW_PRESET_NAMES = { preset1: 'Preset 1', preset2: 'Preset 2', preset3: 'Preset 3', preset4: 'Preset 4' };
 const blankWires = () => Array.from({ length: 6 }, () => ({ active: true, color: 'white', star: false, led: false }));
 
@@ -35,7 +37,7 @@ export function ComplexWiresModule({ isActive = true }) {
   // in a room, the edge conditions, the rules and the wires are the room's (core/room/useCardState.js):
   // a tap here shows on every teammate's Complex Wires. What a picture reads stays in each app (every
   // app reads the same mirrored picture), and EVEN/ODD follows the shared serial in each app
-  const [rules, setRules] = useCardState('rules', () => ({ ...CW_PRESETS.preset1 }));
+  const [rules, setRules] = useCardState('rules', NO_RULES);
   const [wires, setWires] = useCardState('wires', blankWires);
   // the rule letters a diagram picture left unsure, and what the last picture said: the card's (an array
   // in the room: plain data), so the teammates see them too (only the app that took the picture reads it)
@@ -57,13 +59,13 @@ export function ComplexWiresModule({ isActive = true }) {
 
   // The serial (here or in the top bar) sets EVEN/ODD from its last digit; a tap changes it for this serial
   const lastDigit = serialLastDigit(serial);
-  const [even, setEven] = useCardStateFor('even', String(lastDigit), lastDigit !== null && lastDigit % 2 === 0);
+  const [even, setEven] = useCardStateFor('even', String(lastDigit), lastDigit === null ? null : lastDigit % 2 === 0);
 
-  // The open level knows whether the bomb has a needy module and how many modules there are (they used to
-  // stay at "no needy, 5 or more" until set by hand). A tap still changes them
+  // The open level knows whether the bomb has a needy module and how many modules there are. Without a
+  // level they aren't known (null) until tapped
   const counts = levelModuleCounts(useLevel());
   const needy = counts ? counts.needy > 0 : null, gte5 = counts ? counts.total >= 5 : null;
-  const [bomb, setBomb] = useCardStateFor('bomb', `${needy} ${gte5}`, { needy: needy === true, gte5: gte5 !== false });
+  const [bomb, setBomb] = useCardStateFor('bomb', `${needy} ${gte5}`, { needy, gte5 });
   const edge = { even, ...bomb };
   const setEdge = (e) => { setEven(e.even); setBomb({ needy: e.needy, gte5: e.gte5 }); };
 
@@ -105,25 +107,27 @@ export function ComplexWiresModule({ isActive = true }) {
 
   // at 1 strike: cut the ones to leave, leave the ones to cut
   const swapped = strikeFlips(useStrikes());
-  const results = wires.map((w, i) => {
+  const results = wires.map((w) => {
     if (!w.active) return { cut: false, why: 'Inactive' };
-    const key = cwKey(w);
-    const letter = rules[key] || 'D';
-    const rule = cwRuleFor(letter, edge);
-    return swapped ? { cut: !rule.cut, why: `${rule.why} → 1 strike: ${rule.cut ? 'LEAVE' : 'CUT'}` } : rule;
+    const rule = cwRuleFor(rules[cwKey(w)], edge);
+    return swapped && rule.cut !== null ? { cut: !rule.cut, why: `${rule.why} → 1 strike: ${rule.cut ? 'LEAVE' : 'CUT'}` } : rule;
   });
-
-  // rule S goes by the serial: without one, EVEN / ODD is only what the button says
-  const serialGuess = lastDigit === null ? wires.map((w, i) => (w.active && (rules[cwKey(w)] || 'D') === 'S' ? i + 1 : 0)).filter(Boolean) : [];
 
   // nothing read or set yet: six plain white wires are no answer (with only the rules in, it said "cut all")
   const unread = !thumbs.wires && wires.every(w => w.active && w.color === 'white' && !w.star && !w.led);
+  // No answer while a wire on the module can't be decided: the rule diagram, the serial or the level is
+  // missing. (It used to answer by preset 1 and an odd serial.)
+  const need = unread ? [] : [...new Set(results.map(r => r.need).filter(Boolean))];
+  const noLetters = !Object.keys(rules).length;
+  const usesSerial = noLetters || (unread ? Object.values(rules).includes('S') : need.includes('serial'));
+  useMissing(noLetters && 'rule diagram', lastDigit === null && edge.even === null && usesSerial && 'serial');
+  const open = unread || need.length > 0;
   const cuts = [];
   wires.forEach((w, i) => {
-    if (!unread && w.active && results[i].cut) cuts.push(i + 1);
+    if (!open && w.active && results[i].cut) cuts.push(i + 1);
   });
 
-  const copyFormatted = unread ? '' : cuts.length ? cuts.map(n => `Wire ${n}`).join(' ') : 'NONE';
+  const copyFormatted = open ? '' : cuts.length ? cuts.map(n => `Wire ${n}`).join(' ') : 'NONE';
 
   React.useEffect(() => {
     const fresh = answerChanged(copyFormatted); // false when only isActive changed
@@ -192,7 +196,10 @@ export function ComplexWiresModule({ isActive = true }) {
     });
   }
 
-  const stampStats = `CUTS: ${cuts.length} of ${wires.filter(w => w.active).length} active wires`;
+  const stampStats = open ? null : `CUTS: ${cuts.length} of ${wires.filter(w => w.active).length} active wires`;
+  // a switch nobody has set yet: the first tap says yes / even
+  const flip = (k) => setEdge({ ...edge, [k]: edge[k] === null ? true : !edge[k] });
+  const said = (v, yes, no) => (v === null ? '?' : v ? yes : no);
 
   return (
     <ModuleLayout
@@ -232,9 +239,10 @@ export function ComplexWiresModule({ isActive = true }) {
             <select
               className="bg-hex"
               style={{ width: 'auto', padding: '4px 8px' }}
-              value={presetName}
+              value={noLetters ? '' : presetName}
               onChange={(e) => handlePreset(e.target.value)}
             >
+              <option value="" disabled>None: paste the rule diagram</option>
               {Object.keys(CW_PRESETS).map(k => <option key={k} value={k}>{CW_PRESET_NAMES[k]}</option>)}
               <option value="custom" disabled>Custom / read from screenshot</option>
             </select>
@@ -247,41 +255,38 @@ export function ComplexWiresModule({ isActive = true }) {
               type="button"
               className={`bg-btn ${edge.even ? 'active' : ''}`}
               style={{ borderColor: edge.even ? 'var(--brass)' : '' }}
-              onClick={() => setEdge({ ...edge, even: !edge.even })}
+              onClick={() => flip('even')}
             >
-              Serial Digit: {edge.even ? 'EVEN' : 'ODD'}
+              Serial Digit: {said(edge.even, 'EVEN', 'ODD')}
             </button>
             <button
               type="button"
               className={`bg-btn ${edge.needy ? 'active' : ''}`}
               style={{ borderColor: edge.needy ? 'var(--brass)' : '' }}
-              onClick={() => setEdge({ ...edge, needy: !edge.needy })}
+              onClick={() => flip('needy')}
             >
-              Needy Module: {edge.needy ? 'YES' : 'NO'}
+              Needy Module: {said(edge.needy, 'YES', 'NO')}
             </button>
             <button
               type="button"
               className={`bg-btn ${edge.gte5 ? 'active' : ''}`}
               style={{ borderColor: edge.gte5 ? 'var(--brass)' : '' }}
-              onClick={() => setEdge({ ...edge, gte5: !edge.gte5 })}
+              onClick={() => flip('gte5')}
             >
-              Modules ≥5: {edge.gte5 ? 'YES' : 'NO'}
+              Modules ≥5: {said(edge.gte5, 'YES', 'NO')}
             </button>
           </div>
         </ModuleInput>
       }
       answers={
         <>
-        <StrikeNote id="complexwires" />
-        {serialGuess.length > 0 && (thumbs.wires || cuts.length > 0) && (
-          <div className="module-hint bad">⚠ No serial yet: wire {serialGuess.join(', ')} goes by its last digit, taken as {edge.even ? 'EVEN' : 'ODD'} for now.</div>
-        )}
+        {!open && <StrikeNote id="complexwires" />}
         <AnswerPanel
           label="COMPLEX WIRES TO CUT"
           stats={stampStats}
           answers={cuts.length ? cuts.map(n => `Wire ${n}`) : []}
           copyValue={copyFormatted}
-          placeholder={unread ? 'PASTE THE WIRES' : 'NOTHING TO CUT'}
+          placeholder={unread ? (noLetters ? 'PASTE THE RULE DIAGRAM AND THE WIRES' : 'PASTE THE WIRES') : need.length ? `NEED: ${need.join(', ').toUpperCase()}` : 'NOTHING TO CUT'}
         />
         </>
       }

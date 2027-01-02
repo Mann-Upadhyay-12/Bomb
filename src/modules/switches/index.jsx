@@ -3,6 +3,7 @@ import { swNorm, swFlip, swBFS, swParseForbidden, swMoves } from './switchesSolv
 import { detectSwitchesAndGoals } from './switchesVision.js';
 import { useAppState } from '../../core/AppStateContext.jsx';
 import { useStrikes } from '../../core/bombClock.js';
+import { useMissing } from '../../core/missing.js';
 import { strikeFlips } from '../../core/strikeRules.js';
 import { useClipboard } from '../../core/useClipboard.js';
 import { useAnswerGate } from '../../core/useAnswerGate.js';
@@ -48,6 +49,7 @@ export function SwitchesModule({ isActive = true }) {
   const init = swNorm(initState), lights = swNorm(goalState);
   const goal = flipped ? swFlip(lights) : lights;
   const listIn = forbidden.length > 0 || noList;
+  useMissing(!listIn && 'forbidden list');
   const path = useMemo(() => (ready && listIn ? swBFS(init, goal, forbidden) : null), [ready, listIn, init, goal, forbidden]);
   const moveSeq = swMoves(path);
   const answer = path ? (moveSeq || 'Already solved') : '';

@@ -5,6 +5,10 @@
 //   "You chose Beta."                     only the player who chose sees it
 //   "💣 Bomb … detonates in 6 minutes."   + bomb.webp, the real bomb: the clock runs from here
 //   "🪢 Wire Sequences #1 Module"         + module.webp / module.gif (#n when a bomb has several)
+//   "On the subject of Pipes"             a manual: its text, a "Strikes: …" line, and for some modules a
+//                                         picture (pipes-manual.webp, wire-sequences-manual.webp …)
+//   "ℹ️ Bomb Info / Serial Number: …"      sometimes with the batteries' picture
+//   "… The bomb detonated."               what went wrong, and the end
 import { KNOWN_MODULE_NAMES } from '../sectionsData.js';
 import { readBoard } from '../level/levelVision.js';
 import { readTimer } from '../level/timerVision.js';
@@ -40,6 +44,38 @@ export function liveSeconds(text) {
 export function serialIn(text) {
   const m = /\b[Ss](?:erial|ERIAL)(?:\s+(?:[Nn]umber|NUMBER|[Nn]o\.?|#))?\s*(?:is|[:\-–])?\s*[*_`]*([A-Z0-9]{6,10})(?![A-Za-z0-9])/.exec(text || '');
   return m ? m[1] : null;
+}
+
+/** "On the subject of Pipes" → "Pipes": the message is that module's manual; '' otherwise. */
+export function subjectIn(text) {
+  const m = /^[^\w\n]*on the subject of\s+(.{2,40}?)\s*[*_`]*$/im.exec(text || '');
+  return m ? m[1] : '';
+}
+/** "wire-sequences-manual.webp" → "wire sequences", '' for another picture. */
+export function manualPicture(name) {
+  const m = /^(.{2,40})[-_]manual(?:[-_]?\d+)?\.[a-z]+$/i.exec(name || '');
+  return m ? m[1].replace(/[-_]+/g, ' ') : '';
+}
+/** A manual's text without what isn't the manual: the strike rule (the page knows those, strikeRules.js) and
+ *  the "Look up module instructions" menu under it. */
+export const manualText = (text) => String(text || '').split('\n')
+  .filter((l) => !/^[^\w]*(strikes?\s*[*_]*\s*:|at \d strikes?\b|look up module instructions\b)/i.test(l)).join('\n').trim();
+
+/**
+ * Did the bomb end? → { how: 'boom' | 'defused', why: what was said before it } or null. How the bot says that
+ * a bomb is defused isn't known yet (2027-01-02); "if / once / before the bomb is defused" in a rule is neither.
+ */
+export function bombOver(text) {
+  for (const line of String(text || '').replace(/[*_`]/g, '').split('\n')) {
+    const parts = line.trim().split(/(?<=[.!?])\s+/);
+    for (const [i, s] of parts.entries()) {
+      if (/\b(if|when|once|until|unless|before|after|would|will|to|can)\b.*\b(detonat|explod|blew|defus)/i.test(s)) continue;
+      const how = /\bbomb (?:has |just |was |is )?(?:been )?(?:detonated|exploded|blew up|blown up)\b/i.test(s) ? 'boom'
+        : /\bbomb (?:has |is |was |got )?(?:been |now )?(?:successfully |fully )?defused\b|\bdefused (?:the|this|your) bomb\b/i.test(s) ? 'defused' : null;
+      if (how) return { how, why: how === 'boom' ? parts.slice(0, i).join(' ') : '' };
+    }
+  }
+  return null;
 }
 
 const ALIASES = {
@@ -117,7 +153,7 @@ export async function readOffers(img, page = null, rest = null) {
   for (const [i, box] of offerBoxes(img).entries()) {
     if (i && rest) await rest();
     const offer = readOffer(columns(img, box));
-    if (offer) out.push({ name: page ? BOMB_NAMES[(page - 1) * PER_PAGE + i] || null : null, ...offer });
+    if (offer) out.push({ name: page ? BOMB_NAMES[(page - 1) * PER_PAGE + i] || null : null, ...offer, box });
   }
   return out;
 }

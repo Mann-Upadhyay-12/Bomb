@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Bomb Defusal Discord Helper
 // @namespace    http://tampermonkey.net/
-// @version      1.0
+// @version      1.1
 // @description  Brings the bomb bot's messages from Discord to the Bomb website (bomb-tan-one.vercel.app): level, timer, module pictures and manuals. The answers show under each module in Discord.
 // @match        https://discord.com/*
 // @match        https://ptb.discord.com/*
@@ -28,8 +28,14 @@
  *  - bomb-choices.webp   the three bombs on each page go to the website, with their times and modules
  *  - "You chose Beta."   that bomb's level opens on the website, its time waits in the timer
  *  - bomb.webp           the timer starts, counted from when Discord got the picture, and the modules are filled
+ *                        later pictures of it mark what is solved
  *  - module.webp / .gif  the picture goes to its module (#1, #2 …); the answer comes back under it
- *  - manuals             anything else of the bot's that names a module: text and pictures go to that module
+ *  - manuals             "On the subject of …" and *-manual.webp: text and pictures go to that module
+ *  - "Bomb detonated"    the timer on the website stops
+ *
+ * v1.1: you press a button of a module's message (Maze #1's "Enter Movements"): that module's answer is copied,
+ *       never another one's, and the website shows that module. The bar under the bomb says which manuals are
+ *       still needed. Both players can run it: in a room, one picture is used once.
  *
  * Something not picked up? Tampermonkey's menu → "Copy the log of this bomb", and send that.
  */
@@ -39,7 +45,7 @@
 
   const SITE_HOST = 'bomb-tan-one.vercel.app';
   const SITE_URL = 'https://' + SITE_HOST + '/#play=bomb';
-  const JOB = 'bombJob', ACK = 'bombAck', DONE = 'bombDone', CARDS = 'bombCards', COPY = 'bombCopy', SEEN = 'bombSeen';
+  const JOB = 'bombJob', ACK = 'bombAck', DONE = 'bombDone', CARDS = 'bombCards', COPY = 'bombCopy', STATUS = 'bombStatus', SEEN = 'bombSeen';
   const JOB_MAX_AGE_MS = 45000;  // for a Bomb tab to take a message: a newly opened one first has to load (about 4 MB)
   const DONE_MS = 40000;         // for the page to be done with it, once it is taken
 
@@ -77,7 +83,7 @@
       if (!job || !mine() || job.id === lastJob || Date.now() - job.at > JOB_MAX_AGE_MS || !ready()) return;
       lastJob = job.id;
       GM_setValue(ACK, job.id);
-      const files = job.files.map(f => ({ name: f.name, mime: f.mime, buf: Uint8Array.from(atob(f.data), c => c.charCodeAt(0)).buffer }));
+      const files = job.files.map(f => ({ id: f.id, name: f.name, mime: f.mime, buf: Uint8Array.from(atob(f.data), c => c.charCodeAt(0)).buffer }));
       const msg = { ...job, source: 'bomb-ext', type: 'job', files };
       // Firefox: the page can only read objects cloned into it
       page.postMessage(typeof cloneInto === 'function' ? cloneInto(msg, page) : msg, '*');
@@ -89,6 +95,7 @@
       const plain = JSON.parse(JSON.stringify(d));
       if (d.type === 'done') GM_setValue(DONE, plain);
       if (d.type === 'cards') GM_setValue(CARDS, { n: plain.n, cards: plain.cards });
+      if (d.type === 'status') GM_setValue(STATUS, plain);
       if (d.type === 'copy') GM_setValue(COPY, { at: Date.now(), text: plain.text, card: plain.card });
     });
     GM_addValueChangeListener(JOB, (_key, _old, job) => take(job));
@@ -183,7 +190,7 @@
     if (!same) bar.copy = '';
     show(mid, {
       answer: c.a, bad: !!c.error, copied: same && bar.view.copied,
-      note: c.busy ? 'reading…' : c.error || (c.hint ? c.hint.toLowerCase() : c.a ? '' : 'no answer yet: see the site'),
+      note: c.busy ? 'reading…' : c.error || [c.solved && '✓ solved', c.hint ? c.hint.toLowerCase() : c.a || c.solved ? '' : 'no answer yet: see the site'].filter(Boolean).join(' · '),
       button: c.a ? (same && bar.view.copied ? bar.view.button : ['Copy', () => copyText(mid, bar.copy || c.copy || c.a)]) : null
     });
   }
@@ -191,14 +198,24 @@
   GM_addValueChangeListener(CARDS, (_key, _old, v) => gotCards(v));
   // the website would have copied this answer itself (its COPY ON DECODE), but you are here
   let lateCopy = null; // came before the bar knew its module
+  let inHand = '';     // the module whose button was pressed last: only its answers are copied
   function takeCopy(c) {
-    if (!c || Date.now() - c.at > 5000 || document.hidden) return;
+    if (!c || Date.now() - c.at > 5000 || document.hidden || (inHand && c.card !== inHand)) return;
     lateCopy = c;
     for (const [mid, bar] of bars) {
       if (bar.live && bar.card === c.card) { lateCopy = null; bar.copy = c.text; copyText(mid, c.text); return; }
     }
   }
   GM_addValueChangeListener(COPY, (_key, _old, c) => takeCopy(c));
+
+  // what the bomb still needs, and how much of it is solved: under the bomb's own message
+  let status = null;
+  function drawStatus() {
+    const bar = status && bars.get(status.bomb);
+    if (!bar || bar.view.old || bar.base == null) return;
+    show(status.bomb, { note: [bar.base, status.best, status.done ? status.done + ' of ' + status.total + ' solved' : '', status.needs.length ? 'still needed: ' + status.needs.join(', ') : ''].filter(Boolean).join(' · ') });
+  }
+  GM_addValueChangeListener(STATUS, (_key, _old, v) => { if (v && v.needs) { status = v; drawStatus(); } });
 
   // ===========================================================================
   //  The trip to the website, one message at a time
@@ -211,6 +228,7 @@
   GM_addValueChangeListener(DONE, (_key, _old, d) => { if (d) onDone(d); });
 
   function askSite(job) {
+    const light = job.kind === 'open'; // only worth it when a Bomb tab is there already
     return new Promise((resolve, reject) => {
       const id = Date.now() + '-' + Math.random().toString(36).slice(2);
       const finish = (fn, value) => {
@@ -219,9 +237,9 @@
         GM_deleteValue(JOB);
         fn(value);
       };
-      const noTab = setTimeout(openSiteOnce, 900); // nobody took it: no Bomb tab is open
+      const noTab = light ? 0 : setTimeout(openSiteOnce, 1600); // nobody took it: no Bomb tab is open (a hidden one that just loaded needs a second)
       const giveUp = (ms, why) => setTimeout(() => finish(reject, new Error(why)), ms);
-      let limit = giveUp(JOB_MAX_AGE_MS, 'no Bomb tab took this. Allow Tampermonkey on ' + SITE_HOST + ' in your browser\'s extension settings, then reload the Bomb tab');
+      let limit = giveUp(light ? 2000 : JOB_MAX_AGE_MS, 'no Bomb tab took this. Allow Tampermonkey on ' + SITE_HOST + ' in your browser\'s extension settings, then reload the Bomb tab');
       onAck = got => {
         if (got !== id) return;
         clearTimeout(noTab); clearTimeout(limit);
@@ -260,7 +278,7 @@
     let s = '';
     for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000));
     const ext = pic.name.split('.').pop();
-    return { name: pic.name, mime: blob.type || 'image/' + ext, data: btoa(s) };
+    return { id: pic.id, name: pic.name, mime: blob.type || 'image/' + ext, data: btoa(s) };
   }
 
   let queue = Promise.resolve();
@@ -312,13 +330,18 @@
   }
   /** Did a bot write it? (Messages in a row by one author carry the name only on the first.) */
   function fromBot(li) {
-    for (let n = li; n; n = n.previousElementSibling) if (n.querySelector('[id^="message-username-"]')) return !!n.querySelector('[class*="botTag"]');
+    // (a reply shows who it answers above it, with that one's own tag)
+    const own = (n, what) => [...n.querySelectorAll(what)].some(el => !el.closest('[id^="message-reply-context-"], [class*="repliedMessage"]'));
+    for (let n = li; n; n = n.previousElementSibling) if (own(n, '[id^="message-username-"]')) return own(n, '[class*="botTag"]');
     return false;
   }
   // times count down in the text ("in 39 seconds"): the same message otherwise
   const sameWords = t => t.replace(/\b(in )?\d+ (seconds?|minutes?|hours?)( ago)?/gi, '').replace(/\s+/g, ' ');
 
   const lastWords = new Map(); // message id → its words as last looked at
+  let lastBomb = 0n;           // the newest message with a bomb.webp: what came before it is about an earlier bomb
+  const endWords = t => /\bbomb\b[^.!?\n]{0,30}\b(detonated|exploded|blew up|defused)\b|\bdefused\b[^.!?\n]{0,15}\bbomb\b/i.test(t) && !/on the subject of/i.test(t);
+  const kindOf = p => /^bomb-choices/.test(p.name) ? 'choices' : /^bomb\./.test(p.name) ? 'bomb' : /^module\./.test(p.name) ? 'module' : 'manual';
 
   function scan() {
     for (const li of document.querySelectorAll('li[id^="chat-messages-"]')) {
@@ -330,17 +353,18 @@
 
   function look(li, channel, mid) {
     const pics = picturesIn(li), age = Date.now() - timeOf(mid);
-    const kindOf = p => /^bomb-choices/.test(p.name) ? 'choices' : /^bomb\./.test(p.name) ? 'bomb' : /^module\./.test(p.name) ? 'module' : 'manual';
     const fresh = p => !handled(p.id) && Date.now() - timeOf(p.id) < (kindOf(p) === 'bomb' ? BOMB_MAX_AGE_MS : MAX_AGE_MS);
     const sure = pics.find(p => kindOf(p) !== 'manual' && fresh(p));
     for (const p of pics) if (kindOf(p) !== 'manual' && timeOf(p.id) > (bombChannels.get(channel) || 0)) bombChannels.set(channel, timeOf(p.id));
     const inBomb = Date.now() - (bombChannels.get(channel) || 0) < BOMB_CHANNEL_MS;
+    if (pics.some(p => kindOf(p) === 'bomb') && BigInt(mid) > lastBomb) lastBomb = BigInt(mid);
     if (!inBomb) return;
     // a message with nothing new in it
     const news = pics.filter(fresh), raw = ['message-content-', 'message-accessories-'].map(p => (document.getElementById(p + mid) || {}).textContent || '').join(' ');
-    if (!news.length && (lastWords.get(mid) === raw || (age > MAX_AGE_MS && !lastWords.has(mid)))) return;
     const before = lastWords.get(mid);
+    if (!news.length && before === raw) return;
     lastWords.set(mid, raw);
+    if (!news.length && age > MAX_AGE_MS && before === undefined) return; // (remembered: an edit of it is news)
     if (!sure && !fromBot(li)) return;
 
     const text = wordsOf(mid);
@@ -349,7 +373,7 @@
     const alt = (news.find(p => p.alt) || {}).alt || '';
     // "in 6 minutes" as one of Discord's own countdowns: it says what is left now, not the whole time
     const ticking = [...li.querySelectorAll('[id^="message-"] :is([class*="timestamp"], [role="note"])')].some(e => /\bin \d+ (second|minute)/i.test(e.textContent));
-    const job = { key: mid, text, title, alt, ticking, posted: timeOf(mid), seen: Date.now() };
+    const job = { key: mid, text, title, alt, ticking, edited: before !== undefined, posted: timeOf(mid), seen: Date.now() };
     const wordsNew = before === undefined || sameWords(before) !== sameWords(raw);
     if (news.length || wordsNew) note({ message: mid, pictures: news.map(p => p.name), alt, title, text: text.slice(0, 1500) });
 
@@ -364,31 +388,40 @@
       send(kindOf(sure), mid, job, [sure]);
       return;
     }
+    // how the bomb ended: a new message, or one of this bomb's that now says so
+    if (endWords(text) && !handled('over' + mid) && (before === undefined || (lastBomb && BigInt(mid) >= lastBomb))) {
+      handle('over' + mid);
+      news.forEach(p => handle(p.id));
+      send('over', mid, job, news);
+      return;
+    }
     // an open module's words changed without a new picture (Laundry's next load)
     if (!news.length && wordsNew && before !== undefined && pics.some(p => kindOf(p) === 'module')) { send('module', mid, job, []); return; }
     if (!news.length && pics.some(p => kindOf(p) !== 'manual')) return;
     // the bot's other messages: the website takes them when they name a module (a manual), or the serial
-    if (!news.length && (!wordsNew || text.length < 30)) return;
+    if (!news.length && (!wordsNew || age > MAX_AGE_MS || (text.length < 30 && !/serial/i.test(text)))) return;
     news.forEach(p => handle(p.id));
     send('manual', mid, job, news);
   }
 
-  const TITLES = { choices: 'Bombs', chose: 'Chosen', bomb: 'Bomb', manual: 'Manual' };
+  const TITLES = { choices: 'Bombs', chose: 'Chosen', bomb: 'Bomb', over: 'Bomb', manual: 'Manual' };
   let bombKey = ''; // the bomb the live bars belong to
   const putAway = (which) => bars.forEach((b, id) => { if (b.live && which(b, id)) { b.live = false; show(id, { old: true, button: null, copied: false }); } });
-  async function send(kind, mid, job, pics) {
-    if ((kind === 'choices' || kind === 'bomb') && bombKey !== mid) { putAway(() => true); bombKey = mid; }
+  /** pressed: a button of this message was pressed, so its answer is copied too. */
+  async function send(kind, mid, job, pics, pressed = false) {
+    if ((kind === 'choices' || kind === 'bomb') && bombKey !== mid) { putAway(() => true); bars.forEach(b => { b.card = null; }); bombKey = mid; inHand = ''; status = null; }
+    if (kind === 'module') inHand = '';
     const quiet = kind === 'manual'; // most of the bot's messages are no manual: nothing is said unless it was one
     const title = kind === 'module' ? (job.alt || job.title || 'Module').replace(/[`*_]/g, '').replace(/^[^\w]+/, '').replace(/\s*Module\s*$/i, '') : TITLES[kind];
     if (!quiet) {
       const bar = show(mid, { title, answer: '', note: kind === 'module' ? 'reading…' : 'sending to the site…', bad: false, old: false, copied: false, button: null });
       bar.live = false;
     }
-    const again = () => send(kind, mid, job, pics);
+    const again = () => send(kind, mid, { ...job, again: true }, pics, pressed);
     try {
       const res = await deliver({ ...job, kind }, pics);
       note({ message: mid, kind, result: { ok: res.ok, note: res.note, error: res.error, card: res.card } });
-      if (!res.ok) { if (!quiet || pics.length) show(mid, { title, note: res.error, bad: true, button: pics.length ? ['Send again', again] : null }); return; }
+      if (!res.ok) { if (!quiet || pics.length || res.manual) show(mid, { title, note: res.error, bad: true, button: pics.length ? ['Send again', again] : null }); return; }
       if (kind === 'module' && res.card) {
         // an earlier message about the same module keeps its last answer, greyed
         putAway((b, id) => id !== mid && b.card === res.card);
@@ -397,17 +430,52 @@
         bar.card = res.card; bar.live = true; bar.copy = '';
         gotCards(res);
         drawCard(mid, bar);
-        takeCopy(lateCopy);
+        if (pressed) press(mid, bar); else takeCopy(lateCopy);
         return;
       }
       if (kind === 'module') { const bar = bars.get(mid); if (bar) { bar.el.remove(); bars.delete(mid); } return; } // nothing to solve (Breaker, The Eye …)
-      if (!quiet || res.note) show(mid, { title, note: res.note || 'done', bad: false, button: null });
+      if (kind === 'bomb' || kind === 'choices') {
+        const bar = bars.get(mid);
+        if (bar) bar.base = res.note || (res.again && bar.base) || '';
+      }
+      if (!quiet || res.note) show(mid, { title: quiet && /^serial /.test(res.note) ? 'Bomb Info' : title, note: res.note || (kind === 'bomb' && (bars.get(mid) || {}).base) || 'done', bad: false, button: null });
+      if (kind === 'bomb' || kind === 'choices') drawStatus();
     } catch (err) {
       console.error('[Bomb helper]', err);
       note({ message: mid, kind, result: err.message });
       if (!quiet || pics.length) show(mid, { title, note: err.message, bad: true, button: ['Send again', again] });
     }
   }
+
+  // ===========================================================================
+  //  You press a button of a module's message ("Enter Movements" of Maze #1)
+  // ===========================================================================
+  /** That module is the one in hand: its answer is copied now, or as soon as the website has it. */
+  function press(mid, bar) {
+    inHand = bar.card;
+    const c = cards[bar.card];
+    if (c && c.a && !c.busy) copyText(mid, bar.copy || c.copy || c.a);
+  }
+  // Only listened to: the press goes on to Discord as always.
+  document.addEventListener('click', event => {
+    const button = event.target instanceof Element && event.target.closest('button, [role="button"]');
+    const box = button && button.closest('[id^="message-accessories-"]'), li = box && box.closest('li[id^="chat-messages-"]');
+    const m = li && li.id.match(/(\d+)-(\d+)$/);
+    if (!m) return;
+    const mid = m[2], bar = bars.get(mid);
+    if (bar && bar.card) {
+      if (!bar.live) { putAway((b, id) => id !== mid && b.card === bar.card); bar.live = true; show(mid, { old: false }); drawCard(mid, bar); }
+      press(mid, bar);
+      deliver({ kind: 'open', card: bar.card, key: mid }, []).then(gotCards, () => {}); // the website shows it too
+      return;
+    }
+    // no bar: Discord was reloaded since, or the message is older. The website may have its answer
+    const pics = bar ? [] : picturesIn(li).filter(p => kindOf(p) === 'module');
+    if (!pics.length || BigInt(mid) < lastBomb || Date.now() - (bombChannels.get(m[1]) || 0) > BOMB_CHANNEL_MS) return;
+    const news = pics.filter(p => !handled(p.id)), head = box.querySelector('h1, h2, h3, [class*="embedTitle"]');
+    news.forEach(p => handle(p.id));
+    send('module', mid, { key: mid, text: wordsOf(mid), title: head ? head.textContent.trim() : '', alt: pics[0].alt, ticking: false, edited: false, posted: timeOf(mid), seen: Date.now() }, news, true);
+  }, true);
 
   // ===========================================================================
   //  Watch Discord's chat

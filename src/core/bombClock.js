@@ -71,8 +71,18 @@ export function setBombStrikes(n) {
   return true;
 }
 
-/** When the bomb's timer showed 8:00 (ms) — the needy modules' 30-second cycles count from here. */
-export const bombStartedAt = (clock) => (clock ? clock.at - (BOMB_START - clock.sec) * 1000 : null);
+// a practice bomb had 10 minutes (2027-01-02); a typed time over this is a typing mistake
+export const BOMB_MAX = 20 * 60;
+
+/**
+ * When the bomb's timer showed 8:00 (ms) — the needy modules' 30-second cycles count from here. A bomb of more
+ * than 8 minutes counts from when it was set instead (whole cycles earlier), not from 8:00 still to come.
+ */
+export const bombStartedAt = (clock) => {
+  if (!clock) return null;
+  const at = clock.at - (BOMB_START - clock.sec) * 1000;
+  return at > clock.at ? at - Math.ceil((at - clock.at) / 30000) * 30000 : at;
+};
 
 /**
  * "6:42" / "6.42" → 402. A phone's number keypad has no ":", so digits alone work too: the last two are

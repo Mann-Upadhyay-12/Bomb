@@ -37,16 +37,25 @@ export function manualOwners(text, open = '') {
   return strict.length ? strict : out;
 }
 
+/** Loads the text into this module, when it really is that module's manual. → did it? */
+export function giveManual(id, text) {
+  if (id === 'logic') {
+    const values = logicValues(text);
+    if (values) setSharedSetting(LOGIC_KEY, values);
+    return Boolean(values);
+  }
+  const cfg = manuals[id];
+  // (a stricter `sure` passes what `looks` might not: either will do)
+  if (!cfg || !cfg.looks || !(cfg.looks(text) || (cfg.sure && cfg.sure(text)))) return false;
+  const now = shownSharedSetting(cfg.key) ?? peekSharedSetting(cfg.key) ?? cfg.fallback;
+  setSharedSetting(cfg.key, cfg.merge ? cfg.merge(now || '', text) : text.trim());
+  return true;
+}
+
 /** Loads a manual into the module it belongs to. → its id, or null (nobody's, or not clear whose). */
 export function routeManual(text, open = '') {
   const owners = manualOwners(text, open);
-  if (owners.length !== 1) return null;
-  const [id] = owners;
-  if (id === 'logic') { setSharedSetting(LOGIC_KEY, logicValues(text)); return id; }
-  const cfg = manuals[id];
-  const now = shownSharedSetting(cfg.key) ?? peekSharedSetting(cfg.key) ?? cfg.fallback;
-  setSharedSetting(cfg.key, cfg.merge ? cfg.merge(now || '', text) : text.trim());
-  return id;
+  return owners.length === 1 && giveManual(owners[0], text) ? owners[0] : null;
 }
 
 // ── "✓ That's Hangman's manual: loaded there" (App shows it for a few seconds) ───────────────────
@@ -64,7 +73,8 @@ export const useManualNote = () => useSyncExternalStore((l) => { listeners.add(l
 /** App, once: getOpen() → the open module's id. → a function that stops it. */
 export function listenForManuals(getOpen) {
   const onPaste = (e) => {
-    if (e.defaultPrevented) return;
+    // (a message from Discord says whose manual it is: discord/discordBridge.js gives it to that module only)
+    if (e.defaultPrevented || e.fromDiscord) return;
     const t = airText(e);
     const id = t ? routeManual(t, getOpen()) : null;
     if (!id) return;

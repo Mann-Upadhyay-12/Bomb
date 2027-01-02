@@ -3,6 +3,7 @@ import { WIRE_COLORS, WIRE_SWATCH, SAMPLE_MANUAL, parseWiresManual, solveWires, 
 import { readWiresImage } from './wiresVision.js';
 import { useAppState } from '../../core/AppStateContext.jsx';
 import { useStrikes } from '../../core/bombClock.js';
+import { useMissing } from '../../core/missing.js';
 import { stepRing } from '../../core/strikeRules.js';
 import { useClipboard } from '../../core/useClipboard.js';
 import { useAnswerGate } from '../../core/useAnswerGate.js';
@@ -48,6 +49,7 @@ export function WiresModule({ isActive = true }) {
   const countFacts = wiresCountFacts(parsed);
   const moduleCounts = wiresCounts(typedCounts, fromLevel);
   const r = solveWires(parsed, wires, serial, moduleCounts);
+  useMissing(!counts.length && 'manual', !serial && counts.some(n => parsed.sections[n].some(rule => rule.clauses.some(c => c.serial))) && 'serial');
   const strikes = useStrikes();
   const unread = wires.map((w, i) => (w ? 0 : i + 1)).filter(Boolean);
   const cutIdx = r.cut >= 0 && !unread.length ? stepRing(r.cut, strikes, wires.length) : -1; // each strike: one wire further right

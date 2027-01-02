@@ -134,9 +134,10 @@ function toFile(image, name) {
 
 /**
  * A board picture landed on a module (info: pictureCheck.js inspectPicture's). → a line for the
- * module's picture box (what happened), or '' when nothing could be done with it.
+ * module's picture box (what happened), or '' when nothing could be done with it. key: the picture's id in
+ * Discord, when it came from there: each card's picture then has the same id on every teammate's page.
  */
-export async function takeBoardPicture(info, { levelDone = false } = {}) {
+export async function takeBoardPicture(info, { levelDone = false, key = '' } = {}) {
   const { titles, timer, red, data, strikes = null } = info;
   const names = titles.map((t) => t.name).filter(isSolvable);
   if (!names.length) return 'That’s a picture of the whole bomb, but none of its modules has a solver here.';
@@ -163,6 +164,7 @@ export async function takeBoardPicture(info, { levelDone = false } = {}) {
       continue;
     }
     const file = await toFile(c.image, `board-${id}-${c.index + 1}.png`);
+    if (file && key) file.roomId = `${key}-${id}-${c.index}`;
     if (file) out.push({ id, index: c.index, file });
   }
   offerCards(out);

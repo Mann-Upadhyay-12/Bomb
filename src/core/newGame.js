@@ -25,6 +25,8 @@ export const GAME_SAVED = [
   ['bombvision_wires_manual', 'Wires manual'],
   ['bombvision_memory_manual', 'Memory manual'],
   ['bombvision_echo_pairs', 'Echo word list'],
+  ['bombvision_morse_words', 'Morse word list'],
+  ['bombvision_live_bomb', ''],
 ];
 
 /** In memory only (a reload clears them anyway). */
@@ -34,6 +36,8 @@ export const GAME_MEMORY = [
   ['batteries_timer_sync', ''],
   ['laundry_manual', 'Laundry manual'],
   ['button-facts', ''],
+  ['bomb_solved', ''],
+  ['bomb_end', ''],
 ];
 
 /** What the New game button says it clears. */

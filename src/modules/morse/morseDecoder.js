@@ -10,6 +10,8 @@ export const MORSE_TABLE = {
   '...---...': 'SOS'
 };
 
+// An old game's list. The list changes every game (the manual of 2027-01-02 has Boxes 3.522, this one
+// 3.535), so the page never answers by it: only the tests and the Conso build use it, as an example.
 export const MORSE_FREQUENCIES = {
   SHELL: '3.505 MHz',
   HALLS: '3.515 MHz',
@@ -28,6 +30,27 @@ export const MORSE_FREQUENCIES = {
   VECTOR: '3.595 MHz',
   BEATS: '3.600 MHz'
 };
+
+const COLOUR_WORDS = new Set(['RED', 'ORANGE', 'YELLOW', 'GREEN', 'BLUE', 'PURPLE', 'VIOLET', 'WHITE', 'BLACK']);
+
+/**
+ * This game's manual ("Boxes 3.522 / Brick 3.575 …") → { BOXES: '3.522', … }, {} when it isn't one (fewer
+ * than three words). A line about strikes ("Add 0.001 to the frequency") is no word, and a list of colours
+ * is another module's.
+ */
+export function parseMorseWords(text) {
+  const out = {};
+  for (const m of String(text || '').replace(/[*_`~]/g, '').matchAll(/(?:^|[^A-Za-z])([A-Za-z]{3,10})[^\S\n]*[-–—:=→|>]*[^\S\n]*([1-9]\.\d{3})(?!\d)/g)) out[m[1].toUpperCase()] = m[2];
+  const words = Object.keys(out);
+  return words.length < 3 || words.filter((w) => COLOUR_WORDS.has(w)).length > words.length / 2 ? {} : out;
+}
+
+/** The list's only word one letter away from `word` (a flash misread), or ''. A hint, never an answer. */
+export function nearMorseWord(word, table) {
+  const w = String(word || '').toUpperCase();
+  const near = Object.keys(table).filter((t) => t.length === w.length && [...t].filter((c, i) => c !== w[i]).length === 1);
+  return near.length === 1 ? near[0] : '';
+}
 
 // Split durations into a short and a long group (1-D Otsu on a log scale, so a single odd
 // value can't claim a group of its own). Returns null when there is no clear second group.
@@ -82,8 +105,9 @@ export function morseTiming(rle) {
 
 /**
  * swap: true for a red light, where long and short flashes are swapped (a short flash is a dash).
+ * table: word → frequency, from the manual; {} while there is none (then there is no frequency).
  */
-export function decodeMorseRLE(rle, { swap = false } = {}) {
+export function decodeMorseRLE(rle, { swap = false, table = MORSE_FREQUENCIES } = {}) {
   const timing = morseTiming(rle);
   if (!timing) return { letters: [], unit: 100 };
   const { unit, dashAt, letterAt, wordAt } = timing;
@@ -119,16 +143,16 @@ export function decodeMorseRLE(rle, { swap = false } = {}) {
   const rawWord = letters.map(l => l.char).join('').trim();
   const cleanWord = rawWord.replace(/[^A-Z]/g, '');
   let word = rawWord;
-  let frequency = MORSE_FREQUENCIES[cleanWord] || '';
+  let frequency = table[cleanWord] || '';
 
   // The transmitter GIF loops, so the capture can begin mid-word
   // (e.g. "LLSHE" for SHELL). Try every rotation against the known words.
   if (!frequency && cleanWord.length > 1) {
     for (let i = 1; i < cleanWord.length; i++) {
       const rotated = cleanWord.slice(i) + cleanWord.slice(0, i);
-      if (MORSE_FREQUENCIES[rotated]) {
+      if (table[rotated]) {
         word = rotated;
-        frequency = MORSE_FREQUENCIES[rotated];
+        frequency = table[rotated];
         break;
       }
     }
@@ -147,10 +171,10 @@ export function decodeMorseRLE(rle, { swap = false } = {}) {
  * opts.swap flips the base: forward / backward swapped, and "swapped" back to normal.
  */
 export function decodeMorseBothWays(rle, opts = {}) {
-  const swap = Boolean(opts.swap);
+  const swap = Boolean(opts.swap), { table } = opts;
   return {
-    forward: decodeMorseRLE(rle, { swap }),
-    backward: decodeMorseRLE([...rle].reverse(), { swap }),
-    swapped: decodeMorseRLE(rle, { swap: !swap })
+    forward: decodeMorseRLE(rle, { swap, table }),
+    backward: decodeMorseRLE([...rle].reverse(), { swap, table }),
+    swapped: decodeMorseRLE(rle, { swap: !swap, table })
   };
 }

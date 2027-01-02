@@ -12,6 +12,7 @@ import { readButtonImage } from './buttonVision.js';
 import { useAppState } from '../../core/AppStateContext.jsx';
 import { usePictureQueue } from '../../core/usePictureQueue.js';
 import { useStrikes } from '../../core/bombClock.js';
+import { useMissing } from '../../core/missing.js';
 import { useToast } from '../../core/ToastContext.jsx';
 import { useClipboard } from '../../core/useClipboard.js';
 import { useAnswerGate } from '../../core/useAnswerGate.js';
@@ -69,6 +70,7 @@ export function ButtonModule({ isActive = true }) {
   const { rules, facts: pastedFacts } = parseChecklist(checklist);
   const vocab = labelVocab(rules);
   const unknownRules = rules.filter(r => r.clauses.some(c => c.unknown));
+  useMissing(!rules.length && 'checklist', !serial && rules.some(r => r.clauses.some(c => c.kind === 'serial')) && 'serial');
 
   const num = (v) => (v === '' || v === null || v === undefined ? NaN : Number(v));
   let total = num(facts.total);

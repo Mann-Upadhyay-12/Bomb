@@ -16,7 +16,7 @@ function ColouredFormula({ expr, greek, vars }) {
 }
 
 export function LogicWorking({
-  vars = { P: true, Q: true, R: false, S: true, T: true },
+  vars = {}, // P–T: true, false, or not there while the manual isn't in
   stages = ['', '', '', '', ''],
   results = [null, null, null, null, null],
   onVarToggle = () => {},
@@ -34,7 +34,7 @@ export function LogicWorking({
       {/* Variable Truth Values */}
       <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
         <span className="search-config-label">BOOLEAN VARIABLES:</span>
-        {Object.keys(vars).map(k => {
+        {['P', 'Q', 'R', 'S', 'T'].map(k => {
           const val = vars[k];
           return (
             <button
@@ -43,12 +43,12 @@ export function LogicWorking({
               className="bg-btn"
               onClick={() => onVarToggle(k)}
               style={{
-                borderColor: val ? 'var(--select-green)' : '#EF5350',
-                color: val ? '#68D391' : '#EF5350',
+                borderColor: val === undefined ? 'var(--line)' : val ? 'var(--select-green)' : '#EF5350',
+                color: val === undefined ? 'var(--ink-soft)' : val ? '#68D391' : '#EF5350',
                 fontWeight: 700
               }}
             >
-              {k} = {val ? 'T' : 'F'}
+              {k} = {val === undefined ? '?' : val ? 'T' : 'F'}
             </button>
           );
         })}

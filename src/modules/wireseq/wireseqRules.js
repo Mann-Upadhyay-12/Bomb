@@ -1,5 +1,5 @@
-// The universal Wire Sequences table (image manual, 2026-11-22), written out in the old text format
-// so a pasted text manual still parses the same way.
+// An old game's Wire Sequences table (image manual, 2026-11-22), in the text format a pasted manual has.
+// The table changes every game, so it is only used when the player asks for it.
 import { discordPlain } from '../../utils/discordText.js';
 export const WS_DEFAULT_MANUAL = `Red
 * first red occurrence: cut if connected to A, B or C.
@@ -67,6 +67,24 @@ export function wsSolveAll(stages, rules, swapped = false) {
     if (!rule) return { i, w, n, state: 'norule' };
     return { i, w, n, state: rule.has(w.d) !== swapped ? 'cut' : 'skip' };
   }));
+}
+
+/**
+ * What stage `idx` still needs before its answer can be given, as a line to show, or ''. The occurrences
+ * are counted over the stages before it, so one that wasn't read makes every later answer a guess.
+ */
+export function wsNeeds(stages, rules, idx, solved) {
+  const at = stages[idx], read = (st) => st.some((w) => w.c);
+  if (!Object.keys(rules).length) return 'PASTE THE WIRE SEQUENCES MANUAL PICTURE';
+  if (!at.some((w) => w.c || w.d)) return `PASTE THE STAGE ${idx + 1} PICTURE`;
+  const gap = stages.slice(0, idx).findIndex((st) => !read(st));
+  if (gap >= 0) return `NEED: STAGE ${gap + 1} (ITS WIRES COUNT TOO)`;
+  for (let s = 0; s <= idx; s++) {
+    const half = stages[s].findIndex((w) => (s < idx ? !w.c && w.d : Boolean(w.c) !== Boolean(w.d)));
+    if (half >= 0) return `NEED: ${stages[s][half].c ? 'WHERE' : 'THE COLOUR OF'} WIRE ${half + 1}${stages[s][half].c ? ' GOES' : ''}${s < idx ? ` ON STAGE ${s + 1}` : ''}`;
+  }
+  const none = solved[idx].find((r) => r.state === 'norule');
+  return none ? `THE MANUAL HAS NO RULE FOR ${none.w.c.toUpperCase()} WIRE #${none.n}` : '';
 }
 
 /** Wires of each colour seen in stages before `stageIdx` (0-based). */

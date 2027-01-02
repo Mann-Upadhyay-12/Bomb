@@ -10,6 +10,7 @@ import { useClipboard } from '../../core/useClipboard.js';
 import { useAnswerGate } from '../../core/useAnswerGate.js';
 import { usePictureQueue } from '../../core/usePictureQueue.js';
 import { Dropzone, ManualPasteBox } from '../../core/Dropzone.jsx';
+import { useMissing } from '../../core/missing.js';
 import { manualBoxPaste, useAirText } from '../../core/airPaste.js';
 import { ModuleLayout } from '../../core/components/ModuleLayout.jsx';
 import { ModuleInput } from '../../core/components/ModuleInput.jsx';
@@ -91,6 +92,7 @@ export function LaundryModule({ isActive = true }) {
   }, [checkAt]);
 
   const res = solveLaundry(manual, counts, serial);
+  useMissing(!Object.keys(manual.formulas).length && 'manual', (res.missing || []).includes('serial') && 'serial');
   // presses from what the tiles show; without a picture, from the first symbols. Load 1 always starts
   // there (30°C, High heat, 150°C, Bleach) and a press steps to the next symbol in the sheet's order —
   // both confirmed by players (Discord walkthrough, 40°C / Low heat / Iron / Non-chlorine bleach = 1, 4, 2, 11 presses)

@@ -7,6 +7,7 @@ import { ModuleTrie } from './moduleSearch.js';
 export { MODULE_REGISTRY } from './moduleRegistry.js';
 import { MODULE_REGISTRY } from './moduleRegistry.js';
 import { useSetting, shownModules } from './settings.js';
+import { useSolved } from './bombProgress.js';
 
 // Memoised: re-renders when the module, level or picker settings change, not with the sidebar or Settings
 export const ModeRouter = React.memo(function ModeRouter({
@@ -21,6 +22,8 @@ export const ModeRouter = React.memo(function ModeRouter({
   const [hiddenValue] = useSetting('hiddenModules'); // Settings → modules in the picker (levels show theirs regardless)
   const [autoCollapse] = useSetting('autoCollapsePicker');
   const activeMode = currentMode || appMode;
+  const solved = useSolved(); // green on the bomb's picture (from Discord)
+  const isSolved = (tab) => Boolean(tab.cards && tab.cards.every((c) => solved.has(`${tab.id}:${c}`)));
 
   const [findQuery, setFindQuery] = useState('');
   const [showAllTabs, setShowAllTabs] = useState(false);
@@ -74,7 +77,8 @@ export const ModeRouter = React.memo(function ModeRouter({
           id: reg ? reg.id : `unimplemented-${modName}`,
           label: displayLabel,
           isImplemented: Boolean(reg),
-          name: modName
+          name: modName,
+          cards: grouped ? Array.from({ length: counts[modName] }, (_, i) => i) : [count - 1] // its copies on the bomb
         };
       }).filter(Boolean);
     }
@@ -205,7 +209,7 @@ export const ModeRouter = React.memo(function ModeRouter({
         }}
       >
         {renderedTabs.map(tab => (
-          <option key={tab.key} value={tab.key} disabled={!tab.isImplemented}>{tab.label}</option>
+          <option key={tab.key} value={tab.key} disabled={!tab.isImplemented}>{isSolved(tab) ? '✓ ' : ''}{tab.label}</option>
         ))}
       </select>
       {showGrid && (
@@ -218,14 +222,14 @@ export const ModeRouter = React.memo(function ModeRouter({
             return (
               <button
                 key={tab.key}
-                className={`mode-btn-main ${isActive ? 'active' : ''} ${!tab.isImplemented ? 'unimplemented' : ''}`}
+                className={`mode-btn-main ${isActive ? 'active' : ''} ${!tab.isImplemented ? 'unimplemented' : ''} ${isSolved(tab) ? 'solved' : ''}`}
                 id={tab.id.startsWith('unimplemented') ? undefined : `tab-${tab.id}-${tab.slotIndex ?? 'main'}`}
                 type="button"
                 disabled={!tab.isImplemented}
                 onClick={() => selectTab(tab)}
-                title={!tab.isImplemented ? `${tab.name} is not implemented yet` : undefined}
+                title={!tab.isImplemented ? `${tab.name} is not implemented yet` : isSolved(tab) ? 'Solved on the bomb' : undefined}
               >
-                {tab.label}
+                {isSolved(tab) && '✓ '}{tab.label}
               </button>
             );
           })}

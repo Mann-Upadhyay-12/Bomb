@@ -7,7 +7,8 @@ import {
   wsSolveAll,
   wsCountsBefore,
   wsParseQuick,
-  wsReadImage
+  wsReadImage,
+  wsNeeds
 } from './wireseqRules.js';
 import { useCardState } from '../../core/room/useCardState.js';
 import { Dropzone } from '../../core/Dropzone.jsx';
@@ -20,6 +21,7 @@ import { useClipboard } from '../../core/useClipboard.js';
 import { useAnswerGate } from '../../core/useAnswerGate.js';
 import { useSharedSetting } from '../../core/sharedSetting.js';
 import { useNoteAnswer } from '../../core/room/useNoteAnswer.js';
+import { useMissing } from '../../core/missing.js';
 import { useInstance } from '../../core/InstanceContext.jsx';
 import { WireseqWorking } from './working.jsx';
 import { readWireManual, wireManualText, isWireManual } from './wireseqManual.js';
@@ -60,7 +62,7 @@ export function WireseqModule({ isActive = true }) {
   const [quickText, setQuickText] = useState('');
   const [status, setStatus] = useCardState('status', { text: '', ok: null });
   // The manual is the same for every copy of this module, so all windows share it
-  const [rulesText, setRulesText] = useSharedSetting('bombvision_wireseq_rules_v4', WS_DEFAULT_MANUAL);
+  const [rulesText, setRulesText] = useSharedSetting('bombvision_wireseq_rules_v4', '');
   const rules = React.useMemo(() => wsParseManual(rulesText), [rulesText]);
 
   const perStage = wsSolveAll(stages, rules, strikeFlips(useStrikes()));
@@ -68,8 +70,11 @@ export function WireseqModule({ isActive = true }) {
   const panel = stages[active];
   const panelNo = active + 1;
   const counts = wsCountsBefore(stages, active);
-  const filled = results.some(r => r.state !== 'empty');
-  const cuts = results.filter(r => r.state === 'cut').map(r => r.i + 1);
+  // what is missing for this stage's answer: the manual, a stage before it, a wire's end … Then none is given
+  const need = wsNeeds(stages, rules, active, perStage);
+  const filled = !need;
+  const cuts = need ? [] : results.filter(r => r.state === 'cut').map(r => r.i + 1);
+  useMissing(!Object.keys(rules).length && 'manual');
   const copyFormatted = cuts.length ? cuts.map(n => `Wire ${n}`).join(' ') : (filled ? 'NONE' : '');
 
   React.useEffect(() => {
@@ -254,7 +259,7 @@ export function WireseqModule({ isActive = true }) {
 
   const handleRestoreDefaultRules = () => {
     setRulesText(WS_DEFAULT_MANUAL);
-    showToast('RESTORED THE BUILT-IN WIRE TABLE ✓');
+    showToast('THE OLD GAME’S WIRE TABLE IS IN USE');
   };
 
   const handleClear = () => {
@@ -273,8 +278,9 @@ export function WireseqModule({ isActive = true }) {
   const summary = filled ? `S${panelNo}: ${cuts.length ? 'CUT ' + cuts.join(' ') : 'NONE'}` : '';
   React.useEffect(() => { if (inst && inst.report) inst.report(summary); }, [summary]);
   // (the built-in table is an old game's: an answer by it is likely wrong)
-  useNoteAnswer(summary, !filled ? (status.ok === false ? status.text : '')
-    : rulesText.trim() === WS_DEFAULT_MANUAL.trim() ? '⚠ by an old table: this game’s manual isn’t in yet' : '', copyFormatted);
+  const oldTable = rulesText.trim() === WS_DEFAULT_MANUAL.trim();
+  useNoteAnswer(summary, need ? (status.ok === false && !/MANUAL/.test(need) ? status.text : need)
+    : oldTable ? '⚠ by an old game’s table, not this one’s' : '', copyFormatted);
 
   const ruleCount = Object.keys(rules.red || {}).length + Object.keys(rules.blue || {}).length + Object.keys(rules.black || {}).length;
   const upto = wsCountsBefore(stages, active + 1); // occurrences up to and including this stage
@@ -301,7 +307,7 @@ export function WireseqModule({ isActive = true }) {
           {status.text && <div className={`wsq-note ${status.ok === false ? 'bad' : ''}`}>{status.text}</div>}
           <div className="wsq-strip">
             {perStage.map((rs, i) => {
-              const isFilled = rs.some(r => r.state !== 'empty');
+              const isFilled = !wsNeeds(stages, rules, i, perStage);
               const cutsHere = rs.filter(r => r.state === 'cut').map(r => r.i + 1);
               return (
                 <button key={i} type="button" className={`wsq-strip-card ${i === active ? 'on' : ''}`} onClick={() => goTo(i)}>
@@ -320,11 +326,12 @@ export function WireseqModule({ isActive = true }) {
             onClick={() => { if (copyFormatted) { copy(copyFormatted); showToast(`COPIED: ${copyFormatted}`); } }}>
             <div className="wsq-stamp-lbl">CUT THESE</div>
             <div className="wsq-stamp-main">
-              {!filled ? <span className="ph">— — —</span>
+              {!filled ? <span className="ph">{need}</span>
                 : cuts.length ? cuts.map(n => <span key={n} className="wsq-cut">Wire {n}</span>)
                 : <span className="ph">NONE TO CUT</span>}
             </div>
           </div>
+          {filled && oldTable && <div className="wsq-note bad">⚠ By the built-in table, which is an old game’s. Paste this game’s manual picture.</div>}
           <ReportButton />
 
           <div className="wsq-chips">
@@ -392,7 +399,7 @@ export function WireseqModule({ isActive = true }) {
             onChange={e => handleRulesChange(e.target.value)}
             onPaste={manualBoxPaste(inst && inst.multi ? inst.index : null)}
           />
-          <button type="button" className="bg-btn" onClick={handleRestoreDefaultRules}>🔄 Restore the built-in table</button>
+          <button type="button" className="bg-btn" onClick={handleRestoreDefaultRules}>Use the built-in table (an old game’s)</button>
         </details>
       )}
     </div>
