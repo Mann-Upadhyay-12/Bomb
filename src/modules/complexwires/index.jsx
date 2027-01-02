@@ -116,12 +116,14 @@ export function ComplexWiresModule({ isActive = true }) {
   // rule S goes by the serial: without one, EVEN / ODD is only what the button says
   const serialGuess = lastDigit === null ? wires.map((w, i) => (w.active && (rules[cwKey(w)] || 'D') === 'S' ? i + 1 : 0)).filter(Boolean) : [];
 
+  // nothing read or set yet: six plain white wires are no answer (with only the rules in, it said "cut all")
+  const unread = !thumbs.wires && wires.every(w => w.active && w.color === 'white' && !w.star && !w.led);
   const cuts = [];
   wires.forEach((w, i) => {
-    if (w.active && results[i].cut) cuts.push(i + 1);
+    if (!unread && w.active && results[i].cut) cuts.push(i + 1);
   });
 
-  const copyFormatted = cuts.length ? cuts.map(n => `Wire ${n}`).join(' ') : 'NONE';
+  const copyFormatted = unread ? '' : cuts.length ? cuts.map(n => `Wire ${n}`).join(' ') : 'NONE';
 
   React.useEffect(() => {
     const fresh = answerChanged(copyFormatted); // false when only isActive changed
@@ -279,7 +281,7 @@ export function ComplexWiresModule({ isActive = true }) {
           stats={stampStats}
           answers={cuts.length ? cuts.map(n => `Wire ${n}`) : []}
           copyValue={copyFormatted}
-          placeholder="NOTHING TO CUT"
+          placeholder={unread ? 'PASTE THE WIRES' : 'NOTHING TO CUT'}
         />
         </>
       }

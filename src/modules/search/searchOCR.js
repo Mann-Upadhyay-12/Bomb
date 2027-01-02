@@ -2,6 +2,7 @@
 // Balance, Button, Knobs): the shared worker pool and the Word Search cell readers
 
 import { computeOtsuThreshold } from '../../utils/otsu.js';
+import { canvasBlob } from '../../utils/canvasBlob.js';
 
 // ── Tesseract worker pool ──
 // Every OCR module asks ensureOCRWorker() for a worker. What it gets is a lightweight handle with
@@ -84,7 +85,9 @@ async function readWith(params, image, options, limitMs) {
     let changed = false;
     for (const k in params) if (slot.params[k] !== params[k]) { diff[k] = params[k]; changed = true; }
     if (changed) { await slot.w.setParameters(diff); Object.assign(slot.params, diff); }
-    return slot.w.recognize(image, options);
+    // (Tesseract would turn a canvas into a PNG itself, which takes a second in a hidden tab)
+    const isCanvas = typeof HTMLCanvasElement !== 'undefined' && image instanceof HTMLCanvasElement;
+    return slot.w.recognize(isCanvas && document.hidden ? await canvasBlob(image) : image, options);
   })();
   job.then(() => handOut(slot), () => handOut(slot));
   if (!limitMs) return job;

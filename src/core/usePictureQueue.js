@@ -5,6 +5,7 @@
 //   - every: false (a picture replaces the last one: Balance, The Button …): the newest is read, and an
 //     older one still being read no longer counts.
 import { useRef, useState } from 'react';
+import { later } from '../utils/later.js';
 
 export function pictureQueue({ every = false, onBusy = () => {} } = {}) {
   let tail = Promise.resolve(), n = 0, dropped = 0, waiting = 0;
@@ -16,7 +17,7 @@ export function pictureQueue({ every = false, onBusy = () => {} } = {}) {
       if (++waiting === 1) onBusy(true);
       const job = (every ? tail : Promise.resolve()).then(() => (wanted() ? read(wanted) : undefined));
       // (a moment in between: the next reading may go by what this one put on the screen)
-      tail = job.catch(() => {}).then(() => new Promise((r) => { setTimeout(r, 40); }));
+      tail = job.catch(() => {}).then(() => new Promise((r) => { later(r, 40); }));
       const over = () => { if (--waiting === 0) onBusy(false); };
       job.then(over, over);
       return job;

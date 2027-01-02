@@ -19,6 +19,7 @@ import { useToast } from '../../core/ToastContext.jsx';
 import { useClipboard } from '../../core/useClipboard.js';
 import { useAnswerGate } from '../../core/useAnswerGate.js';
 import { useSharedSetting } from '../../core/sharedSetting.js';
+import { useNoteAnswer } from '../../core/room/useNoteAnswer.js';
 import { useInstance } from '../../core/InstanceContext.jsx';
 import { WireseqWorking } from './working.jsx';
 import { readWireManual, wireManualText, isWireManual } from './wireseqManual.js';
@@ -271,6 +272,9 @@ export function WireseqModule({ isActive = true }) {
   // The group's card header shows this copy's answer
   const summary = filled ? `S${panelNo}: ${cuts.length ? 'CUT ' + cuts.join(' ') : 'NONE'}` : '';
   React.useEffect(() => { if (inst && inst.report) inst.report(summary); }, [summary]);
+  // (the built-in table is an old game's: an answer by it is likely wrong)
+  useNoteAnswer(summary, !filled ? (status.ok === false ? status.text : '')
+    : rulesText.trim() === WS_DEFAULT_MANUAL.trim() ? '⚠ by an old table: this game’s manual isn’t in yet' : '', copyFormatted);
 
   const ruleCount = Object.keys(rules.red || {}).length + Object.keys(rules.blue || {}).length + Object.keys(rules.black || {}).length;
   const upto = wsCountsBefore(stages, active + 1); // occurrences up to and including this stage

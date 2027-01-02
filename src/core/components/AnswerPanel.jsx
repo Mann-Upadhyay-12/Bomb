@@ -5,7 +5,7 @@ import { useInstance } from '../InstanceContext.jsx';
 import { useClip } from '../AppStateContext.jsx';
 import { useTouchScreen, tapWord } from '../../utils/touch.js';
 import { useRoomCardId } from '../room/RoomCard.jsx';
-import { noteAnswer } from '../room/roomBoard.js';
+import { useNoteAnswer } from '../room/useNoteAnswer.js';
 import { useCardUpdating } from '../room/roomCards.js';
 import { nameOf } from '../room/roomClient.js';
 import { TeamAnswer } from './TeamAnswer.jsx';
@@ -37,9 +37,7 @@ export function AnswerPanel({
 
   // In a room: the answers board lists this card's answer next to the teammates' (core/room/roomBoard.js)
   const card = useRoomCardId();
-  const panelId = React.useId();
-  React.useEffect(() => { noteAnswer(card, panelId, summary); }, [card, summary]);
-  React.useEffect(() => () => noteAnswer(card, panelId, null), [card]);
+  useNoteAnswer(summary, summary || typeof placeholder !== 'string' || !/[A-Z]/i.test(placeholder) ? '' : placeholder);
   // a teammate's new picture for this card is on its way or being read: the answer shown is about to
   // change, so it isn't shown (nor copied) until it has (room/roomCards.js)
   const updating = useCardUpdating(card ? card.module : '', card ? card.card : 0);

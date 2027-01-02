@@ -16,6 +16,7 @@ import { Dropzone, ManualPasteBox } from '../../core/Dropzone.jsx';
 import { ModuleLayout } from '../../core/components/ModuleLayout.jsx';
 import { ModuleInput } from '../../core/components/ModuleInput.jsx';
 import { WorkingPanel } from '../../core/components/WorkingPanel.jsx';
+import { useNoteAnswer } from '../../core/room/useNoteAnswer.js';
 import { SimonsWorking, SimonChip } from './working.jsx';
 
 const THUMB = 56;
@@ -112,6 +113,8 @@ export function SimonsModule({ isActive = true }) {
   // Tell the group box what this copy's answer is
   const summary = !counted.length ? '' : oddEven ? `EVEN ${evenStr} · ODD ${oddStr}` : pressStr;
   React.useEffect(() => { if (inst && inst.report) inst.report(summary); }, [summary]);
+  useNoteAnswer(ready ? summary : '', !table ? 'paste the Simon manual' : !hasSerial ? 'needs the serial'
+    : missing.length ? `⚠ stage ${missing.join(', ')} is missing` : '', copyFormatted);
 
   React.useEffect(() => {
     const fresh = answerChanged(copyFormatted); // false when only isActive changed

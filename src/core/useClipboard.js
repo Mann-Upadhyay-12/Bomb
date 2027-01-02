@@ -2,6 +2,7 @@ import { useAppState } from './AppStateContext.jsx';
 import { useToast } from './ToastContext.jsx';
 
 import { leftSinceLastAction } from './leftPage.js';
+import { copyInDiscord } from './discord/copyOut.js';
 
 export function useClipboard() {
   const { setClip } = useAppState();
@@ -19,6 +20,8 @@ export function useClipboard() {
     if (!text || text === '— — —') return;
     const formatted = formatClipboardText(text);
     if (!formatted) return;
+    // the picture came from Discord by itself (the userscript): the player is there, and it copies there
+    if (copyInDiscord(formatted)) { setClip({ text: formatted, ok: true }); return; }
     // the player went elsewhere after starting this: keep what they copied there
     if (leftSinceLastAction()) { setClip({ text: formatted, ok: false }); return; }
 

@@ -1,0 +1,423 @@
+// ==UserScript==
+// @name         Bomb Defusal Discord Helper
+// @namespace    http://tampermonkey.net/
+// @version      1.0
+// @description  Brings the bomb bot's messages from Discord to the Bomb website (bomb-tan-one.vercel.app): level, timer, module pictures and manuals. The answers show under each module in Discord.
+// @match        https://discord.com/*
+// @match        https://ptb.discord.com/*
+// @match        https://canary.discord.com/*
+// @match        https://bomb-tan-one.vercel.app/*
+// @noframes
+// @grant        GM_xmlhttpRequest
+// @grant        GM_getValue
+// @grant        GM_setValue
+// @grant        GM_deleteValue
+// @grant        GM_addValueChangeListener
+// @grant        GM_openInTab
+// @grant        GM_setClipboard
+// @grant        GM_registerMenuCommand
+// @grant        unsafeWindow
+// @connect      cdn.discordapp.com
+// @connect      media.discordapp.net
+// ==/UserScript==
+
+/*
+ * v1.0: the bomb's version of the Heist script (solver.js). It reads Discord's page and adds its own bar under a
+ * message; it never clicks or sends anything in Discord. All the solving is done by the website in another tab.
+ *
+ *  - bomb-choices.webp   the three bombs on each page go to the website, with their times and modules
+ *  - "You chose Beta."   that bomb's level opens on the website, its time waits in the timer
+ *  - bomb.webp           the timer starts, counted from when Discord got the picture, and the modules are filled
+ *  - module.webp / .gif  the picture goes to its module (#1, #2 …); the answer comes back under it
+ *  - manuals             anything else of the bot's that names a module: text and pictures go to that module
+ *
+ * Something not picked up? Tampermonkey's menu → "Copy the log of this bomb", and send that.
+ */
+
+(function () {
+  'use strict';
+
+  const SITE_HOST = 'bomb-tan-one.vercel.app';
+  const SITE_URL = 'https://' + SITE_HOST + '/#play=bomb';
+  const JOB = 'bombJob', ACK = 'bombAck', DONE = 'bombDone', CARDS = 'bombCards', COPY = 'bombCopy', SEEN = 'bombSeen';
+  const JOB_MAX_AGE_MS = 45000;  // for a Bomb tab to take a message: a newly opened one first has to load (about 4 MB)
+  const DONE_MS = 40000;         // for the page to be done with it, once it is taken
+
+  if (location.hostname === SITE_HOST) { runOnSite(); return; }
+
+  // ===========================================================================
+  //  Bomb website tab
+  // ===========================================================================
+  function runOnSite() {
+    const page = typeof unsafeWindow !== 'undefined' ? unsafeWindow : window;
+    const ready = () => document.documentElement.dataset.bombBridge === '1'; // the page says it can take messages
+    let lastJob = '';
+
+    // Several Bomb tabs open: one of them takes the messages (in a room, two would share every picture twice).
+    // The tab you look at last is the one.
+    let held = null, queued = null; // held: this tab is the one; queued: it waits for its turn
+    const mine = () => !navigator.locks || !!held;
+    function ask(steal) {
+      if (queued) queued.abort();
+      const turn = steal ? null : (queued = new AbortController());
+      let h = null;
+      const over = () => { if (held === h) held = null; if (queued === turn) queued = null; };
+      navigator.locks.request('bomb-discord', steal ? { steal } : { signal: turn.signal }, () => {
+        if (queued === turn) queued = null;
+        return ready() ? new Promise(drop => { h = held = { drop }; }) : undefined;
+      }).then(over, over);
+    }
+    function tend() {
+      if (!navigator.locks) return;
+      if (ready()) { if (!held && !queued) ask(false); } else if (held) held.drop(); // gone to the Heist page
+    }
+    window.addEventListener('focus', () => { if (navigator.locks && ready() && !held) ask(true); });
+
+    function take(job) {
+      if (!job || !mine() || job.id === lastJob || Date.now() - job.at > JOB_MAX_AGE_MS || !ready()) return;
+      lastJob = job.id;
+      GM_setValue(ACK, job.id);
+      const files = job.files.map(f => ({ name: f.name, mime: f.mime, buf: Uint8Array.from(atob(f.data), c => c.charCodeAt(0)).buffer }));
+      const msg = { ...job, source: 'bomb-ext', type: 'job', files };
+      // Firefox: the page can only read objects cloned into it
+      page.postMessage(typeof cloneInto === 'function' ? cloneInto(msg, page) : msg, '*');
+    }
+
+    window.addEventListener('message', event => {
+      const d = event.data;
+      if (!d || d.source !== 'bomb-app') return;
+      const plain = JSON.parse(JSON.stringify(d));
+      if (d.type === 'done') GM_setValue(DONE, plain);
+      if (d.type === 'cards') GM_setValue(CARDS, { n: plain.n, cards: plain.cards });
+      if (d.type === 'copy') GM_setValue(COPY, { at: Date.now(), text: plain.text, card: plain.card });
+    });
+    GM_addValueChangeListener(JOB, (_key, _old, job) => take(job));
+    // a tab opened for a waiting message (or switched to the bomb page) takes it as soon as it can
+    setInterval(() => { tend(); if (ready() && mine()) take(GM_getValue(JOB, null)); }, 250);
+    tend();
+  }
+
+  // ===========================================================================
+  //  The bar under a message
+  // ===========================================================================
+  const style = document.createElement('style');
+  style.textContent = `
+    .bomb-bar {
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+      box-sizing: border-box; width: fit-content; min-width: 220px; max-width: min(520px, 100%);
+      margin: 6px 0 4px; padding: 8px 12px; border: 1px solid #3f4147; border-radius: 6px; background: #1e1f22;
+      font-family: 'gg sans', 'Noto Sans', system-ui, sans-serif; font-size: 14px; line-height: 1.4; color: #dbdee1;
+    }
+    .bomb-bar-text { min-width: 0; overflow-wrap: anywhere; }
+    .bomb-bar-title { color: #b5bac1; font-weight: 600; margin-right: 6px; }
+    .bomb-bar-ans { color: #58a6ff; font-weight: 700; font-size: 16px; user-select: all; }
+    .bomb-bar-note { color: #b5bac1; }
+    .bomb-bar.bad .bomb-bar-note { color: #fa777c; }
+    .bomb-bar.old { opacity: .55; }
+    .bomb-bar button {
+      flex-shrink: 0; padding: 4px 10px; border: 1px solid #4e5058; border-radius: 4px; background: #2b2d31; color: #dbdee1;
+      font: 600 12px/1.4 inherit; font-family: inherit; cursor: pointer;
+    }
+    .bomb-bar button:hover { background: #35373c; }
+    .bomb-bar button.copied { background: #248046; border-color: #248046; color: #fff; }
+  `;
+  document.head.appendChild(style);
+
+  const bars = new Map(); // message id → { el, parts, view, card, live }
+  const BARS_MAX = 60;
+
+  /** Shows `view` ({ title, answer, note, bad, old, button: [label, fn] }) under a message. */
+  function show(mid, view) {
+    let bar = bars.get(mid);
+    if (!bar) {
+      const el = document.createElement('div');
+      el.className = 'bomb-bar';
+      const text = document.createElement('div'), title = document.createElement('span'), ans = document.createElement('span'), note = document.createElement('span');
+      text.className = 'bomb-bar-text'; title.className = 'bomb-bar-title'; ans.className = 'bomb-bar-ans'; note.className = 'bomb-bar-note';
+      text.append(title, ans, ' ', note);
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.addEventListener('click', e => { e.stopPropagation(); if (bar.view.button) bar.view.button[1](); });
+      el.append(text, button);
+      bar = { el, title, ans, note, button, view: {}, card: null, live: false };
+      bars.set(mid, bar);
+      if (bars.size > BARS_MAX) { const [first] = bars.keys(); bars.get(first).el.remove(); bars.delete(first); }
+    }
+    bar.view = { ...bar.view, ...view };
+    const v = bar.view;
+    bar.title.textContent = v.title || '';
+    bar.ans.textContent = v.answer || '';
+    bar.note.textContent = v.note || '';
+    bar.button.hidden = !v.button;
+    bar.button.style.display = v.button ? '' : 'none';
+    if (v.button) bar.button.textContent = v.button[0];
+    bar.button.classList.toggle('copied', !!v.copied);
+    bar.el.classList.toggle('bad', !!v.bad);
+    bar.el.classList.toggle('old', !!v.old);
+    place(mid, bar);
+    return bar;
+  }
+  /** Discord draws a message again when the bot edits it, and the bar may go with the old one: put back. */
+  function place(mid, bar) {
+    if (bar.el.isConnected) return;
+    const box = document.getElementById('message-accessories-' + mid) || document.getElementById('message-content-' + mid);
+    if (box) box.insertAdjacentElement('afterend', bar.el);
+  }
+
+  function copyText(mid, text) {
+    GM_setClipboard(text, 'text');
+    show(mid, { copied: true, button: ['Copied', () => copyText(mid, text)] });
+    setTimeout(() => {
+      const bar = bars.get(mid);
+      if (bar && bar.view.copied) show(mid, { copied: false, button: bar.view.answer ? ['Copy', () => copyText(mid, bar.copy || bar.view.answer)] : null });
+    }, 1500);
+  }
+
+  // what the website shows for each module card: { 'wireseq:0': { a, hint, copy, busy, error } }
+  let cards = {}, cardsN = 0;
+  const gotCards = v => { if (!v || !v.cards || v.n < cardsN) return; cards = v.cards; cardsN = v.n; drawCards(); };
+  function drawCard(mid, bar) {
+    const c = bar.card && cards[bar.card];
+    if (!bar.live || !c) return;
+    const same = bar.view.answer === c.a;
+    if (!same) bar.copy = '';
+    show(mid, {
+      answer: c.a, bad: !!c.error, copied: same && bar.view.copied,
+      note: c.busy ? 'reading…' : c.error || (c.hint ? c.hint.toLowerCase() : c.a ? '' : 'no answer yet: see the site'),
+      button: c.a ? (same && bar.view.copied ? bar.view.button : ['Copy', () => copyText(mid, bar.copy || c.copy || c.a)]) : null
+    });
+  }
+  const drawCards = () => bars.forEach((bar, mid) => drawCard(mid, bar));
+  GM_addValueChangeListener(CARDS, (_key, _old, v) => gotCards(v));
+  // the website would have copied this answer itself (its COPY ON DECODE), but you are here
+  let lateCopy = null; // came before the bar knew its module
+  function takeCopy(c) {
+    if (!c || Date.now() - c.at > 5000 || document.hidden) return;
+    lateCopy = c;
+    for (const [mid, bar] of bars) {
+      if (bar.live && bar.card === c.card) { lateCopy = null; bar.copy = c.text; copyText(mid, c.text); return; }
+    }
+  }
+  GM_addValueChangeListener(COPY, (_key, _old, c) => takeCopy(c));
+
+  // ===========================================================================
+  //  The trip to the website, one message at a time
+  // ===========================================================================
+  let onAck = () => {}, onDone = () => {};
+  let newTab = null;
+  const openSite = active => GM_openInTab(SITE_URL, { active, insert: true });
+  const openSiteOnce = () => { if (!newTab || newTab.closed) newTab = openSite(false); };
+  GM_addValueChangeListener(ACK, (_key, _old, id) => { newTab = null; onAck(id); });
+  GM_addValueChangeListener(DONE, (_key, _old, d) => { if (d) onDone(d); });
+
+  function askSite(job) {
+    return new Promise((resolve, reject) => {
+      const id = Date.now() + '-' + Math.random().toString(36).slice(2);
+      const finish = (fn, value) => {
+        clearTimeout(noTab); clearTimeout(limit);
+        onAck = onDone = () => {};
+        GM_deleteValue(JOB);
+        fn(value);
+      };
+      const noTab = setTimeout(openSiteOnce, 900); // nobody took it: no Bomb tab is open
+      const giveUp = (ms, why) => setTimeout(() => finish(reject, new Error(why)), ms);
+      let limit = giveUp(JOB_MAX_AGE_MS, 'no Bomb tab took this. Allow Tampermonkey on ' + SITE_HOST + ' in your browser\'s extension settings, then reload the Bomb tab');
+      onAck = got => {
+        if (got !== id) return;
+        clearTimeout(noTab); clearTimeout(limit);
+        limit = giveUp(DONE_MS, 'the Bomb tab took this but did not answer. Reload that tab');
+      };
+      onDone = d => { if (d.id === id) finish(resolve, d); };
+      GM_setValue(JOB, { ...job, id, at: Date.now() });
+    });
+  }
+
+  let skew = 0; // how far Discord's clock is ahead of this computer's: the bomb's timer counts from Discord's
+  function download(url) {
+    return new Promise((resolve, reject) => {
+      GM_xmlhttpRequest({
+        method: 'GET', url, responseType: 'blob', timeout: 10000,
+        onload: res => {
+          const date = Date.parse((/^date:\s*(.+)$/im.exec(res.responseHeaders || '') || [])[1]);
+          if (date) skew = date + 500 - Date.now(); // (the header has whole seconds)
+          (res.status >= 200 && res.status < 300 && res.response) ? resolve(res.response) : reject(new Error('picture: HTTP ' + res.status));
+        },
+        onerror: () => reject(new Error('picture download failed')),
+        ontimeout: () => reject(new Error('picture download timed out'))
+      });
+    });
+  }
+  // The full-size original (and a GIF with its frames), not Discord's resized preview
+  function originalUrl(src) {
+    const u = new URL(src);
+    if (u.hostname === 'media.discordapp.net') u.hostname = 'cdn.discordapp.com';
+    for (const k of [...u.searchParams.keys()]) if (!['ex', 'is', 'hm'].includes(k)) u.searchParams.delete(k);
+    return u.toString();
+  }
+  async function toFile(pic) {
+    const blob = await download(originalUrl(pic.src)).catch(() => download(pic.src));
+    const u8 = new Uint8Array(await blob.arrayBuffer());
+    let s = '';
+    for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000));
+    const ext = pic.name.split('.').pop();
+    return { name: pic.name, mime: blob.type || 'image/' + ext, data: btoa(s) };
+  }
+
+  let queue = Promise.resolve();
+  /** One message → what the website did with it. Downloads start at once, the website gets them in order. */
+  function deliver(job, pics) {
+    const files = Promise.all(pics.map(toFile));
+    files.catch(() => {}); // reported when its turn comes
+    const run = queue.then(async () => { const got = await files; return askSite({ ...job, files: got, skew }); });
+    queue = run.catch(() => {});
+    return run;
+  }
+
+  // ===========================================================================
+  //  Discord's messages
+  // ===========================================================================
+  const DISCORD_EPOCH = 1420070400000;
+  const MAX_AGE_MS = 2 * 60 * 1000;       // older messages (scrolling up, switching channels) are left alone …
+  const BOMB_MAX_AGE_MS = 8 * 60 * 1000;  // … but a bomb still running gets its timer
+  const BOMB_CHANNEL_MS = 20 * 60 * 1000; // after a bomb was seen in a channel, the bot's other messages there count
+  const timeOf = id => Number(BigInt(id) >> 22n) + DISCORD_EPOCH; // an id holds the time it was made
+
+  // what was handled, kept over a reload: a bomb's timer and level must not start twice
+  let seen = GM_getValue(SEEN, []);
+  const handled = key => seen.includes(key);
+  const handle = key => { seen = [...GM_getValue(SEEN, []).filter(k => k !== key), key].slice(-400); GM_setValue(SEEN, seen); };
+
+  const bombChannels = new Map(); // channel id → when a bomb was last seen there
+  const log = [];
+  const note = entry => { log.push({ t: new Date().toISOString().slice(11, 23), ...entry }); if (log.length > 150) log.shift(); };
+
+  /** The pictures attached to a message (also one only you can see) → [{ id, name, src, alt }]. */
+  function picturesIn(li) {
+    const out = new Map();
+    for (const el of li.querySelectorAll('img[src*="attachments/"], a[href*="attachments/"]')) {
+      const src = el.src || el.href, m = src.match(/attachments\/\d+\/(\d+)\/([^/?]+)/);
+      if (!m) continue;
+      const had = out.get(m[1]);
+      if (!had) out.set(m[1], { id: m[1], name: decodeURIComponent(m[2]).toLowerCase(), src, alt: el.alt || '' });
+      else if (!had.alt && el.alt) had.alt = el.alt;
+    }
+    return [...out.values()].filter(p => /\.(webp|png|gif|jpe?g)$/.test(p.name));
+  }
+
+  /** The message's own words: without its author, the time, and Discord's notes around it. */
+  function wordsOf(mid) {
+    const parts = ['message-content-', 'message-accessories-'].map(p => document.getElementById(p + mid)).filter(Boolean);
+    return parts.map(el => el.innerText || '').join('\n')
+      .split('\n').filter(l => !/^\s*(•\s*)?(only you can see this\b.*|dismiss message|•)?\s*$/i.test(l) || !l.trim()).join('\n').replace(/\n{3,}/g, '\n\n').trim();
+  }
+  /** Did a bot write it? (Messages in a row by one author carry the name only on the first.) */
+  function fromBot(li) {
+    for (let n = li; n; n = n.previousElementSibling) if (n.querySelector('[id^="message-username-"]')) return !!n.querySelector('[class*="botTag"]');
+    return false;
+  }
+  // times count down in the text ("in 39 seconds"): the same message otherwise
+  const sameWords = t => t.replace(/\b(in )?\d+ (seconds?|minutes?|hours?)( ago)?/gi, '').replace(/\s+/g, ' ');
+
+  const lastWords = new Map(); // message id → its words as last looked at
+
+  function scan() {
+    for (const li of document.querySelectorAll('li[id^="chat-messages-"]')) {
+      const m = li.id.match(/(\d+)-(\d+)$/);
+      if (m) { try { look(li, m[1], m[2]); } catch (e) { console.error('[Bomb helper]', e); } }
+    }
+    bars.forEach((bar, mid) => place(mid, bar));
+  }
+
+  function look(li, channel, mid) {
+    const pics = picturesIn(li), age = Date.now() - timeOf(mid);
+    const kindOf = p => /^bomb-choices/.test(p.name) ? 'choices' : /^bomb\./.test(p.name) ? 'bomb' : /^module\./.test(p.name) ? 'module' : 'manual';
+    const fresh = p => !handled(p.id) && Date.now() - timeOf(p.id) < (kindOf(p) === 'bomb' ? BOMB_MAX_AGE_MS : MAX_AGE_MS);
+    const sure = pics.find(p => kindOf(p) !== 'manual' && fresh(p));
+    for (const p of pics) if (kindOf(p) !== 'manual' && timeOf(p.id) > (bombChannels.get(channel) || 0)) bombChannels.set(channel, timeOf(p.id));
+    const inBomb = Date.now() - (bombChannels.get(channel) || 0) < BOMB_CHANNEL_MS;
+    if (!inBomb) return;
+    // a message with nothing new in it
+    const news = pics.filter(fresh), raw = ['message-content-', 'message-accessories-'].map(p => (document.getElementById(p + mid) || {}).textContent || '').join(' ');
+    if (!news.length && (lastWords.get(mid) === raw || (age > MAX_AGE_MS && !lastWords.has(mid)))) return;
+    const before = lastWords.get(mid);
+    lastWords.set(mid, raw);
+    if (!sure && !fromBot(li)) return;
+
+    const text = wordsOf(mid);
+    const head = li.querySelector('[id^="message-accessories-"] :is(h1, h2, h3, [class*="embedTitle"])');
+    const title = head ? head.textContent.trim() : '';
+    const alt = (news.find(p => p.alt) || {}).alt || '';
+    // "in 6 minutes" as one of Discord's own countdowns: it says what is left now, not the whole time
+    const ticking = [...li.querySelectorAll('[id^="message-"] :is([class*="timestamp"], [role="note"])')].some(e => /\bin \d+ (second|minute)/i.test(e.textContent));
+    const job = { key: mid, text, title, alt, ticking, posted: timeOf(mid), seen: Date.now() };
+    const wordsNew = before === undefined || sameWords(before) !== sameWords(raw);
+    if (news.length || wordsNew) note({ message: mid, pictures: news.map(p => p.name), alt, title, text: text.slice(0, 1500) });
+
+    if (/\byou chose\s+[A-Z]/i.test(text) && !pics.length) {
+      if (handled('chose' + mid)) return;
+      handle('chose' + mid);
+      send('chose', mid, job, []);
+      return;
+    }
+    if (sure) {
+      news.forEach(p => handle(p.id));
+      send(kindOf(sure), mid, job, [sure]);
+      return;
+    }
+    // an open module's words changed without a new picture (Laundry's next load)
+    if (!news.length && wordsNew && before !== undefined && pics.some(p => kindOf(p) === 'module')) { send('module', mid, job, []); return; }
+    if (!news.length && pics.some(p => kindOf(p) !== 'manual')) return;
+    // the bot's other messages: the website takes them when they name a module (a manual), or the serial
+    if (!news.length && (!wordsNew || text.length < 30)) return;
+    news.forEach(p => handle(p.id));
+    send('manual', mid, job, news);
+  }
+
+  const TITLES = { choices: 'Bombs', chose: 'Chosen', bomb: 'Bomb', manual: 'Manual' };
+  let bombKey = ''; // the bomb the live bars belong to
+  const putAway = (which) => bars.forEach((b, id) => { if (b.live && which(b, id)) { b.live = false; show(id, { old: true, button: null, copied: false }); } });
+  async function send(kind, mid, job, pics) {
+    if ((kind === 'choices' || kind === 'bomb') && bombKey !== mid) { putAway(() => true); bombKey = mid; }
+    const quiet = kind === 'manual'; // most of the bot's messages are no manual: nothing is said unless it was one
+    const title = kind === 'module' ? (job.alt || job.title || 'Module').replace(/[`*_]/g, '').replace(/^[^\w]+/, '').replace(/\s*Module\s*$/i, '') : TITLES[kind];
+    if (!quiet) {
+      const bar = show(mid, { title, answer: '', note: kind === 'module' ? 'reading…' : 'sending to the site…', bad: false, old: false, copied: false, button: null });
+      bar.live = false;
+    }
+    const again = () => send(kind, mid, job, pics);
+    try {
+      const res = await deliver({ ...job, kind }, pics);
+      note({ message: mid, kind, result: { ok: res.ok, note: res.note, error: res.error, card: res.card } });
+      if (!res.ok) { if (!quiet || pics.length) show(mid, { title, note: res.error, bad: true, button: pics.length ? ['Send again', again] : null }); return; }
+      if (kind === 'module' && res.card) {
+        // an earlier message about the same module keeps its last answer, greyed
+        putAway((b, id) => id !== mid && b.card === res.card);
+        const bar = bars.get(mid);
+        if (!bar) return;
+        bar.card = res.card; bar.live = true; bar.copy = '';
+        gotCards(res);
+        drawCard(mid, bar);
+        takeCopy(lateCopy);
+        return;
+      }
+      if (kind === 'module') { const bar = bars.get(mid); if (bar) { bar.el.remove(); bars.delete(mid); } return; } // nothing to solve (Breaker, The Eye …)
+      if (!quiet || res.note) show(mid, { title, note: res.note || 'done', bad: false, button: null });
+    } catch (err) {
+      console.error('[Bomb helper]', err);
+      note({ message: mid, kind, result: err.message });
+      if (!quiet || pics.length) show(mid, { title, note: err.message, bad: true, button: ['Send again', again] });
+    }
+  }
+
+  // ===========================================================================
+  //  Watch Discord's chat
+  // ===========================================================================
+  const SCAN_DELAY_MS = 120;
+  let scanTimer = 0;
+  const scheduleScan = () => { if (!scanTimer) scanTimer = setTimeout(() => { scanTimer = 0; scan(); }, SCAN_DELAY_MS); };
+  new MutationObserver(scheduleScan).observe(document.body, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['src', 'href'] });
+  scheduleScan();
+
+  GM_registerMenuCommand('Open the Bomb website', () => openSite(true));
+  GM_registerMenuCommand('Copy the log of this bomb', () => GM_setClipboard(JSON.stringify(log, null, 1), 'text'));
+})();

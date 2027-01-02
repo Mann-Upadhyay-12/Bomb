@@ -42,7 +42,9 @@ const notifyPermission = () => (hasNotifications() ? Notification.permission : '
 // the browser only allows from a press: start the beep's audio and ask once for notifications.
 setNeedyArm((beep) => {
   if (beep) prepareBeep();
-  if (notifyPermission() === 'default') {
+  // (the clock started by a picture from Discord: no press, so the browser wouldn't ask)
+  const pressed = !navigator.userActivation || navigator.userActivation.isActive;
+  if (pressed && notifyPermission() === 'default') {
     try { Promise.resolve(Notification.requestPermission()).catch(() => {}); } catch (e) { /* very old browsers */ }
   }
 });

@@ -99,6 +99,15 @@ export function typeClock(text) {
 let armHook = () => {};
 export const setNeedyArm = (fn) => { armHook = fn; };
 
+/** Starts a new bomb's clock from outside React: it showed `sec` at `at` (ms). No strikes yet. A clock
+ *  that already says the same (a teammate's page started it) is left alone. */
+export function startBombClock(sec, at = Date.now()) {
+  const raw = peekSharedState(BOMB_CLOCK_KEY), now = Date.now();
+  if (raw && Number.isFinite(raw.at) && Math.abs(bombSecondsLeft(raw, now) - bombSecondsLeft(withStrikes({ at, sec }, strikesOf(raw)), now)) <= 3) return;
+  try { armHook(readSetting('needyBeep') === 'on'); } catch (e) { /* no notifications / audio */ }
+  setSharedState(BOMB_CLOCK_KEY, { at, sec });
+}
+
 export function useBombClock() {
   const [raw, setClock] = useSharedState(BOMB_CLOCK_KEY, null);
   // the stored value is either a running clock { at, sec } or a typed time that waits for ▶ { set: sec }

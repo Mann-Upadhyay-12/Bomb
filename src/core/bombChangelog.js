@@ -3,6 +3,15 @@
 // Add a line here whenever a bomb change ships.
 export const BOMB_CHANGELOG = [
   {
+    date: '2 Jan',
+    items: [
+      ['Discord script for the bomb', 'a Tampermonkey script (bomb-solver.js) brings the bot\'s messages here by itself. The bombs you can choose are listed at the top with their time and modules, the timer starts when the bomb goes live, each module\'s picture goes to its own card (#1, #2 …), and the answer shows under the module in Discord. Manuals and the serial come along too.'],
+      ['Complex Wires: no answer before the wires are in', 'with only the rules pasted it said to cut all six.'],
+      ['Wire Sequences and Simon on the room\'s answers board', 'their answers were missing there.'],
+      ['Opening #2 from the answers board', 'for modules shown as cards side by side it opened an empty page. It opens the card now.'],
+    ],
+  },
+  {
     date: '1 Jan',
     items: [
       ['Rooms: an old page is found out', 'a tab opened before an update keeps the old version, and then it can miss what teammates paste: a helper\'s Echo stayed on the first word for a whole bomb. Now that player gets a RELOAD NOW bar, and the others see whose page is old.'],

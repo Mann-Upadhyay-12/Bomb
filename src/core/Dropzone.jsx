@@ -12,6 +12,7 @@ import { inspectPicture, otherModules, ownStrip, framed, framedFile } from './pi
 import { takeBoardPicture, useBoardCard, BOARD_WHOLE } from './level/boardDrop.js';
 import { MODULE_REGISTRY } from './moduleRegistry.js';
 import { ReadError } from './readError.js';
+import { later } from '../utils/later.js';
 
 const moduleTitle = (id) => { const m = MODULE_REGISTRY.find((x) => x.id === id); return m ? m.name : id; };
 
@@ -144,7 +145,7 @@ export function ManualPasteBox({ what = 'manual', card = null }) {
 // A module's onImage / onFiles may return a Promise (an OCR read): "read" is when it settles, plus a
 // moment for React to show what it set
 function whenRead(result, fn) {
-  Promise.resolve(result).catch(() => {}).then(() => { setTimeout(fn, 60); });
+  Promise.resolve(result).catch(() => {}).then(() => { later(fn, 60); });
 }
 
 /** A teammate's picture in a shared-reading card: shown last (after their reading is in), small; a tap
@@ -222,12 +223,15 @@ export function Dropzone({
 
   // the module's reader failed on a picture: said in the box, and the rest of the site carries on
   // (or what the module has to say about the picture: readError.js)
+  const failed = useRef(''); // why the last reading failed, for whoever waits for it (srcObj.wait)
   const readFailed = (e) => {
+    failed.current = e instanceof ReadError ? e.message : 'couldn’t read that picture';
     if (e instanceof ReadError) { setLoadError(e.message); return; }
     console.error('Reading the picture failed', e);
     setLoadError('Couldn’t read that picture — is it this module’s? (paste it again, or another one)');
   };
   const runReader = (fn) => {
+    failed.current = '';
     let result;
     try { result = fn(); } catch (e) { readFailed(e); return undefined; }
     if (result && typeof result.then === 'function') result = result.catch((e) => { readFailed(e); });
@@ -346,13 +350,19 @@ export function Dropzone({
 
   // done(ok, message): told when the picture has loaded or failed (a manual link box waiting on it)
   // remote: it came from the room (a teammate pasted it), so it isn't sent back
+  // srcObj.wait: done is told when the module has read it, not just loaded it (a picture from Discord)
   const loadFromSource = (srcObj, done = null, remote = false, force = false) => {
+    const told = (result) => {
+      if (!done) return;
+      if (remote) whenRead(result, () => done(true));
+      else if (srcObj.wait) whenRead(result, () => done(!failed.current, failed.current));
+      else done(true);
+    };
     const L = loads.current;
     // a pasted file goes through onFiles when the module takes several at once
     if (srcObj.type === 'file' && multiple && onFiles) {
       setLoadError('');
-      const result = takeFiles([srcObj.file], remote, force);
-      if (done) { if (remote) whenRead(result, () => done(true)); else done(true); }
+      told(takeFiles([srcObj.file], remote, force));
       return;
     }
     // the same link pasted again while it is still loading: a fresh try instead of the stuck one
@@ -384,7 +394,7 @@ export function Dropzone({
         leave();
         const result = takeImage(img, dataUri, fileBlob, srcObj, remote, force);
         // a teammate's picture: done once the module has read it (the card stops saying UPDATING)
-        if (done) { if (remote) whenRead(result, () => done(true)); else done(true); }
+        told(result);
         // several links in one paste: the next one, for a module that takes several pictures
         const more = (!remote && srcObj.more) || [];
         if (more.length && multiple) latest.current.loadFromSource({ type: 'url', url: more[0], more: more.slice(1) });
@@ -476,7 +486,7 @@ export function Dropzone({
   const [where, setWhere] = useState({ module: '', index: 0 });
   useEffect(() => { setWhere(whereAmI()); }, [inst && inst.index]);
   // (the whole board, for a module that reads it whole, skips the picture check: it is a board)
-  useBoardCard(onImage ? where.module : '', where.index, (c) => loadFromSource({ type: 'file', file: c.file }, null, false, Boolean(c.whole)));
+  useBoardCard(onImage ? where.module : '', where.index, (c) => loadFromSource({ type: 'file', file: c.file, wait: Boolean(c.done) }, c.done || null, false, Boolean(c.whole || c.sure)));
 
   // The window listeners are registered once; they call the latest handlers through this ref
   // (re-registering on every render reset the drag counter mid-drag and made the highlight flicker).
@@ -580,7 +590,7 @@ export function Dropzone({
       const inField = active && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA') && active.type !== 'file';
       if (!src) {
         // nothing took it (a manual's text is taken before this) and nobody is typing: say so
-        if (!inField && !e.defaultPrevented && !(active && active.isContentEditable)) latest.current.setLoadError('No picture or picture link in what you pasted. In Discord, right-click the picture → Copy Image or Copy Link.');
+        if (!inField && !e.defaultPrevented && !e.fromDiscord && !(active && active.isContentEditable)) latest.current.setLoadError('No picture or picture link in what you pasted. In Discord, right-click the picture → Copy Image or Copy Link.');
         return;
       }
       // The cursor is still in a text box (SERIAL, the timer, a number …): a picture never belongs there,

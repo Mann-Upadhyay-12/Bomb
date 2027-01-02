@@ -255,6 +255,16 @@ export function ModuleGroup({ id, label, count, isActive, renderInstance, onCoun
   const rootRef = useRef(null);
   const sel = Math.min(selected, count - 1);
 
+  // a card opened from outside (the room's answers board, a picture from Discord) is the one to paste into
+  useEffect(() => {
+    const onOpen = (e) => {
+      const { module, card } = (e && e.detail) || {};
+      if (module === id && Number.isInteger(card)) setSelected(card);
+    };
+    window.addEventListener('bb:open-card', onOpen);
+    return () => window.removeEventListener('bb:open-card', onOpen);
+  }, [id]);
+
   const ctxs = useMemo(() => Array.from({ length: count }, (_, i) => ({
     grouped: true,
     multi: count > 1,

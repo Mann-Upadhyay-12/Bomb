@@ -173,6 +173,24 @@
 .manual-routed { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 0 0 12px; color: var(--ink); }
 [data-theme="parchment"] .module-hint.bad { color: #B04A3A; }
 
+/* ── The bombs offered in Discord (core/discord/BombOffers.jsx) ── */
+.bomb-offers { margin: 0 0 18px; }
+.bomb-offers-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
+.bomb-offers-head .search-config-label { margin: 0; }
+.bomb-offers-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px; }
+.bomb-offer {
+  display: flex; flex-direction: column; gap: 6px; text-align: left; padding: 12px 14px; cursor: pointer; font: inherit;
+  color: var(--ink); background: var(--paper-raised); border: 1px solid var(--line); border-radius: 14px;
+}
+.bomb-offer:hover:not(:disabled), .bomb-offer:focus-visible { border-color: var(--ink-soft); }
+.bomb-offer.on { border-color: var(--brass); }
+.bomb-offer:disabled { cursor: default; }
+.bomb-offer-top { display: flex; justify-content: space-between; gap: 10px; font-size: 16px; }
+.bomb-offer-time { font-family: ui-monospace, 'Cascadia Code', Consolas, monospace; font-variant-numeric: tabular-nums; }
+.bomb-offer.on .bomb-offer-time { color: var(--brass); }
+.bomb-offer-mods { display: flex; flex-wrap: wrap; gap: 2px 10px; font-size: 13px; line-height: 1.45; color: var(--ink-soft); }
+.bomb-offer-mods .none { text-decoration: line-through; opacity: .7; }
+
 /* ── The modules' own panels: one flat box ── */
 [class$="-config"], [class*="-config "], .bat-timer, .board-container {
   box-shadow: none;

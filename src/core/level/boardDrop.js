@@ -9,6 +9,7 @@
 //     The ✗ panel on top of the bomb sets the strikes.
 // Only modules whose reader is checked on a board's card get one (BOARD_READS); the rest stay as they
 // are (Rubik's Cube and Pipes are grey on the defuser's side, Simon / Limbo / Morse are GIFs).
+import { canvasBlob } from '../../utils/canvasBlob.js';
 import { useEffect, useRef, useSyncExternalStore } from 'react';
 import { KNOWN_MODULE_NAMES } from '../sectionsData.js';
 import { boardCards } from './boardCards.js';
@@ -42,14 +43,18 @@ export function setBoardLevelHandlers(open, current) { openLevel = open; current
 let presetTimer = () => {};
 export function setBoardTimerHandler(fn) { presetTimer = fn; }
 
-/** The level a board makes: its solvable modules in board order (a red board: Batteries first). */
-export function levelFromBoard(titles, { red = false, timer = null } = {}) {
+export const openBoardLevel = (level) => { if (openLevel) openLevel(level); };
+export const boardLevelNow = () => currentLevel();
+
+/** The level a board makes: its solvable modules in board order (a red board: Batteries first).
+ *  id, name: a bomb picked in Discord has a name ("Beta"), and the same id on every teammate's page. */
+export function levelFromBoard(titles, { red = false, timer = null, id = null, name = null } = {}) {
   const names = titles.map((t) => t.name).filter(isSolvable);
   if (red && !names.includes('Batteries')) names.unshift('Batteries');
   const now = new Date();
   const label = `Board ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
   return {
-    id: `board-${now.getTime()}`, label, custom: true, fromBoard: true,
+    id: id || `board-${now.getTime()}`, label: name || label, custom: true, fromBoard: true,
     modules: names, detected: titles.map((t) => t.name),
     ...(timer != null ? { timer } : {}),
   };
@@ -84,6 +89,26 @@ export function offerCards(cards) {
   setTimeout(() => { pending = pending.filter((p) => p.nonce !== mine); changed(); }, 60000);
 }
 
+/**
+ * One picture for one module card, from Discord (discord/discordBridge.js): in line behind what the card
+ * is still to take, as a stage's picture must not replace the one before it. done(ok, message) is called
+ * once the module has read it. Not taken in 20 s (no such card): done(false).
+ */
+export function queueCard({ id, index, file, done }) {
+  nonce++;
+  let over = false;
+  const once = (ok, msg) => { if (!over) { over = true; done(ok, msg); } };
+  const mine = { id, index, file, nonce, sure: true, done: once };
+  pending = [...pending, mine];
+  changed();
+  setTimeout(() => {
+    if (!pending.includes(mine)) return;
+    pending = pending.filter((p) => p !== mine);
+    changed();
+    once(false, 'the module isn’t open on the site');
+  }, 20000);
+}
+
 /** The board card waiting for this module card, if any; take(card) is called once with it. */
 export function useBoardCard(id, index, take) {
   const list = useSyncExternalStore(subscribe, () => pending);
@@ -104,14 +129,14 @@ function toFile(image, name) {
   const cv = document.createElement('canvas');
   cv.width = image.width; cv.height = image.height;
   cv.getContext('2d').putImageData(new ImageData(image.data, image.width, image.height), 0, 0);
-  return new Promise((resolve) => cv.toBlob((b) => resolve(b ? new File([b], name, { type: 'image/png' }) : null), 'image/png'));
+  return canvasBlob(cv).then((b) => (b ? new File([b], name, { type: 'image/png' }) : null));
 }
 
 /**
  * A board picture landed on a module (info: pictureCheck.js inspectPicture's). → a line for the
  * module's picture box (what happened), or '' when nothing could be done with it.
  */
-export async function takeBoardPicture(info) {
+export async function takeBoardPicture(info, { levelDone = false } = {}) {
   const { titles, timer, red, data, strikes = null } = info;
   const names = titles.map((t) => t.name).filter(isSolvable);
   if (!names.length) return 'That’s a picture of the whole bomb, but none of its modules has a solver here.';
@@ -126,7 +151,7 @@ export async function takeBoardPicture(info) {
   // the cards go out, so each module answers by the right rules at once
   const said = strikes != null && setBombStrikes(strikes) ? ` Strikes set to ${strikes}.` : '';
   // the bomb during the game: the level (if the open one isn't this bomb), then each card's picture
-  if (!levelCovers(currentLevel(), names) && openLevel) openLevel(levelFromBoard(titles, { red }));
+  if (!levelDone && !levelCovers(currentLevel(), names) && openLevel) openLevel(levelFromBoard(titles, { red }));
   const cards = boardCards(data, titles).filter((c) => isSolvable(c.name) && BOARD_READS.has(KNOWN_MODULE_NAMES[c.name].id));
   const out = [];
   let wholeFile = null;

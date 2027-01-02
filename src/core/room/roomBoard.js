@@ -48,11 +48,34 @@ export function noteAnswer(where, panel, answer) {
   if (!panels) { panels = new Map(); local.set(key, panels); }
   if (answer) panels.set(panel, String(answer)); else panels.delete(panel);
   if (!panels.size) local.delete(key);
+  tellLocal();
   if (inRoom()) {
     if (answer) answered(`card:${where.module}:${where.card || 0}`); // the timing line
     queueSend(key);
     changed();
   }
+}
+
+// ── this app's answers for the Discord userscript (core/discord/discordBridge.js) ───────────────
+const hints = new Map();       // card key → Map(panel id → { hint, copy }), see useNoteAnswer.js
+const localListeners = new Set();
+const tellLocal = () => localListeners.forEach((l) => l());
+export function onLocalAnswers(l) { localListeners.add(l); return () => localListeners.delete(l); }
+
+/** What a card says with or without an answer ("PASTE THE MEMORY MANUAL"), and what copying gives; '': nothing. */
+export function noteHint(where, panel, hint, copy = '') {
+  if (!where) return;
+  const key = cardKey(where.module, where.card || 0);
+  if (!hints.has(key)) hints.set(key, new Map());
+  if (hint || copy) hints.get(key).set(panel, { hint: String(hint || ''), copy: String(copy || '') }); else hints.get(key).delete(panel);
+  tellLocal();
+}
+
+/** One card's answer as this page shows it → { a: '' while there is none, hint, copy }. */
+export function localAnswer(module, card) {
+  const key = cardKey(module, card), said = [...(hints.get(key) || new Map()).values()];
+  const first = (what) => (said.find((h) => h[what]) || {})[what] || '';
+  return { a: combined(key), hint: first('hint'), copy: first('copy') };
 }
 
 // ── everyone's answers (the room's copy) ────────────────────────────────────────────────────────

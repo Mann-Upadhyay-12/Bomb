@@ -27,6 +27,8 @@ import { setLevelIds } from './core/wordLists.js';
 import { listenForManuals, useManualNote } from './core/manualRouter.js';
 import { BOMB_CLOCK_KEY } from './core/bombClock.js';
 import { ReportButton } from './core/components/ReportButton.jsx';
+import { BombOffers } from './core/discord/BombOffers.jsx';
+import { startDiscordBridge } from './core/discord/discordBridge.js';
 import { account } from './core/report.js';
 import { Chess63Module } from './modules/chess63/index.jsx';
 import { MODULE_REGISTRY } from './core/ModeRouter.jsx';
@@ -393,15 +395,25 @@ export function App() {
   // module (its slot on a level), then bring the card into view with a short outline
   React.useEffect(() => {
     const open = (e) => {
-      const { module, card = 0 } = (e && e.detail) || {};
+      // must: a picture from Discord needs this card, also when the open level doesn't have it
+      const { module, card = 0, must = false } = (e && e.detail) || {};
       if (!module) return;
       setView('main');
-      if (activeMission && Array.isArray(activeMission.modules)) {
+      const inLevel = activeMission && Array.isArray(activeMission.modules)
+        && activeMission.modules.some((n) => KNOWN_MODULE_NAMES[n] && KNOWN_MODULE_NAMES[n].id === module);
+      if (activeMission && Array.isArray(activeMission.modules) && (inLevel || !must)) {
         const slots = activeMission.modules
           .map((name, i) => ({ i, id: KNOWN_MODULE_NAMES[name] && KNOWN_MODULE_NAMES[name].id }))
           .filter((x) => x.id === module);
-        if (slots.length) handleSelectSlot((slots[card] || slots[0]).i, module);
-      } else setAppMode(module);
+        // copies shown as cards share one window, on the first one's slot
+        const known = slots.length ? KNOWN_MODULE_NAMES[activeMission.modules[slots[0].i]] : null;
+        const grouped = known && known.shared && !known.levelTabs;
+        if (slots.length) handleSelectSlot(((!grouped && slots[card]) || slots[0]).i, module);
+      } else {
+        if (activeMission) handleSelectAll();
+        setAppMode(module);
+        if (must && card > 0) setGroupCounts((prev) => ((prev[module] || 1) > card ? prev : { ...prev, [module]: Math.min(9, card + 1) }));
+      }
       setTimeout(() => {
         const wins = [...document.querySelectorAll(`[data-module="${module}"]`)].filter((w) => w.getClientRects().length);
         const target = wins.map((w) => (w.dataset.card === String(card) ? w : w.querySelector(`[data-card="${card}"]`))).find(Boolean) || wins[0];
@@ -413,7 +425,10 @@ export function App() {
     };
     window.addEventListener('bb:open-card', open);
     return () => window.removeEventListener('bb:open-card', open);
-  }, [activeMission, handleSelectSlot, setAppMode]);
+  }, [activeMission, handleSelectSlot, handleSelectAll, setAppMode]);
+
+  // The bomb bot's messages, brought from Discord by the userscript (bomb-solver.js)
+  React.useEffect(() => startDiscordBridge(), []);
 
   // Text manuals go to their module, whichever one is open (core/manualRouter.js)
   const modeRef = React.useRef(appMode);
@@ -506,6 +521,7 @@ export function App() {
           </div>
 
           <OldPageNote />
+          <BombOffers />
           {/* Module Header */}
           <div className="module-head-bar">
             <h1 id="appTitle">{currentMeta.title}</h1>

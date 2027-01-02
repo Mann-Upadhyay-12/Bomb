@@ -4,6 +4,22 @@ Newest first. Dates are when the work was committed. Both games also show a shor
 players under About → CHANGELOG: Heist's in `src/heist/heistMarkup.html` (its v1.27 is this
 session's), the bomb app's in `src/core/bombChangelog.js`. Add a line there when a change ships.
 
+## 2027-01-02 — Bomb: a userscript that brings Discord's messages to the page
+
+- `bomb-solver.js` (Tampermonkey, the bomb's `solver.js`) reads the bot's messages and posts them to the Bomb tab; it never clicks or sends
+  anything in Discord. `src/core/discord/discordBridge.js` takes them: `bomb-choices` → the offers strip (`BombOffers.jsx`), "You chose X." →
+  that level with its time waiting, `bomb.webp` → the clock, counted from the message's own time, and the cards, `module.*` → its card (#n),
+  any other bot message that names a module → its manual. Answers go back through `roomBoard.js` (`useNoteAnswer.js`).
+- Only the names and times in the choices picture are used: the modules drawn in it are fake (owner). The live bomb's picture decides the level.
+- A later `bomb.webp` of the same message only sets the strikes. While a card reads a picture nothing is shown or copied; a failed picture
+  hides the old answer, and an answer equal to the one before the picture says so, as many modules report a failure only on the page.
+- Hidden tabs: browsers round timers up to a second and Chromium holds `canvas.toBlob` back, so `utils/later.js` and `utils/canvasBlob.js`.
+  Memory went from 2.5 s to 0.6 s. The text reader (5 s to start) is started when the bomb is chosen.
+- Checked with a stand-in Discord page in Firefox and Brave, **not in the real Discord yet**. Unknown so far: how manuals, Bomb Info and the end
+  of a bomb look as messages. The script's menu → "Copy the log of this bomb" shows them.
+- Fixed on the way: `bb:open-card` for card #2 of a grouped module showed nothing; Complex Wires answered "cut all" with no wires in;
+  Wire Sequences and Simon never reported to the room's answers board.
+
 ## 2027-01-01 — Visitor counts and page speed (Vercel Analytics, Speed Insights)
 
 - `src/analytics.js`, called by `show()` in `main.jsx`. Only on the website (`__BB_SITE__`): saved copies, local builds and the dev server send nothing.
