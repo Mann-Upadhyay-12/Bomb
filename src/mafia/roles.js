@@ -12,7 +12,8 @@
 //   - an execution can be role blocked
 //   - the Mafia's and the Serial Killer's kills are stronger than Basic (so Powerful), but defense stops them all
 //     the same: a heal, a vest, the book. They can't kill each other
-//   - a Pirate's duel: each side picks one of three, and the Pirate wins if both picked the same place
+//   - a Pirate's duel (the bot's own message, 2 Jan 2027): Scimitar beats Sidestep, Rapier beats Chainmail, Pistol
+//     beats Backpedal. The opponent is told a Pirate challenged them; no answer = their last stance, at first Sidestep
 //   - controlled, hexed and poisoned players are told
 //   - controlling someone whose ability can't be aimed does nothing, but the Coven Leader still learns their role
 //   - a Lookout sees the Necromancer's dead player visit, not the Necromancer
@@ -172,7 +173,7 @@ export const ROLES = [
       'Write down every block. "I blocked Ben, and nobody died" is the sort of proof that wins votes.',
       'If you die to the person you blocked, your last will has just named the Serial Killer.',
     ],
-    team: ['Tell the Town if you were role blocked. The Escort can then say whether it was them, and if not, it was a [[bootlegger]] or a [[pirate]].'],
+    team: ['Tell the Town if you were role blocked. The Escort can then say whether it was them, and if not, it was probably a [[bootlegger]]. A [[pirate]]\'s duel is no mystery: the game tells you about it.'],
     against: ['If you are the [[serial-killer]], an Escort\'s visit is a free kill. Everyone else should have a reason ready for a night without a kill.'],
   },
   {
@@ -789,19 +790,21 @@ export const ROLES = [
     goal: 'Win two duels. You then win alongside any faction, even if you die before the game ends.',
     how: [
       'You pick your opponent in the **day**. The duel is that night.',
-      'The duel is like rock, paper, scissors. You each pick one of three weapons, and you win if both picks are in the **same place**: first and first, second and second, third and third.',
+      'You pick a weapon and they pick a defense. Each weapon beats one defense: **Scimitar** beats Sidestep, **Rapier** beats Chainmail, **Pistol** beats Backpedal. With any other pair, you lose the duel.',
       'If nobody can read the other, that is a one in three chance.',
-      'They are role blocked, and if you win they are attacked as well.',
+      'They are told that a Pirate has challenged them. If they don\'t choose, their last defense is used again. The first time, that is **Sidestep**.',
+      'They are role blocked, unless they are immune. If you win, they are attacked as well.',
       'You need two duel wins. After that you have won, even if you die.',
     ],
     play: [
       'Duel every night, from the first day. At one win in three, two wins can take a while.',
-      'Look for habits. Many people pick the same place again, or always the first one.',
+      'Use the **Scimitar** on someone who is away or slow to answer. If they have never been dueled and don\'t choose, they get Sidestep, and you win.',
+      'Lost to someone? Bring a different weapon next time. If they don\'t choose, they use the same defense again, so the same weapon would lose again.',
       'Duel people the Town won\'t miss. If you kill its [[doctor]], it will hunt you down.',
       'Dueling a suspected killer also blocks them that night, which the Town will like.',
     ],
     team: ['The Pirate needs two wins and has no side. Suggest opponents that suit you.'],
-    against: ['You lose only if you pick the same place as the Pirate, so you win two out of three by luck alone. Don\'t pick by habit.', 'If you lose, defense still saves you, such as a [[doctor]]\'s heal.', 'If you were blocked and nobody admits it, a Pirate may have dueled you.'],
+    against: ['**Always choose a defense.** If you don\'t, you get your last one again, or Sidestep the first time, and a Pirate can count on that.', 'Only one weapon beats each defense: Scimitar beats Sidestep, Rapier beats Chainmail, Pistol beats Backpedal. So you win two out of three by luck alone.', 'If you lose, defense still saves you, such as a [[doctor]]\'s heal.', 'The duel blocks your ability that night, unless you are immune. Tell the Town, so nobody waits for your result.'],
   },
   {
     id: 'vampire', name: 'Vampire', faction: 'neutral', type: 'Neutral Chaos', aka: ['vamp', 'vamps'],
