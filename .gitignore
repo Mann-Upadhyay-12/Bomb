@@ -76,3 +76,13 @@ conso/
 # Vercel CLI: the local project link, and pulled environment variables (secrets)
 .vercel
 .env*
+
+# Local only: the Discord scripts, the browser extension, and what builds and tests it
+/bomb-solver.js
+/solver.js
+/solver.original.js
+/extension/
+/web-ext-artifacts/
+/scripts/build-extensions.mjs
+/tests/heistAutosend.test.js
+/tests/heistAutosendFlow.test.js
