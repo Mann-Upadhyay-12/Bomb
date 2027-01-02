@@ -26,6 +26,7 @@ export const GAME_SAVED = [
   ['bombvision_memory_manual', 'Memory manual'],
   ['bombvision_echo_pairs', 'Echo word list'],
   ['bombvision_morse_words', 'Morse word list'],
+  ['bombvision_limbo_table', 'Limbo colour table'],
   ['bombvision_live_bomb', ''],
 ];
 
@@ -38,6 +39,7 @@ export const GAME_MEMORY = [
   ['button-facts', ''],
   ['bomb_solved', ''],
   ['bomb_end', ''],
+  ['bomb_breaker', ''],
 ];
 
 /** What the New game button says it clears. */

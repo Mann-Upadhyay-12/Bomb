@@ -1,5 +1,5 @@
 import React, { useState, useRef } from 'react';
-import { solveLimbo, SLOT_NAMES } from './limboSolver.js';
+import { solveLimbo, parseLimboTable, SLOT_NAMES } from './limboSolver.js';
 import { decodeGIFRGBA } from '../../utils/gif.js';
 import { useAppState } from '../../core/AppStateContext.jsx';
 import { usePictureQueue } from '../../core/usePictureQueue.js';
@@ -8,10 +8,15 @@ import { useClipboard } from '../../core/useClipboard.js';
 import { useAnswerGate } from '../../core/useAnswerGate.js';
 import { useInstance } from '../../core/InstanceContext.jsx';
 import { useCardState } from '../../core/room/useCardState.js';
+import { useSharedSetting } from '../../core/sharedSetting.js';
+import { useMissing } from '../../core/missing.js';
+import { useStrikes } from '../../core/bombClock.js';
+import { addPerStrike } from '../../core/strikeRules.js';
 import { Dropzone } from '../../core/Dropzone.jsx';
 import { ModuleLayout } from '../../core/components/ModuleLayout.jsx';
 import { ModuleInput } from '../../core/components/ModuleInput.jsx';
 import { AnswerPanel } from '../../core/components/AnswerPanel.jsx';
+import { CopyLines } from '../../core/components/CopyLines.jsx';
 import { StrikeNote } from '../../core/components/StrikeNote.jsx';
 import { WorkingPanel } from '../../core/components/WorkingPanel.jsx';
 import { LimboWorking, LimboBoard } from './working.jsx';
@@ -25,6 +30,9 @@ function frameUri(fr, W, H) {
   c.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(fr.data), W, H), 0, 0);
   return c.toDataURL();
 }
+
+// this game's colour → frequency table (the manual bar of ModuleGroup.jsx), for every Limbo on the bomb
+export const LIMBO_TABLE_KEY = 'bombvision_limbo_table';
 
 export function LimboModule({ isActive = true }) {
   const inst = useInstance();
@@ -46,7 +54,15 @@ export function LimboModule({ isActive = true }) {
   const [thumbs, setThumbs] = useState({ start: '', end: '' });
   const [meta, setMeta] = useState('');
 
-  const answer = result && result.answer ? cap(result.answer) : '';
+  // The colour is looked up in the manual, and its frequency is what gets entered (+ 0.001 per strike): no answer
+  // without this game's table
+  const strikes = useStrikes();
+  const [tableText] = useSharedSetting(LIMBO_TABLE_KEY, '');
+  const table = React.useMemo(() => parseLimboTable(tableText), [tableText]);
+  const tableIn = Object.keys(table).length > 0;
+  useMissing(!tableIn && 'manual');
+  const colour = result && result.answer ? cap(result.answer) : '';
+  const answer = result && result.answer && table[result.answer] ? addPerStrike(table[result.answer], 0.001, strikes) : '';
 
   React.useEffect(() => {
     const fresh = answerChanged(answer);
@@ -146,11 +162,14 @@ export function LimboModule({ isActive = true }) {
         <>
           <StrikeNote id="limbo" />
           <AnswerPanel
-            label="KEY COLOUR"
+            label={answer ? 'KEY COLOUR · FREQUENCY' : 'FREQUENCY'}
             stats={stats}
-            answers={answer}
-            placeholder="— — —"
+            answers={answer ? [colour, answer] : []}
+            copyValue={answer || null}
+            placeholder={colour ? (tableIn ? `${colour.toUpperCase()} ISN’T IN THE TABLE` : `${colour.toUpperCase()} — PASTE THE LIMBO MANUAL FOR ITS FREQUENCY`)
+              : tableIn ? 'TABLE IN — PASTE THE LIMBO GIF' : 'PASTE THE LIMBO MANUAL AND THE GIF'}
           />
+          {colour && <CopyLines items={[...(answer ? [{ label: `COPY FREQUENCY (${answer})`, value: answer }] : []), { label: `COPY COLOUR (${colour})`, value: colour }]} />}
           {r && (
             <LimboBoard result={r} onPickStart={pickStart} />
           )}
@@ -171,6 +190,6 @@ export const limboModule = {
   tabLabel: '🗝️ LIMBO',
   eyebrow: 'LIMBO SOLVER',
   title: 'Limbo Vision',
-  sub: 'Paste the Limbo <b>GIF</b>. The key that <b>glows</b> at the start is followed through every swap, and its colour in the <b>last frame</b> is the answer. If the start glow is missing, tap the start key on the board.',
+  sub: 'Paste the Limbo <b>GIF</b>. The key that <b>glows</b> at the start is followed through every swap, and its colour in the <b>last frame</b> is looked up in this game\'s <b>manual</b> (colour → frequency), pasted anywhere. If the start glow is missing, tap the start key on the board.',
   Component: LimboModule
 };

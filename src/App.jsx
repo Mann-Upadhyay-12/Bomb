@@ -29,6 +29,7 @@ import { BOMB_CLOCK_KEY } from './core/bombClock.js';
 import { ReportButton } from './core/components/ReportButton.jsx';
 import { BombOffers } from './core/discord/BombOffers.jsx';
 import { BombStatus } from './core/components/BombStatus.jsx';
+import { BreakerAlert } from './core/components/BreakerAlert.jsx';
 import { startDiscordBridge } from './core/discord/discordBridge.js';
 import { account } from './core/report.js';
 import { Chess63Module } from './modules/chess63/index.jsx';
@@ -450,6 +451,7 @@ export function App() {
     <div className="page">
       {/* Toast Notification */}
       <ToastBanner />
+      <BreakerAlert />
 
       {/* Closable Mission Sidebar */}
       <MissionSidebar

@@ -34,6 +34,7 @@ export const ROOM_SETTINGS = {
   bombvision_memory_manual: 'Memory manual',
   bombvision_echo_pairs: 'Echo word list',
   bombvision_morse_words: 'Morse word list',
+  bombvision_limbo_table: 'Limbo colour table',
   bombvision_live_bomb: '',
 };
 
@@ -53,6 +54,7 @@ export const ROOM_MEMORY = {
   'button-facts': 'Button counts',
   bomb_solved: '',
   bomb_end: '',
+  bomb_breaker: '',
 };
 
 const MODULE_RE = /^[a-z0-9]{2,20}$/;

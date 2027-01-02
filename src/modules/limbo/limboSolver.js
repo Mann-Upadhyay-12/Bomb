@@ -1,4 +1,17 @@
 export const LIMBO_COLORS = ['red', 'orange', 'yellow', 'green', 'blue', 'purple'];
+
+/**
+ * This game's manual, a frequency for each colour ("Red 3.526 …") → { red: '3.526', … }, {} when it isn't one
+ * (fewer than four of the six). The table changes every game (the owner, 2027-01-02).
+ */
+export function parseLimboTable(text) {
+  const out = {};
+  for (const m of String(text || '').replace(/[*_`~]/g, '').matchAll(/(?:^|[^A-Za-z])(red|orange|yellow|green|blue|purple|violet)[^\S\n]*(?:keys?)?[^\S\n]*[-–—:=→|>]*\s*([1-9]\.\d{3})(?!\d)/gi)) {
+    const c = m[1].toLowerCase();
+    out[c === 'violet' ? 'purple' : c] = m[2];
+  }
+  return Object.keys(out).length >= 4 ? out : {};
+}
 export const SLOT_NAMES = ['top', 'upper right', 'lower right', 'bottom', 'lower left', 'upper left'];
 
 const ARC_BULGE = 0.28;

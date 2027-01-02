@@ -4,6 +4,17 @@ Newest first. Dates are when the work was committed. Both games also show a shor
 players under About → CHANGELOG: Heist's in `src/heist/heistMarkup.html` (its v1.27 is this
 session's), the bomb app's in `src/core/bombChangelog.js`. Add a line there when a change ships.
 
+## 2027-01-02 — Bomb: the Breaker's warning, Limbo's table, a diagram per Complex Wires (script 1.2)
+
+- While the newest `bomb.webp` shows the Breaker OFF (its light is red), a red line stays at the bottom of Discord and of the site
+  (`BreakerAlert.jsx`, `bomb_breaker`, shared in a room): answering any other module then detonates the bomb. The Breaker's own message takes it
+  down too. Not set by a picture pasted by hand, as nothing would take it down again. Real picture: `tests/fixtures/bomb_breaker_off.png`.
+- Limbo: this game's colour → frequency table (`parseLimboTable`, manual bar); the answer is the frequency. The format is the field guide's, a real
+  manual hasn't been seen.
+- Two Complex Wires have a diagram each (owner). A diagram, Wire Placement table or Pipes picture whose message doesn't say #1 or #2 is asked about
+  in Discord instead of being given to both.
+- Checked without the script too (Firefox, Brave): all 35 modules open, manuals, GIFs and a whole-bomb picture pasted by hand.
+
 ## 2027-01-02 — Bomb: nothing answered without its manual; script 1.1 with the real message formats
 
 - **Missing information is asked for, never guessed** (owner). `src/core/missing.js`: each module says what it lacks (`useMissing`), `BombStatus.jsx` lists it
@@ -17,8 +28,7 @@ session's), the bomb app's in `src/core/bombChangelog.js`. Add a line there when
   comes late doesn't fill the cards again. A bomb picture posted again in the same bomb doesn't clear the manuals.
 - A bomb of more than 8 minutes works (the practice bomb has 10).
 - `bestPick.js`: the Mora is read twice and only shown when both readings agree; the seconds per module are **estimates**.
-- **Not tried in the real Discord yet.** Unknown: how a defused bomb is announced, whether Limbo has a per-game colour table, and whether Complex Wires
-  has one diagram per bomb or per module. Digits 4, 6, 8 and 9 haven't been seen in a Mora line.
+- **Not tried in the real Discord yet.** Unknown: how a defused bomb is announced. Digits 4, 6, 8 and 9 haven't been seen in a Mora line.
 
 ## 2027-01-02 — Bomb: a userscript that brings Discord's messages to the page
 

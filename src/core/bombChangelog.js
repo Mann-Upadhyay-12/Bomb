@@ -8,6 +8,8 @@ export const BOMB_CHANGELOG = [
       ['Discord script for the bomb', 'a Tampermonkey script (bomb-solver.js) brings the bot\'s messages here by itself. The bombs you can choose are listed at the top with their time and modules, the timer starts when the bomb goes live, each module\'s picture goes to its own card (#1, #2 …), and the answer shows under the module in Discord. Manuals and the serial come along too.'],
       ['Nothing is answered without its manual', 'every module that needs this game\'s manual, the serial or a rule diagram now asks for it instead of answering from an old game\'s table or a guess. Wire Sequences, Piano, Hangman, Logic, Complex Wires, Diagram and Batteries used to.'],
       ['Morse Code has a manual', 'its frequencies change every game, and the ones built in were an old game\'s. Paste the manual: the answer is the frequency now, with the strikes counted in.'],
+      ['Limbo gives the frequency', 'paste its colour table (it changes every game) and the GIF: the answer is the frequency of the key\'s colour, with the strikes counted in. Without the table it still says the colour.'],
+      ['Breaker', 'with the script, a red line stays at the bottom of the screen, in Discord too, for as long as the Breaker is OFF.'],
       ['Still needed', 'under the tabs of a level: the serial and every manual nobody has given yet. Tap one to open its module.'],
       ['Solved modules', 'with the script, a module whose light turns green on the bomb gets a ✓. When the bomb detonates, the timer stops and it says why.'],
       ['Two of the same module', 'press "Enter Movements" on Maze #1 in Discord and #1\'s answer is copied, never #2\'s.'],

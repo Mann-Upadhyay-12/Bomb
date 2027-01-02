@@ -33,8 +33,9 @@ import { onLocalAnswers, localAnswer } from '../room/roomBoard.js';
 import { pause, later } from '../../utils/later.js';
 import { giveManual } from '../manualRouter.js';
 import { missingNow, onMissing, thingsToGet } from '../missing.js';
-import { setSolvedFrom, solvedNow, solvedCount, endBomb, clearBombEnd, SOLVED_KEY, END_KEY } from '../bombProgress.js';
+import { setSolvedFrom, solvedNow, solvedCount, setBreakerFrom, setBreaker, breakerState, breakerOff, endBomb, clearBombEnd, SOLVED_KEY, END_KEY, BREAKER_KEY } from '../bombProgress.js';
 import { NAME_OF } from '../components/BombStatus.jsx';
+import { BREAKER_TEXT } from '../components/BreakerAlert.jsx';
 import { setCopyOut } from './copyOut.js';
 import { bestPick, readMora } from './bestPick.js';
 import { pageOf, chosenName, liveSeconds, serialIn, moduleIn, subjectIn, manualPicture, manualText, bombOver, readOffers, matchOffer, alike, liveAt, wholeTime } from './bombMessages.js';
@@ -140,6 +141,7 @@ function sameBomb(job, names) {
 
 async function bomb(job) {
   warmUp();
+  lastStatus = ''; // said again with every picture (Discord may have been reloaded since)
   const data = imageToData(await loadImage(job.files[0]), 1400);
   const { titles } = readBoard(data);
   const strikes = readStrikes(data, titles), end = bombOver(job.text);
@@ -148,6 +150,7 @@ async function bomb(job) {
     dropOffers();
     if (strikes != null) setBombStrikes(strikes);
     setSolvedFrom(titles);
+    setBreakerFrom(titles);
     if (end) endBomb(end.how, { at: job.seen, why: end.why });
     setSharedSetting(LIVE_KEY, job.key);
     publishStatus();
@@ -160,6 +163,8 @@ async function bomb(job) {
   liveKey = job.key;
   clearBombEnd();
   setSolvedFrom(titles, { fresh: true });
+  setBreaker('on');
+  setBreakerFrom(titles);
   const names = titles.map((t) => t.name).filter(Boolean);
   const at = liveAt(job), age = Math.max(0, job.seen - at);
   const text = liveSeconds(job.text), said = text && job.ticking ? wholeTime(text, age) : text;
@@ -233,15 +238,19 @@ async function give(id, index, files, puzzle) {
 // the modules that read something from the Defuser's message itself
 const READS_MESSAGE = new Set(['piano', 'laundry', 'bluescreen', 'battleship']);
 
-/** Which copies an unnumbered manual is for: all of them (Complex Wires' diagram), the one opened last, or the
- *  first that still has none. A manual that says "#2" is the second's. */
-function manualCards(m) {
-  if (m.index != null) return [m.index];
-  const level = boardLevelNow(), copies = level && level.modules ? level.modules.filter((n) => n === m.name).length : 1;
-  if (m.id === 'complexwires' && copies > 1) return Array.from({ length: copies }, (_, i) => i);
-  if (lastCard[m.id] != null) return [lastCard[m.id]];
+// two of these on a bomb have a manual each (the owner, 2027-01-02, for Complex Wires): one that doesn't say whose it
+// is would give a wrong answer on the other, so the player is asked
+const OWN_MANUAL = new Set(['complexwires', 'wireplace', 'pipes']);
+const copiesOf = (name) => { const l = boardLevelNow(); return l && l.modules ? l.modules.filter((n) => n === name).length : 1; };
+/** Which copy a manual is for: its "#2", the one the player said (job.index), the one opened last, or the first
+ *  that still has none. null: it has to be asked. */
+function manualCard(m, job) {
+  if (Number.isInteger(job.index)) return job.index;
+  if (m.index != null) return m.index;
+  if (OWN_MANUAL.has(m.id) && copiesOf(m.name) > 1) return null;
+  if (lastCard[m.id] != null) return lastCard[m.id];
   const lacks = missingNow().filter((x) => x.module === m.id).map((x) => x.card);
-  return [lacks.length ? Math.min(...lacks) : 0];
+  return lacks.length ? Math.min(...lacks) : 0;
 }
 const lacking = (id, cardsOf) => missingNow().filter((x) => x.module === id && cardsOf.includes(x.card)).flatMap((x) => x.items.filter((i) => i !== 'serial').map((i) => `${x.card} ${i}`));
 
@@ -254,6 +263,11 @@ async function aboutModule(job) {
   const m = subject ? moduleIn(subject) : moduleIn(job.alt, job.title, job.text.split('\n').find((l) => l.trim())) || (isModule ? await titled(job.files[0]) : null);
   const nothing = { ok: true, card: null, note: serial ? `serial ${serial}` : '' };
   if (!m) return isModule ? { ok: false, error: 'the message doesn’t name a module the site knows' } : nothing;
+  // the Breaker's own message, after it was flipped: known before the bomb's next picture
+  if (m.id === 'breaker' && isModule && job.files.length && liveKey) {
+    const state = breakerState(imageToData(await loadImage(job.files[0]), 800));
+    if (state) setBreaker(state);
+  }
   // (the serial and the batteries are in one message: Batteries only when this bomb has them)
   if (!m.solvable || (m.id === 'batteries' && !hasModule('Batteries'))) return nothing;
   if (!isModule) return manual(job, m, Boolean(subject), nothing);
@@ -261,7 +275,7 @@ async function aboutModule(job) {
   lastCard[m.id] = index;
   await openCard(m.id, index);
   const kept = spare.get(m.id);
-  if (kept && spare.delete(m.id)) await loadManual(kept, m, true, nothing);
+  if (kept && spare.delete(m.id)) await loadManual({ ...kept, index }, m, true, nothing);
   if (READS_MESSAGE.has(m.id)) pasteText(job.text);
   cards.add(card);
   readingCard = card;
@@ -284,15 +298,17 @@ async function manual(job, m, told, nothing) {
   return loadManual(job, m, told, nothing);
 }
 async function loadManual(job, m, told, nothing) {
-  const to = manualCards(m), text = manualText(job.text), before = lacking(m.id, to);
-  await openCard(m.id, to[0]);
-  readingCard = `${m.id}:${to[0]}`;
+  const index = manualCard(m, job);
+  if (index == null) return { ok: true, card: null, note: `which ${m.name} is this for?`, pick: Array.from({ length: copiesOf(m.name) }, (_, i) => i) };
+  const to = [index], text = manualText(job.text), before = lacking(m.id, to);
+  await openCard(m.id, index);
+  readingCard = `${m.id}:${index}`;
   let took = giveManual(m.id, text) || pasteText(text);
-  for (const index of to) if (job.files.length) took = (await give(m.id, index, job.files, false)) || took;
+  if (job.files.length) took = (await give(m.id, index, job.files, false)) || took;
   await pause(60); // (the module says what it still lacks once it has drawn)
   const still = lacking(m.id, to);
   if (took && (!still.length || still.length < before.length)) {
-    return { ok: true, card: null, note: `${m.name} manual loaded${still.length ? `, still needed: ${[...new Set(still.map((i) => i.slice(2)))].join(', ')}` : ''}` };
+    return { ok: true, card: null, note: `${m.name}${copiesOf(m.name) > 1 && OWN_MANUAL.has(m.id) ? ` #${index + 1}` : ''} manual loaded${still.length ? `, still needed: ${[...new Set(still.map((i) => i.slice(2)))].join(', ')}` : ''}` };
   }
   const failed = { ok: false, manual: told, error: `the site couldn’t read this as ${m.name}’s manual` };
   // (a module that needs no manual: Chess's is only an explanation)
@@ -379,7 +395,8 @@ function publish() {
   }, 20);
 }
 
-/** What is missing and what is solved, for the bar under the bomb in Discord. → { needs: [words], done, total } */
+/** What is missing and what is solved, for the bar under the bomb in Discord, and the line at the bottom of its
+ *  page while the Breaker is OFF. → { needs: [words], done, total, alert } */
 let lastStatus = '', statusSoon = false;
 function publishStatus() {
   if (statusSoon || !(liveKey || lastLive())) return;
@@ -389,7 +406,7 @@ function publishStatus() {
     const level = boardLevelNow(), solved = new Set(solvedNow()), copies = {};
     for (const n of (level && level.modules) || []) { const k = KNOWN_MODULE_NAMES[n]; if (k) copies[k.id] = (copies[k.id] || 0) + 1; }
     const needs = peekSharedState(END_KEY) ? [] : thingsToGet(missingNow().filter((x) => copies[x.module] && !solved.has(`${x.module}:${x.card}`)), NAME_OF, copies).map((n) => n.what);
-    const now = { bomb: liveKey || lastLive(), needs, ...solvedCount(level, solved) }, text = JSON.stringify(now);
+    const now = { bomb: liveKey || lastLive(), needs, ...solvedCount(level, solved), alert: breakerOff() ? BREAKER_TEXT : '' }, text = JSON.stringify(now);
     if (text === lastStatus) return;
     lastStatus = text;
     post({ type: 'status', ...now });
@@ -406,7 +423,7 @@ export function startDiscordBridge() {
   };
   window.addEventListener('message', onMessage);
   const offAnswers = onLocalAnswers(publish), offMissing = onMissing(publishStatus), offUpdating = onCardUpdating(publish);
-  const offSolved = onSharedState(SOLVED_KEY, () => { publish(); publishStatus(); }), offEnd = onSharedState(END_KEY, publishStatus);
+  const offSolved = onSharedState(SOLVED_KEY, () => { publish(); publishStatus(); }), offEnd = onSharedState(END_KEY, publishStatus), offBreaker = onSharedState(BREAKER_KEY, publishStatus);
   setCopyOut((text) => {
     if (Date.now() - lastJobAt > COPY_WITHIN_MS) return false;
     if (reading.get(readingCard) > 0) held = { text, card: readingCard };
@@ -422,6 +439,7 @@ export function startDiscordBridge() {
     offUpdating();
     offSolved();
     offEnd();
+    offBreaker();
     setCopyOut(null);
     delete document.documentElement.dataset.bombBridge;
   };

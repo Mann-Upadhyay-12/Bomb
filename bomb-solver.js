@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Bomb Defusal Discord Helper
 // @namespace    http://tampermonkey.net/
-// @version      1.1
+// @version      1.2
 // @description  Brings the bomb bot's messages from Discord to the Bomb website (bomb-tan-one.vercel.app): level, timer, module pictures and manuals. The answers show under each module in Discord.
 // @match        https://discord.com/*
 // @match        https://ptb.discord.com/*
@@ -36,6 +36,9 @@
  * v1.1: you press a button of a module's message (Maze #1's "Enter Movements"): that module's answer is copied,
  *       never another one's, and the website shows that module. The bar under the bomb says which manuals are
  *       still needed. Both players can run it: in a room, one picture is used once.
+ *
+ * v1.2: a red line at the bottom of Discord while the bomb's Breaker is OFF. Two Complex Wires have a diagram each:
+ *       when the manual's message doesn't say whose it is, the bar under it asks (#1 or #2).
  *
  * Something not picked up? Tampermonkey's menu → "Copy the log of this bomb", and send that.
  */
@@ -95,7 +98,7 @@
       const plain = JSON.parse(JSON.stringify(d));
       if (d.type === 'done') GM_setValue(DONE, plain);
       if (d.type === 'cards') GM_setValue(CARDS, { n: plain.n, cards: plain.cards });
-      if (d.type === 'status') GM_setValue(STATUS, plain);
+      if (d.type === 'status') GM_setValue(STATUS, { ...plain, at: Date.now() });
       if (d.type === 'copy') GM_setValue(COPY, { at: Date.now(), text: plain.text, card: plain.card });
     });
     GM_addValueChangeListener(JOB, (_key, _old, job) => take(job));
@@ -126,6 +129,13 @@
       font: 600 12px/1.4 inherit; font-family: inherit; cursor: pointer;
     }
     .bomb-bar button:hover { background: #35373c; }
+    .bomb-bar button + button { margin-left: 6px; }
+    .bomb-alert {
+      position: fixed; left: 50%; bottom: 84px; transform: translateX(-50%); z-index: 99999; display: flex; align-items: center; gap: 14px;
+      box-sizing: border-box; width: max-content; max-width: calc(100vw - 24px); padding: 13px 14px 13px 20px; border: 2px solid #e5484d; border-radius: 10px;
+      background: #1c0f10; color: #ff8a8a; font: 700 18px/1.35 'gg sans', 'Noto Sans', system-ui, sans-serif; box-shadow: 0 10px 34px rgba(0, 0, 0, .55);
+    }
+    .bomb-alert button { padding: 3px 9px; border: 1px solid rgba(229, 72, 77, .55); border-radius: 6px; background: none; color: inherit; font: inherit; font-size: 14px; cursor: pointer; }
     .bomb-bar button.copied { background: #248046; border-color: #248046; color: #fff; }
   `;
   document.head.appendChild(style);
@@ -145,8 +155,10 @@
       const button = document.createElement('button');
       button.type = 'button';
       button.addEventListener('click', e => { e.stopPropagation(); if (bar.view.button) bar.view.button[1](); });
-      el.append(text, button);
-      bar = { el, title, ans, note, button, view: {}, card: null, live: false };
+      const picks = document.createElement('span');
+      picks.style.flexShrink = '0';
+      el.append(text, button, picks);
+      bar = { el, title, ans, note, button, picks, view: {}, card: null, live: false };
       bars.set(mid, bar);
       if (bars.size > BARS_MAX) { const [first] = bars.keys(); bars.get(first).el.remove(); bars.delete(first); }
     }
@@ -159,6 +171,12 @@
     bar.button.style.display = v.button ? '' : 'none';
     if (v.button) bar.button.textContent = v.button[0];
     bar.button.classList.toggle('copied', !!v.copied);
+    bar.picks.replaceChildren(...(v.picks || []).map(([label, fn]) => {
+      const b = document.createElement('button');
+      b.type = 'button'; b.textContent = label;
+      b.addEventListener('click', e => { e.stopPropagation(); fn(); });
+      return b;
+    }));
     bar.el.classList.toggle('bad', !!v.bad);
     bar.el.classList.toggle('old', !!v.old);
     place(mid, bar);
@@ -215,7 +233,25 @@
     if (!bar || bar.view.old || bar.base == null) return;
     show(status.bomb, { note: [bar.base, status.best, status.done ? status.done + ' of ' + status.total + ' solved' : '', status.needs.length ? 'still needed: ' + status.needs.join(', ') : ''].filter(Boolean).join(' · ') });
   }
-  GM_addValueChangeListener(STATUS, (_key, _old, v) => { if (v && v.needs) { status = v; drawStatus(); } });
+  // The website's warning (the Breaker is OFF), at the bottom of the screen for as long as it says so
+  let alertEl = null, alertHidden = '';
+  function drawAlert(text) {
+    if (text !== alertHidden) alertHidden = '';
+    if (alertEl && alertEl.dataset.text === text && alertEl.isConnected) return;
+    if (alertEl) { alertEl.remove(); alertEl = null; }
+    if (!text || alertHidden) return;
+    alertEl = document.createElement('div');
+    alertEl.className = 'bomb-alert'; alertEl.dataset.text = text; alertEl.setAttribute('role', 'alert');
+    const words = document.createElement('span'), x = document.createElement('button');
+    words.textContent = '⚠ ' + text; x.type = 'button'; x.textContent = '✕'; x.setAttribute('aria-label', 'Hide this until it trips again');
+    x.addEventListener('click', e => { e.stopPropagation(); alertHidden = text; alertEl.remove(); alertEl = null; });
+    alertEl.append(words, x);
+    document.body.appendChild(alertEl);
+  }
+  const gotStatus = v => { if (!v || !v.needs) return; status = v; drawStatus(); drawAlert(v.alert || ''); };
+  GM_addValueChangeListener(STATUS, (_key, _old, v) => gotStatus(v));
+  const last = GM_getValue(STATUS, null); // Discord was reloaded in the middle of a bomb
+  if (last && Date.now() - last.at < 10 * 60000) gotStatus(last);
 
   // ===========================================================================
   //  The trip to the website, one message at a time
@@ -409,7 +445,7 @@
   const putAway = (which) => bars.forEach((b, id) => { if (b.live && which(b, id)) { b.live = false; show(id, { old: true, button: null, copied: false }); } });
   /** pressed: a button of this message was pressed, so its answer is copied too. */
   async function send(kind, mid, job, pics, pressed = false) {
-    if ((kind === 'choices' || kind === 'bomb') && bombKey !== mid) { putAway(() => true); bars.forEach(b => { b.card = null; }); bombKey = mid; inHand = ''; status = null; }
+    if ((kind === 'choices' || kind === 'bomb') && bombKey !== mid) { putAway(() => true); bars.forEach(b => { b.card = null; }); bombKey = mid; inHand = ''; if (!status || status.bomb !== mid) { status = null; drawAlert(''); } }
     if (kind === 'module') inHand = '';
     const quiet = kind === 'manual'; // most of the bot's messages are no manual: nothing is said unless it was one
     const title = kind === 'module' ? (job.alt || job.title || 'Module').replace(/[`*_]/g, '').replace(/^[^\w]+/, '').replace(/\s*Module\s*$/i, '') : TITLES[kind];
@@ -418,6 +454,7 @@
       bar.live = false;
     }
     const again = () => send(kind, mid, { ...job, again: true }, pics, pressed);
+    if (bars.has(mid)) bars.get(mid).view.picks = null;
     try {
       const res = await deliver({ ...job, kind }, pics);
       note({ message: mid, kind, result: { ok: res.ok, note: res.note, error: res.error, card: res.card } });
@@ -434,6 +471,8 @@
         return;
       }
       if (kind === 'module') { const bar = bars.get(mid); if (bar) { bar.el.remove(); bars.delete(mid); } return; } // nothing to solve (Breaker, The Eye …)
+      // two modules with a manual each, and the message doesn't say whose this one is
+      if (res.pick) { show(mid, { title, note: res.note, bad: false, button: null, picks: res.pick.map(i => ['#' + (i + 1), () => send(kind, mid, { ...job, index: i }, pics)]) }); return; }
       if (kind === 'bomb' || kind === 'choices') {
         const bar = bars.get(mid);
         if (bar) bar.base = res.note || (res.again && bar.base) || '';

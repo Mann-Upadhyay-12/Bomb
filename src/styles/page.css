@@ -194,6 +194,16 @@
 .mgroup-card-solved { font-size: 11px; font-weight: 700; color: #68D391; }
 [data-theme="parchment"] .mgroup-card-solved { color: #3E7C4A; }
 
+/* ── The Breaker is OFF (components/BreakerAlert.jsx) ── */
+.breaker-alert {
+  position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 2001; display: flex; align-items: center; gap: 14px;
+  box-sizing: border-box; width: max-content; max-width: calc(100vw - 24px); padding: 13px 14px 13px 20px; border-radius: 14px;
+  background: #1C0F10; border: 2px solid #E5484D; color: #FF8A8A; font-size: 17px; font-weight: 700; line-height: 1.35; box-shadow: 0 10px 34px rgba(0, 0, 0, .5);
+}
+.breaker-alert button { flex-shrink: 0; font: inherit; font-size: 14px; padding: 4px 9px; cursor: pointer; color: inherit; background: none; border: 1px solid rgba(229, 72, 77, .55); border-radius: 8px; }
+.breaker-alert button:hover { background: rgba(229, 72, 77, .2); }
+[data-theme="parchment"] .breaker-alert { background: #FFF1EF; color: #A3262B; }
+
 /* ── The bombs offered in Discord (core/discord/BombOffers.jsx) ── */
 .bomb-offers { margin: 0 0 18px; }
 .bomb-offers-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; }

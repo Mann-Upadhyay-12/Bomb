@@ -10,6 +10,7 @@ import { NEEDY_MODULES } from './LevelContext.js';
 import { BOMB_CLOCK_KEY, bombSecondsLeft, strikesOf } from './bombClock.js';
 
 export const SOLVED_KEY = 'bomb_solved'; // ['wires:0', 'maze:1']: module id : its n-th card on the bomb
+export const BREAKER_KEY = 'bomb_breaker'; // 'off' while the Breaker is OFF: answering any other module then detonates the bomb
 export const END_KEY = 'bomb_end';       // { how: 'boom' | 'defused', left: seconds or null, why }
 
 const NONE = [];
@@ -39,6 +40,30 @@ export function useSolved() {
   return useMemo(() => new Set(list || NONE), [list]);
 }
 
+/** The Breaker's light on a picture of the bomb: red is OFF. One that wasn't read leaves it as it was. */
+export function setBreakerFrom(titles) {
+  const leds = titles.filter((t) => t.name === 'Breaker').map((t) => t.led);
+  if (leds.includes('red')) setBreaker('off');
+  else if (leds.length && leds.every((l) => l === 'green')) setBreaker('on');
+}
+export function setBreaker(state) {
+  const now = peekSharedState(BREAKER_KEY) || null, next = state === 'off' ? 'off' : null;
+  if (now !== next) setSharedState(BREAKER_KEY, next);
+}
+export const breakerOff = () => peekSharedState(BREAKER_KEY) === 'off';
+export const useBreakerOff = () => useSharedState(BREAKER_KEY, null)[0] === 'off';
+/** The Breaker's own picture (plain image data): 'on' (ON and the lamp are green), 'off' (OFF and the lamp are
+ *  red), null when it isn't clearly one of them. */
+export function breakerState({ data }) {
+  let red = 0, green = 0;
+  for (let i = 0; i < data.length; i += 4) {
+    const r = data[i], g = data[i + 1], b = data[i + 2];
+    if (r > 150 && r > 2 * g && r > 2 * b) red++; else if (g > 120 && g > 1.6 * r && g > 1.3 * b) green++;
+  }
+  const least = data.length / 4 * 0.0004;
+  return red > least && red > 4 * green ? 'off' : green > least && green > 4 * red ? 'on' : null;
+}
+
 /** → { done, total } over a level's modules that can be solved (the needy ones and Batteries can't). */
 export function solvedCount(level, solved) {
   const seen = {};
@@ -58,6 +83,7 @@ export function solvedCount(level, solved) {
 export function endBomb(how, { at = Date.now(), why = '' } = {}) {
   const clock = peekSharedState(BOMB_CLOCK_KEY), running = Boolean(clock && Number.isFinite(clock.at) && Number.isFinite(clock.sec));
   if (running && at < clock.at - 2000) return false; // about an earlier bomb
+  setBreaker('on'); // nothing left to answer
   if (!peekSharedState(END_KEY)) setSharedState(END_KEY, { how, left: running ? bombSecondsLeft(clock, at) : null, why });
   if (running) setSharedState(BOMB_CLOCK_KEY, strikesOf(clock) ? { strikes: strikesOf(clock) } : null);
   return true;

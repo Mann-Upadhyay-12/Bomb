@@ -34,6 +34,8 @@ import { parseWiresManual } from '../../modules/wires/wiresSolver.js';
 import { parseMemoryManual } from '../../modules/memory/memorySolver.js';
 import { MORSE_WORDS_KEY } from '../../modules/morse/index.jsx';
 import { parseMorseWords } from '../../modules/morse/morseDecoder.js';
+import { LIMBO_TABLE_KEY } from '../../modules/limbo/index.jsx';
+import { parseLimboTable } from '../../modules/limbo/limboSolver.js';
 
 // Modules whose manual is an image strip shared by every copy (pasted / dropped anywhere on the page)
 const IMAGE_MANUALS = { maze: MazeManualBar };
@@ -74,7 +76,7 @@ const MANUALS = {
   circuit: {
     key: CIRCUIT_MANUAL_KEY, fallback: '', label: 'RESISTOR COLOUR → OHMS (this game)', rows: 9,
     picture: 'colour legend picture', pasteAs: 'Circuit colour legend',
-    looks: t => (t.match(/\b(red|orange|yellow|green|blue|violet|purple|white|gr[ae]y)\s*[=:]\s*\d/gi) || []).length >= 3
+    looks: t => (t.match(/\b(red|orange|yellow|green|blue|violet|purple|white|gr[ae]y)\s*[=:]\s*\d/gi) || []).length >= 3 && !Object.keys(parseLimboTable(t)).length // (Limbo's: 3.526 …)
   },
   hangman: {
     key: HANGMAN_WORDS_KEY, fallback: '', builtIn: HANGMAN_DEFAULT_WORDS, label: 'HANGMAN WORD LIST', rows: 4,
@@ -87,6 +89,10 @@ const MANUALS = {
   morse: {
     key: MORSE_WORDS_KEY, fallback: '', label: 'WORD → FREQUENCY LIST (this game)', rows: 8,
     looks: t => Object.keys(parseMorseWords(t)).length >= 3
+  },
+  limbo: {
+    key: LIMBO_TABLE_KEY, fallback: '', label: 'COLOUR → FREQUENCY TABLE (this game)', rows: 6,
+    looks: t => Object.keys(parseLimboTable(t)).length >= 4
   },
   // the field-guide modules: every copy on a bomb reads the same Helper text
   wires: {

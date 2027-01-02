@@ -79,8 +79,7 @@ const NOTES = {
   memory: each((n) => `the button ${n} further to the right is pressed (after the last comes the first)`),
   mines: each((n) => `every number shown is ${n} too high; ${n} is subtracted before solving`),
   morse: each((n) => `0.00${n} is added to the frequency (already done where one is shown here)`),
-  // the game's own words: the app gives Limbo's key only, no frequency to add it to
-  limbo: each((n) => `the game says to add 0.00${n} to the frequency (the key below stays the same)`),
+  limbo: each((n) => `0.00${n} is added to the frequency (already done where one is shown here)`),
   password: flip('the password is entered backwards'),
   piano: each((n) => `0.0${n} added to the code`),
   pipes: flip('the pipes turn the other way'),

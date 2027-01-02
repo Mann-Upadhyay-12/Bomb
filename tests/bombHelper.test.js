@@ -141,3 +141,43 @@ test('the best pick: the most Mora that can still be done in time; without the M
   assert.equal(bestPick([easy]).best, null);
   assert.equal(workOf(['Maze', 'Maze']) - workOf(['Maze']), 15); // the manual is looked up once
 });
+
+test('the Breaker: OFF on the real bomb picture (2 strikes), ON on others; its own picture too', async () => {
+  const { readPng } = await import('./pngDecode.js');
+  const { readBoard } = await import('../src/core/level/levelVision.js');
+  const { readStrikes } = await import('../src/core/level/strikeVision.js');
+  const { setBreakerFrom, setBreaker, breakerOff, breakerState } = await import('../src/core/bombProgress.js');
+  const px = (f) => readPng(new URL(`./fixtures/${f}.png`, import.meta.url).pathname);
+  const off = px('bomb_breaker_off'), { titles } = readBoard(off);
+  assert.equal(readStrikes(off, titles), 2);
+  setBreaker('on');
+  setBreakerFrom(titles);
+  assert.equal(breakerOff(), true);
+  setBreakerFrom([{ name: 'Breaker', led: null }]); // not read: as it was
+  assert.equal(breakerOff(), true);
+  setBreakerFrom([{ name: 'Wires', led: 'green' }]); // no Breaker in it: nothing known
+  assert.equal(breakerOff(), true);
+  const on = px('level_board_full'), onTitles = readBoard(on).titles;
+  setBreakerFrom(onTitles);
+  assert.equal(breakerOff(), false);
+  // the card alone, below its title and light, as its own message shows it
+  const body = (img, t) => {
+    const x0 = Math.round((t.box.x0 + t.box.x1) / 2) - 120, y0 = t.box.y1 + 12, w = 240, h = 210, data = new Uint8ClampedArray(w * h * 4);
+    for (let y = 0; y < h; y++) data.set(img.data.subarray(((y0 + y) * img.width + x0) * 4, ((y0 + y) * img.width + x0 + w) * 4), y * w * 4);
+    return { data, width: w, height: h };
+  };
+  assert.equal(breakerState(body(off, titles.find((t) => t.name === 'Breaker'))), 'off');
+  assert.equal(breakerState(body(on, onTitles.find((t) => t.name === 'Breaker'))), 'on');
+  assert.equal(breakerState(body(off, titles.find((t) => t.name === 'Balance'))), null);
+  setBreaker('on');
+});
+
+test('Limbo: this game’s colour → frequency table, and whose text it is', async () => {
+  const { parseLimboTable } = await import('../src/modules/limbo/limboSolver.js');
+  const text = 'On the subject of Limbo\nFollow the key that lights up.\nRed 3.526\nOrange 3.545\nYellow 3.562\nGreen 3.507\nBlue 3.581\nPurple 3.514\nStrikes: Add 0.001 to the frequency for each strike.';
+  assert.deepEqual(parseLimboTable(text), { red: '3.526', orange: '3.545', yellow: '3.562', green: '3.507', blue: '3.581', purple: '3.514' });
+  assert.equal(parseLimboTable('**Red**: 3.526\n**Orange** → 3.545\nYellow = 3.562\nGreen | 3.507').green, '3.507');
+  assert.deepEqual(parseLimboTable(MORSE), {});
+  assert.deepEqual(parseLimboTable('red = 4, orange = 7, yellow = 2, green = 9, blue = 1'), {}); // Circuit's ohms
+  assert.deepEqual(parseMorseWords(text), {}); // and Morse doesn't take it
+});
