@@ -10,6 +10,7 @@
 //      last; a total of 0 or below gets the number of disarmed modules added until it is above 0.
 // Needy modules and the Timer are neither armed nor disarmed. Use the bomb as it was at the crash.
 import { cleanSerial, serialHasVowel, serialLastDigit } from '../../core/bombSerial.js';
+import { NEEDY_MODULES } from '../../core/LevelContext.js';
 
 /**
  * Modules ignored ONLY in Bluescreen when counting green (disarmed) and red (armed) modules.
@@ -152,4 +153,36 @@ export function boardLightsFromTitles(titles) {
     disarmedCount: greenSlots.length,
     armedCount: cards.length - greenSlots.length
   };
+}
+
+/** The armed cards on a board, the needy modules left out (the bot's crash message: "needy modules and the Timer do not
+ *  count"). BLUESCREEN_IGNORED_MODULES leaves out the Breaker only; no real crash has shown yet which is right. */
+export const armedWithoutNeedy = (cards, green) => cards.filter((c) => !green.has(c.slot) && !NEEDY_MODULES.has(c.name)).length;
+
+/**
+ * Armed modules counted from the lights: does the answer depend on whether the needy ones are in it? Then none is given,
+ * and the bot's crash message, which has the exact counts, is asked for.
+ */
+export function countsDecide({ error, serial, disarmed, armed, cards, green }) {
+  const other = armedWithoutNeedy(cards, green);
+  if (other === armed) return false;
+  const at = (n) => solveBluescreen({ error, serial, disarmed, armed: n }).position;
+  return at(armed) !== at(other);
+}
+
+/**
+ * A crash seen on a picture of the bomb → { target: 'Maze' / 'the 2nd disarmed module', need: 'serial' | 'counts' |
+ * 'disarmed' (none is, so there is no rule) | '' }. names: the board's cards in order; green: the lit slots (1-based), both
+ * as at the crash; unread: a light or a title wasn't read, so the lights can't be counted; counts: { disarmed, armed } from the bot's message, when it was opened.
+ */
+export function crashTarget({ error, serial, names, green = [], unread = false, counts = null }) {
+  const cards = countableModules(names), on = new Set(green), lit = cards.filter((c) => on.has(c.slot) && !NEEDY_MODULES.has(c.name));
+  const { disarmed, armed } = counts || { disarmed: lit.length, armed: cards.filter((c) => !on.has(c.slot)).length };
+  if (unread && !counts) return { target: '', need: 'counts' };
+  const r = solveBluescreen({ error, serial, disarmed, armed });
+  if (r.noneDisarmed) return { target: '', need: 'disarmed' };
+  if (!r.ok) return { target: '', need: r.missing.includes('serial') ? 'serial' : 'counts' };
+  if (!counts && countsDecide({ error, serial, disarmed, armed, cards, green: on })) return { target: '', need: 'counts' };
+  const card = lit.length === disarmed ? lit[r.position - 1] : null;
+  return { target: card ? moduleLabel(card) : r.onlyOne ? 'the only disarmed module' : `the ${ordinal(r.position)} disarmed module`, need: '' };
 }

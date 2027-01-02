@@ -55,7 +55,7 @@ function findDigitsInPanel(px, { x0, y0, x1, y1, pw, ph }) {
 }
 
 /**
- * { data, width, height } (ImageData-like) → { panel, glyphs, box } or { reason }.
+ * { data, width, height } (ImageData-like) → { panel, glyphs, box } or { reason, blue: there is a blue screen }.
  * panel: the blue screen [x0, y0, x1, y1]; glyphs: each digit's box, left to right; box: all of them.
  */
 export function locateErrorNumber({ data, width: W, height: H }) {
@@ -93,7 +93,7 @@ export function locateErrorNumber({ data, width: W, height: H }) {
     if (res && res.glyphs.length === 4) return res;
     if (!fallback && res) fallback = res;
   }
-  return fallback || { reason: 'Found the blue screen but no error number on it.' };
+  return fallback || { reason: 'Found the blue screen but no error number on it.', blue: true };
 }
 
 // dark ink on white, `h` px tall, for Tesseract

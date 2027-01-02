@@ -4,6 +4,26 @@ Newest first. Dates are when the work was committed. Both games also show a shor
 players under About → CHANGELOG: Heist's in `src/heist/heistMarkup.html` (its v1.27 is this
 session's), the bomb app's in `src/core/bombChangelog.js`. Add a line there when a change ships.
 
+## 2027-01-02 — Bomb: the Eye and Bluescreen warn too; fixes from the first real log (script 1.3)
+
+- **First real bomb with the script**: the level, the timer, the module pictures, the manuals and the end all worked. From its log:
+  - Every solved module brings a **new** bomb message. With a Breaker, an Eye or Pressure on the bomb, the site took that for another bomb and
+    forgot the manuals (the level has only the solvable modules, the picture has all): compared alike now (`sameBomb`). The script no longer
+    puts away the other open modules' answers on it.
+  - "This module is disarmed." marks the module solved at once, and its solved picture isn't read as a puzzle.
+  - Moving the mouse over a GIF adds "Add to Favorites" to the message, and "(edited)" a date: neither sends the message again.
+  - "🛡️ Bomb Defused / … disarmed every module. The bomb is safe." ends the bomb.
+  - Only the bottommost bomb message of a channel counts. When the script first sees a bomb midway, the timer goes by what the message says is left.
+- **Needy lines** (`needyAlerts.js`, `NeedyAlerts.jsx`, was `BreakerAlert.jsx`): one line each at the bottom of Discord and of the site, from every
+  newer `bomb.webp`, wherever the chat is scrolled to. The Eye (`eyeVision.js`): the one module that may be answered, read on two real pictures;
+  a name that isn't on the bomb is not said. Bluescreen: the error, the module to power cycle by the lights at the crash, and the seconds left; it
+  goes when the picture shows it runs, when Power Cycle is pressed, or when the time is over. Shared in a room (`bomb_eye`, `bomb_crash`).
+- **Bluescreen's armed count**: `BLUESCREEN_IGNORED_MODULES` leaves out the Breaker and the Timer only, but the bot says "needy modules … do not
+  count". No real crash has settled it, so when the two counts name different modules, none is named and the crash message is asked for
+  (`countsDecide`), in the module too. A new error number also forgets the last crash's counts there.
+- Piano's table is read with colons too ("Minor 2nd: 5.68"). Limbo's format is confirmed by two real manuals.
+- `tests/needy.test.js`, two real pictures; checked in Firefox and Brave, with the script and without.
+
 ## 2027-01-02 — Bomb: the Breaker's warning, Limbo's table, a diagram per Complex Wires (script 1.2)
 
 - While the newest `bomb.webp` shows the Breaker OFF (its light is red), a red line stays at the bottom of Discord and of the site

@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useId, useRef } from 'react';
 import { preWarmOCR } from '../search/searchOCR.js';
-import { parseCrashMessage, solveBluescreen, countableModules, boardLightsFromTitles, moduleLabel, ordinal, SAMPLE_MESSAGE } from './bluescreenSolver.js';
+import { parseCrashMessage, solveBluescreen, countableModules, countsDecide, boardLightsFromTitles, moduleLabel, ordinal, SAMPLE_MESSAGE } from './bluescreenSolver.js';
 import { readBluescreenImage } from './bluescreenVision.js';
 import { readBoard, imageToData } from '../../core/level/levelVision.js';
 import { loadImageSource } from '../../utils/image.js';
@@ -63,7 +63,10 @@ export function BluescreenModule({ isActive = true }) {
   const tickA = tickD !== null && cards.length ? cards.length - tickD : null;
   const D = typedD !== null ? typedD : tickD;
   const A = typedA !== null ? typedA : tickA;
-  const r = solveBluescreen({ error: facts.error, armed: A, disarmed: D, serial });
+  const solved = solveBluescreen({ error: facts.error, armed: A, disarmed: D, serial });
+  // the lights alone can't settle it when it matters whether the needy modules count: the crash message does
+  const unsettled = solved.ok && typedA === null && countsDecide({ error: facts.error, serial, disarmed: D, armed: A, cards, green: ticked });
+  const r = unsettled ? { ...solved, ok: false, position: null, missing: ['crash message (its counts decide)'] } : solved;
 
   // the module's name, when the ticks match the disarmed count
   const named = r.ok && tickedCards.length === r.disarmed ? tickedCards[r.position - 1] : null;
@@ -161,7 +164,8 @@ export function BluescreenModule({ isActive = true }) {
       if (res.ok || res.error) {
         setPreviewUri(dataUri);
         setLastImage(img, fileBlob);
-        if (res.error) setFacts(prev => ({ ...prev, error: res.error.slice(0, 4) }));
+        // (another crash: the counts of the last one's message are not this one's)
+        if (res.error) setFacts(prev => ({ ...(prev.error && prev.error !== res.error.slice(0, 4) ? emptyFacts() : prev), error: res.error.slice(0, 4) }));
         if (boardInfo && res.ok) {
           const { parsed, unsure } = boardInfo;
           setStatus({

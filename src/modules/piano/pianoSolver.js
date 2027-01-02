@@ -105,7 +105,7 @@ export function pnInterval(semi1, semi2) {
 export function pnParseCodes(t) {
   t = discordPlain(t); // a phone copies Discord's **markup** too
   const m = {};
-  const re = /(Minor 2nd|Major 2nd|Minor 3rd|Major 3rd|Perfect 4th|Tritone|Perfect 5th|Minor 6th|Major 6th|Minor 7th|Major 7th|Octave)\s*`?\s*([\d.]+)/gi;
+  const re = /(Minor 2nd|Major 2nd|Minor 3rd|Major 3rd|Perfect 4th|Tritone|Perfect 5th|Minor 6th|Major 6th|Minor 7th|Major 7th|Octave)\s*[:=|→>–—-]{0,2}\s*`?\s*(\d+(?:\.\d+)?)/gi; // "Minor 2nd: 5.68", "Minor 2nd `5.68`"
   let r;
   while ((r = re.exec(t))) {
     m[r[1].toLowerCase()] = r[2];

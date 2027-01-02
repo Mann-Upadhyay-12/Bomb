@@ -40,6 +40,8 @@ export const GAME_MEMORY = [
   ['bomb_solved', ''],
   ['bomb_end', ''],
   ['bomb_breaker', ''],
+  ['bomb_eye', ''],
+  ['bomb_crash', ''],
 ];
 
 /** What the New game button says it clears. */

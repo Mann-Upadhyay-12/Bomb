@@ -55,6 +55,8 @@ export const ROOM_MEMORY = {
   bomb_solved: '',
   bomb_end: '',
   bomb_breaker: '',
+  bomb_eye: '',
+  bomb_crash: '',
 };
 
 const MODULE_RE = /^[a-z0-9]{2,20}$/;

@@ -74,6 +74,12 @@ export function cropScaled(img, rect, size = CARD_SIZE) {
   return { data: out, width: size, height: size };
 }
 
+/** One card by its module's name (its first, 440 × 440), or null when the board has none. */
+export function cardImage(img, titles, name) {
+  const t = titles.find((x) => x.name === name), scale = t ? boardScale(titles) : 0;
+  return scale ? cropScaled(img, cardRect(t, scale)) : null;
+}
+
 /**
  * The board's cards: [{ name, index (n-th card of that module on the board), image (440 × 440) }], in
  * board order. `titles` = readBoard(board).titles (read on this same image data).

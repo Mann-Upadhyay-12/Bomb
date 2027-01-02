@@ -135,6 +135,10 @@ function classify(fp, refs) {
   return { name: best, score: bs, margin: bs - second };
 }
 
+/** One line of letters in the titles' font (the name under the open Eye) → { name, score, margin }, compared
+ *  with every title: the caller decides whether a name it can't be is a misreading. */
+export const nameOfLine = (mask, W, box) => classify(fingerprint(mask, W, box), REFS);
+
 /**
  * @returns {{ titles: Array<{ name: string|null, score: number, unsure: boolean, box: object, fp: string }> }}
  */

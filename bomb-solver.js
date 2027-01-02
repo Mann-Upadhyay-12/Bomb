@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Bomb Defusal Discord Helper
 // @namespace    http://tampermonkey.net/
-// @version      1.2
+// @version      1.3
 // @description  Brings the bomb bot's messages from Discord to the Bomb website (bomb-tan-one.vercel.app): level, timer, module pictures and manuals. The answers show under each module in Discord.
 // @match        https://discord.com/*
 // @match        https://ptb.discord.com/*
@@ -39,6 +39,10 @@
  *
  * v1.2: a red line at the bottom of Discord while the bomb's Breaker is OFF. Two Complex Wires have a diagram each:
  *       when the manual's message doesn't say whose it is, the bar under it asks (#1 or #2).
+ *
+ * v1.3: the needy modules, from the newest bomb.webp, wherever you have scrolled: the line at the bottom also says which
+ *       module to power cycle when Bluescreen crashes (with the seconds left) and which one the Eye allows. "This module
+ *       is disarmed" marks it solved at once. Moving the mouse over a GIF no longer sends it again.
  *
  * Something not picked up? Tampermonkey's menu → "Copy the log of this bomb", and send that.
  */
@@ -130,11 +134,15 @@
     }
     .bomb-bar button:hover { background: #35373c; }
     .bomb-bar button + button { margin-left: 6px; }
+    .bomb-alerts {
+      position: fixed; left: 50%; bottom: 84px; transform: translateX(-50%); z-index: 99999; display: flex; flex-direction: column; align-items: center; gap: 8px;
+      width: max-content; max-width: calc(100vw - 24px);
+    }
     .bomb-alert {
-      position: fixed; left: 50%; bottom: 84px; transform: translateX(-50%); z-index: 99999; display: flex; align-items: center; gap: 14px;
-      box-sizing: border-box; width: max-content; max-width: calc(100vw - 24px); padding: 13px 14px 13px 20px; border: 2px solid #e5484d; border-radius: 10px;
+      display: flex; align-items: center; gap: 14px; box-sizing: border-box; max-width: 100%; padding: 13px 14px 13px 20px; border: 2px solid #e5484d; border-radius: 10px;
       background: #1c0f10; color: #ff8a8a; font: 700 18px/1.35 'gg sans', 'Noto Sans', system-ui, sans-serif; box-shadow: 0 10px 34px rgba(0, 0, 0, .55);
     }
+    .bomb-alert b { flex-shrink: 0; color: #fff; font-variant-numeric: tabular-nums; }
     .bomb-alert button { padding: 3px 9px; border: 1px solid rgba(229, 72, 77, .55); border-radius: 6px; background: none; color: inherit; font: inherit; font-size: 14px; cursor: pointer; }
     .bomb-bar button.copied { background: #248046; border-color: #248046; color: #fff; }
   `;
@@ -206,9 +214,10 @@
     if (!bar.live || !c) return;
     const same = bar.view.answer === c.a;
     if (!same) bar.copy = '';
+    if (c.solved) { show(mid, { answer: '', bad: false, copied: false, note: '✓ solved', button: null }); return; }
     show(mid, {
       answer: c.a, bad: !!c.error, copied: same && bar.view.copied,
-      note: c.busy ? 'reading…' : c.error || [c.solved && '✓ solved', c.hint ? c.hint.toLowerCase() : c.a || c.solved ? '' : 'no answer yet: see the site'].filter(Boolean).join(' · '),
+      note: c.busy ? 'reading…' : c.error || (c.hint ? c.hint.toLowerCase() : c.a ? '' : 'no answer yet: see the site'),
       button: c.a ? (same && bar.view.copied ? bar.view.button : ['Copy', () => copyText(mid, bar.copy || c.copy || c.a)]) : null
     });
   }
@@ -221,7 +230,7 @@
     if (!c || Date.now() - c.at > 5000 || document.hidden || (inHand && c.card !== inHand)) return;
     lateCopy = c;
     for (const [mid, bar] of bars) {
-      if (bar.live && bar.card === c.card) { lateCopy = null; bar.copy = c.text; copyText(mid, c.text); return; }
+      if (bar.live && bar.card === c.card && !(cards[c.card] || {}).solved) { lateCopy = null; bar.copy = c.text; copyText(mid, c.text); return; }
     }
   }
   GM_addValueChangeListener(COPY, (_key, _old, c) => takeCopy(c));
@@ -231,24 +240,39 @@
   function drawStatus() {
     const bar = status && bars.get(status.bomb);
     if (!bar || bar.view.old || bar.base == null) return;
-    show(status.bomb, { note: [bar.base, status.best, status.done ? status.done + ' of ' + status.total + ' solved' : '', status.needs.length ? 'still needed: ' + status.needs.join(', ') : ''].filter(Boolean).join(' · ') });
+    show(status.bomb, { note: [bar.base, status.best, status.done ? status.done + ' of ' + status.total + ' solved' : '', status.needs.length ? 'still needed: ' + status.needs.join(', ') : ''].filter(Boolean).join(' · ') || 'up to date' });
   }
-  // The website's warning (the Breaker is OFF), at the bottom of the screen for as long as it says so
-  let alertEl = null, alertHidden = '';
-  function drawAlert(text) {
-    if (text !== alertHidden) alertHidden = '';
-    if (alertEl && alertEl.dataset.text === text && alertEl.isConnected) return;
-    if (alertEl) { alertEl.remove(); alertEl = null; }
-    if (!text || alertHidden) return;
-    alertEl = document.createElement('div');
-    alertEl.className = 'bomb-alert'; alertEl.dataset.text = text; alertEl.setAttribute('role', 'alert');
-    const words = document.createElement('span'), x = document.createElement('button');
-    words.textContent = '⚠ ' + text; x.type = 'button'; x.textContent = '✕'; x.setAttribute('aria-label', 'Hide this until it trips again');
-    x.addEventListener('click', e => { e.stopPropagation(); alertHidden = text; alertEl.remove(); alertEl = null; });
-    alertEl.append(words, x);
-    document.body.appendChild(alertEl);
+  // What the needy modules want now (the Breaker is OFF, the Eye is open, Bluescreen crashed): the website says it, and it
+  // stays at the bottom of the screen for as long as that is so, wherever the chat is scrolled to
+  let alerts = [], alertsPut = new Set(), alertBox = null; // put: the ones hidden with ✕, until they say something else
+  function drawAlerts(list) {
+    alerts = list;
+    const now = Date.now(), live = alerts.filter(a => !a.until || now < a.until + 1500);
+    alertsPut = new Set([...alertsPut].filter(t => live.some(a => a.text === t)));
+    const shown = live.filter(a => !alertsPut.has(a.text)), key = shown.map(a => a.text).join('\n');
+    if (!shown.length) { if (alertBox) { alertBox.remove(); alertBox = null; } return; }
+    if (!alertBox || !alertBox.isConnected || alertBox.dataset.key !== key) {
+      if (alertBox) alertBox.remove();
+      alertBox = document.createElement('div');
+      alertBox.className = 'bomb-alerts'; alertBox.dataset.key = key;
+      for (const a of shown) {
+        const line = document.createElement('div'), words = document.createElement('span'), left = document.createElement('b'), x = document.createElement('button');
+        line.className = 'bomb-alert'; line.setAttribute('role', 'alert');
+        words.textContent = '⚠ ' + a.text;
+        x.type = 'button'; x.textContent = '✕'; x.setAttribute('aria-label', 'Hide this until it happens again');
+        x.addEventListener('click', e => { e.stopPropagation(); alertsPut.add(a.text); drawAlerts(alerts); });
+        line.append(words, left, x);
+        alertBox.append(line);
+      }
+      document.body.appendChild(alertBox);
+    }
+    shown.forEach((a, i) => {
+      const left = alertBox.children[i].children[1], s = a.until ? Math.max(0, Math.ceil((a.until - now) / 1000)) : 0, text = a.until ? Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0') : '';
+      if (left.textContent !== text) left.textContent = text;
+    });
   }
-  const gotStatus = v => { if (!v || !v.needs) return; status = v; drawStatus(); drawAlert(v.alert || ''); };
+  setInterval(() => { if (alerts.some(a => a.until)) drawAlerts(alerts); }, 250);
+  const gotStatus = v => { if (!v || !v.needs) return; status = v; drawStatus(); drawAlerts(v.alerts || []); };
   GM_addValueChangeListener(STATUS, (_key, _old, v) => gotStatus(v));
   const last = GM_getValue(STATUS, null); // Discord was reloaded in the middle of a bomb
   if (last && Date.now() - last.at < 10 * 60000) gotStatus(last);
@@ -264,7 +288,7 @@
   GM_addValueChangeListener(DONE, (_key, _old, d) => { if (d) onDone(d); });
 
   function askSite(job) {
-    const light = job.kind === 'open'; // only worth it when a Bomb tab is there already
+    const light = job.kind === 'open' || job.kind === 'cycled'; // only worth it when a Bomb tab is there already
     return new Promise((resolve, reject) => {
       const id = Date.now() + '-' + Math.random().toString(36).slice(2);
       const finish = (fn, value) => {
@@ -343,7 +367,7 @@
 
   const bombChannels = new Map(); // channel id → when a bomb was last seen there
   const log = [];
-  const note = entry => { log.push({ t: new Date().toISOString().slice(11, 23), ...entry }); if (log.length > 150) log.shift(); };
+  const note = entry => { log.push({ t: new Date().toISOString().slice(11, 23), ...entry }); if (log.length > 400) log.shift(); };
 
   /** The pictures attached to a message (also one only you can see) → [{ id, name, src, alt }]. */
   function picturesIn(li) {
@@ -358,10 +382,14 @@
     return [...out.values()].filter(p => /\.(webp|png|gif|jpe?g)$/.test(p.name));
   }
 
+  // Discord's own words in a message, which come and go: a GIF's button while the mouse is over it, and "(edited)" with its
+  // date, hidden for screen readers
+  const ownWords = t => t.replace(/(Add to|Remove from) Favorites/g, '').replace(/\(edited\)(\s*[^\n]{0,60}?\d{1,2}[:.]\d{2}(\s?[AP]M)?)?/g, '');
+
   /** The message's own words: without its author, the time, and Discord's notes around it. */
   function wordsOf(mid) {
     const parts = ['message-content-', 'message-accessories-'].map(p => document.getElementById(p + mid)).filter(Boolean);
-    return parts.map(el => el.innerText || '').join('\n')
+    return ownWords(parts.map(el => el.innerText || '').join('\n'))
       .split('\n').filter(l => !/^\s*(•\s*)?(only you can see this\b.*|dismiss message|•)?\s*$/i.test(l) || !l.trim()).join('\n').replace(/\n{3,}/g, '\n\n').trim();
   }
   /** Did a bot write it? (Messages in a row by one author carry the name only on the first.) */
@@ -371,32 +399,37 @@
     for (let n = li; n; n = n.previousElementSibling) if (own(n, '[id^="message-username-"]')) return own(n, '[class*="botTag"]');
     return false;
   }
-  // times count down in the text ("in 39 seconds"): the same message otherwise
-  const sameWords = t => t.replace(/\b(in )?\d+ (seconds?|minutes?|hours?)( ago)?/gi, '').replace(/\s+/g, ' ');
+  // times count down in the text ("in 39 seconds", "a minute ago"): the same message otherwise
+  const sameWords = t => t.replace(/\b(in )?(\d+|an?|a few) (seconds?|minutes?|hours?)( ago)?/gi, '').replace(/\s+/g, ' ');
 
   const lastWords = new Map(); // message id → its words as last looked at
-  let lastBomb = 0n;           // the newest message with a bomb.webp: what came before it is about an earlier bomb
-  const endWords = t => /\bbomb\b[^.!?\n]{0,30}\b(detonated|exploded|blew up|defused)\b|\bdefused\b[^.!?\n]{0,15}\bbomb\b/i.test(t) && !/on the subject of/i.test(t);
+  // channel → the newest (bottommost) message with a bomb.webp: the only one that is up to date
+  const lastBombs = new Map();
+  const endWords = t => /\bbomb\b[^.!?\n]{0,30}\b(detonated|exploded|blew up|defused)\b|\bdefused\b[^.!?\n]{0,15}\bbomb\b|\bbomb is safe\b/i.test(t) && !/on the subject of/i.test(t);
   const kindOf = p => /^bomb-choices/.test(p.name) ? 'choices' : /^bomb\./.test(p.name) ? 'bomb' : /^module\./.test(p.name) ? 'module' : 'manual';
 
   function scan() {
+    const all = [];
     for (const li of document.querySelectorAll('li[id^="chat-messages-"]')) {
       const m = li.id.match(/(\d+)-(\d+)$/);
-      if (m) { try { look(li, m[1], m[2]); } catch (e) { console.error('[Bomb helper]', e); } }
+      if (!m) continue;
+      const pics = picturesIn(li);
+      all.push([li, m[1], m[2], pics]);
+      if (pics.some(p => kindOf(p) === 'bomb') && BigInt(m[2]) > (lastBombs.get(m[1]) || 0n)) lastBombs.set(m[1], BigInt(m[2]));
     }
+    for (const one of all) { try { look(...one); } catch (e) { console.error('[Bomb helper]', e); } }
     bars.forEach((bar, mid) => place(mid, bar));
   }
 
-  function look(li, channel, mid) {
-    const pics = picturesIn(li), age = Date.now() - timeOf(mid);
+  function look(li, channel, mid, pics) {
+    const lastBomb = lastBombs.get(channel) || 0n, age = Date.now() - timeOf(mid);
     const fresh = p => !handled(p.id) && Date.now() - timeOf(p.id) < (kindOf(p) === 'bomb' ? BOMB_MAX_AGE_MS : MAX_AGE_MS);
     const sure = pics.find(p => kindOf(p) !== 'manual' && fresh(p));
     for (const p of pics) if (kindOf(p) !== 'manual' && timeOf(p.id) > (bombChannels.get(channel) || 0)) bombChannels.set(channel, timeOf(p.id));
     const inBomb = Date.now() - (bombChannels.get(channel) || 0) < BOMB_CHANNEL_MS;
-    if (pics.some(p => kindOf(p) === 'bomb') && BigInt(mid) > lastBomb) lastBomb = BigInt(mid);
     if (!inBomb) return;
     // a message with nothing new in it
-    const news = pics.filter(fresh), raw = ['message-content-', 'message-accessories-'].map(p => (document.getElementById(p + mid) || {}).textContent || '').join(' ');
+    const news = pics.filter(fresh), raw = ownWords(['message-content-', 'message-accessories-'].map(p => (document.getElementById(p + mid) || {}).textContent || '').join(' '));
     const before = lastWords.get(mid);
     if (!news.length && before === raw) return;
     lastWords.set(mid, raw);
@@ -421,6 +454,8 @@
     }
     if (sure) {
       news.forEach(p => handle(p.id));
+      if (kindOf(sure) === 'bomb' && BigInt(mid) < lastBomb) return; // an older picture of it: out of date
+      if (kindOf(sure) === 'bomb') job.picAt = timeOf(sure.id); // when this picture was made: a crash counts from there
       send(kindOf(sure), mid, job, [sure]);
       return;
     }
@@ -433,7 +468,7 @@
     }
     // an open module's words changed without a new picture (Laundry's next load)
     if (!news.length && wordsNew && before !== undefined && pics.some(p => kindOf(p) === 'module')) { send('module', mid, job, []); return; }
-    if (!news.length && pics.some(p => kindOf(p) !== 'manual')) return;
+    if (!news.length && (pics.some(p => kindOf(p) !== 'manual') || /^\W*bomb\W*$/i.test(title))) return; // (the bomb's older message loses its picture)
     // the bot's other messages: the website takes them when they name a module (a manual), or the serial
     if (!news.length && (!wordsNew || age > MAX_AGE_MS || (text.length < 30 && !/serial/i.test(text)))) return;
     news.forEach(p => handle(p.id));
@@ -443,9 +478,22 @@
   const TITLES = { choices: 'Bombs', chose: 'Chosen', bomb: 'Bomb', over: 'Bomb', manual: 'Manual' };
   let bombKey = ''; // the bomb the live bars belong to
   const putAway = (which) => bars.forEach((b, id) => { if (b.live && which(b, id)) { b.live = false; show(id, { old: true, button: null, copied: false }); } });
+  /** Another bomb: the answers still shown are about the last one. */
+  function nextBomb(mid) {
+    putAway((b, id) => id !== mid);
+    bars.forEach((b, id) => { if (id !== mid) b.card = null; });
+    bombKey = mid; inHand = '';
+    if (!status || status.bomb !== mid) { status = null; drawAlerts([]); }
+  }
+  /** The same bomb in a new message (the bot posts one after every solved module): the bar moves to it. */
+  function movedTo(mid) {
+    const bar = bars.get(bombKey);
+    if (bar) { bar.el.remove(); bars.delete(bombKey); }
+    bombKey = mid;
+  }
   /** pressed: a button of this message was pressed, so its answer is copied too. */
   async function send(kind, mid, job, pics, pressed = false) {
-    if ((kind === 'choices' || kind === 'bomb') && bombKey !== mid) { putAway(() => true); bars.forEach(b => { b.card = null; }); bombKey = mid; inHand = ''; if (!status || status.bomb !== mid) { status = null; drawAlert(''); } }
+    if (kind === 'choices' && bombKey !== mid) nextBomb(mid);
     if (kind === 'module') inHand = '';
     const quiet = kind === 'manual'; // most of the bot's messages are no manual: nothing is said unless it was one
     const title = kind === 'module' ? (job.alt || job.title || 'Module').replace(/[`*_]/g, '').replace(/^[^\w]+/, '').replace(/\s*Module\s*$/i, '') : TITLES[kind];
@@ -457,7 +505,7 @@
     if (bars.has(mid)) bars.get(mid).view.picks = null;
     try {
       const res = await deliver({ ...job, kind }, pics);
-      note({ message: mid, kind, result: { ok: res.ok, note: res.note, error: res.error, card: res.card } });
+      note({ message: mid, kind, result: { ok: res.ok, note: res.note, error: res.error, card: res.card, saw: res.saw } });
       if (!res.ok) { if (!quiet || pics.length || res.manual) show(mid, { title, note: res.error, bad: true, button: pics.length ? ['Send again', again] : null }); return; }
       if (kind === 'module' && res.card) {
         // an earlier message about the same module keeps its last answer, greyed
@@ -473,11 +521,12 @@
       if (kind === 'module') { const bar = bars.get(mid); if (bar) { bar.el.remove(); bars.delete(mid); } return; } // nothing to solve (Breaker, The Eye …)
       // two modules with a manual each, and the message doesn't say whose this one is
       if (res.pick) { show(mid, { title, note: res.note, bad: false, button: null, picks: res.pick.map(i => ['#' + (i + 1), () => send(kind, mid, { ...job, index: i }, pics)]) }); return; }
+      if (kind === 'bomb' && bombKey !== mid) { if (res.again) movedTo(mid); else nextBomb(mid); }
       if (kind === 'bomb' || kind === 'choices') {
         const bar = bars.get(mid);
         if (bar) bar.base = res.note || (res.again && bar.base) || '';
       }
-      if (!quiet || res.note) show(mid, { title: quiet && /^serial /.test(res.note) ? 'Bomb Info' : title, note: res.note || (kind === 'bomb' && (bars.get(mid) || {}).base) || 'done', bad: false, button: null });
+      if (!quiet || res.note) show(mid, { title: quiet && /^serial /.test(res.note) ? 'Bomb Info' : title, note: res.note || (kind === 'bomb' && (bars.get(mid) || {}).base) || (res.again ? 'up to date' : 'done'), bad: false, button: null });
       if (kind === 'bomb' || kind === 'choices') drawStatus();
     } catch (err) {
       console.error('[Bomb helper]', err);
@@ -493,7 +542,7 @@
   function press(mid, bar) {
     inHand = bar.card;
     const c = cards[bar.card];
-    if (c && c.a && !c.busy) copyText(mid, bar.copy || c.copy || c.a);
+    if (c && c.a && !c.busy && !c.solved) copyText(mid, bar.copy || c.copy || c.a);
   }
   // Only listened to: the press goes on to Discord as always.
   document.addEventListener('click', event => {
@@ -502,6 +551,8 @@
     const m = li && li.id.match(/(\d+)-(\d+)$/);
     if (!m) return;
     const mid = m[2], bar = bars.get(mid);
+    // Bluescreen's crash is dealt with (the wrong module would have ended the bomb)
+    if (/^\W*power[- ]?cycle\W*$/i.test(button.textContent)) { deliver({ kind: 'cycled', key: mid }, []).catch(() => {}); return; }
     if (bar && bar.card) {
       if (!bar.live) { putAway((b, id) => id !== mid && b.card === bar.card); bar.live = true; show(mid, { old: false }); drawCard(mid, bar); }
       press(mid, bar);
@@ -510,7 +561,7 @@
     }
     // no bar: Discord was reloaded since, or the message is older. The website may have its answer
     const pics = bar ? [] : picturesIn(li).filter(p => kindOf(p) === 'module');
-    if (!pics.length || BigInt(mid) < lastBomb || Date.now() - (bombChannels.get(m[1]) || 0) > BOMB_CHANNEL_MS) return;
+    if (!pics.length || BigInt(mid) < (lastBombs.get(m[1]) || 0n) || Date.now() - (bombChannels.get(m[1]) || 0) > BOMB_CHANNEL_MS) return;
     const news = pics.filter(p => !handled(p.id)), head = box.querySelector('h1, h2, h3, [class*="embedTitle"]');
     news.forEach(p => handle(p.id));
     send('module', mid, { key: mid, text: wordsOf(mid), title: head ? head.textContent.trim() : '', alt: pics[0].alt, ticking: false, edited: false, posted: timeOf(mid), seen: Date.now() }, news, true);

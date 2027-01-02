@@ -7,10 +7,11 @@
 //   choices  the "Choose a Bomb" picture: the bombs are offered on the page (BombOffers.jsx)
 //   chose    "You chose Beta.": that bomb's level opens, its time waits in the timer
 //   bomb     bomb.webp: the clock runs from when it was posted. The first one fills the modules from its cards;
-//            later ones of the same bomb only set the strikes and the solved marks (a module's own pictures are
-//            newer by then)
+//            later ones of the same bomb only set the strikes, the solved marks and what the needy modules want
+//            (a module's own pictures are newer by then)
 //   module   a module the Defuser opened: its picture goes to its card, and the answer goes back
 //   open     a button of a module's message was pressed: its card is the one in hand now
+//   cycled   Power Cycle was pressed on a module: Bluescreen's crash is dealt with
 //   manual   anything else of the bot's that names a module: its text and pictures go to that module
 //   over     the bomb detonated, or is defused: the clock stops
 // Back: { source: 'bomb-app', type: 'done', id, … } for each job, { type: 'cards' } whenever an answer
@@ -23,8 +24,8 @@ import { inspectPicture } from '../pictureCheck.js';
 import { readStrikes } from '../level/strikeVision.js';
 import { levelFromBoard, openBoardLevel, boardLevelNow, takeBoardPicture, queueCard } from '../level/boardDrop.js';
 import { KNOWN_MODULE_NAMES } from '../sectionsData.js';
-import { startBombClock, setBombStrikes, bombSecondsLeft, fmtClock, BOMB_CLOCK_KEY } from '../bombClock.js';
-import { setSharedState, peekSharedState, setSharedSetting, peekSharedSetting, onSharedState } from '../sharedSetting.js';
+import { startBombClock, setBombStrikes, strikesOf, bombSecondsLeft, fmtClock, BOMB_CLOCK_KEY } from '../bombClock.js';
+import { setSharedState, peekSharedState, setSharedSetting, peekSharedSetting, onSharedState, onSharedSetting } from '../sharedSetting.js';
 import { SERIAL_KEY } from '../bombSerial.js';
 import { startNewGame } from '../newGame.js';
 import { inRoom, roomNow, roomNewGame } from '../room/roomClient.js';
@@ -33,12 +34,18 @@ import { onLocalAnswers, localAnswer } from '../room/roomBoard.js';
 import { pause, later } from '../../utils/later.js';
 import { giveManual } from '../manualRouter.js';
 import { missingNow, onMissing, thingsToGet } from '../missing.js';
-import { setSolvedFrom, solvedNow, solvedCount, setBreakerFrom, setBreaker, breakerState, breakerOff, endBomb, clearBombEnd, SOLVED_KEY, END_KEY, BREAKER_KEY } from '../bombProgress.js';
+import { setSolvedFrom, markSolved, solvedNow, solvedCount, setBreakerFrom, setBreaker, breakerState, setEye, setCrash, crashNow, quietNeedy, endBomb, clearBombEnd, SOLVED_KEY, END_KEY, BREAKER_KEY, EYE_KEY, CRASH_KEY } from '../bombProgress.js';
+import { needyNow } from '../needyAlerts.js';
+import { NEEDY_MODULES, boardOrder } from '../LevelContext.js';
+import { cardImage, cropScaled } from '../level/boardCards.js';
+import { readEye, eyeText } from '../level/eyeVision.js';
+import { locateErrorNumber, readBluescreenImage } from '../../modules/bluescreen/bluescreenVision.js';
+import { parseCrashMessage } from '../../modules/bluescreen/bluescreenSolver.js';
+import { powerCycleSeconds } from '../strikeRules.js';
 import { NAME_OF } from '../components/BombStatus.jsx';
-import { BREAKER_TEXT } from '../components/BreakerAlert.jsx';
 import { setCopyOut } from './copyOut.js';
 import { bestPick, readMora } from './bestPick.js';
-import { pageOf, chosenName, liveSeconds, serialIn, moduleIn, subjectIn, manualPicture, manualText, bombOver, readOffers, matchOffer, alike, liveAt, wholeTime } from './bombMessages.js';
+import { pageOf, chosenName, liveSeconds, serialIn, moduleIn, subjectIn, manualPicture, manualText, bombOver, saysDisarmed, saysCycled, cycleSeconds, readOffers, matchOffer, alike, liveAt, wholeTime } from './bombMessages.js';
 
 // ── the bombs on offer (BombOffers.jsx shows them) ──────────────────────────────────────────────
 let offers = { key: '', list: [], chosen: null }; // key: the Discord message they came in
@@ -136,7 +143,8 @@ function sameBomb(job, names) {
   // (posted again, it says what is left; more time than that is the next bomb)
   const said = liveSeconds(job.text), level = boardLevelNow();
   if (said && said > left + 60) return false;
-  return Boolean(liveKey || inRoom()) && Boolean(level && names.length && alike(level.modules, names) === 1);
+  // (only the modules with a solver here: the level has no Breaker, Eye or Pressure, and the picture no Batteries)
+  return Boolean(liveKey || inRoom()) && Boolean(level && names.length && alike(level.modules.filter((n) => n !== 'Batteries'), solvable(names)) === 1);
 }
 
 async function bomb(job) {
@@ -150,11 +158,11 @@ async function bomb(job) {
     dropOffers();
     if (strikes != null) setBombStrikes(strikes);
     setSolvedFrom(titles);
-    setBreakerFrom(titles);
+    if (end) needyOver(); else needyFrom(job, data, titles, false);
     if (end) endBomb(end.how, { at: job.seen, why: end.why });
     setSharedSetting(LIVE_KEY, job.key);
     publishStatus();
-    return { ok: true, note: end ? 'timer stopped' : strikes ? `strikes: ${strikes}` : '', again: true };
+    return { ok: true, note: end ? 'timer stopped' : strikes ? `strikes: ${strikes}` : '', again: true, saw: sawOn(titles) };
   }
   if (end) return { ok: true, note: 'this bomb is over' };
   // a second bomb whose choices this page never saw: the first one's manuals are wrong for it
@@ -163,13 +171,14 @@ async function bomb(job) {
   liveKey = job.key;
   clearBombEnd();
   setSolvedFrom(titles, { fresh: true });
-  setBreaker('on');
-  setBreakerFrom(titles);
+  quietNeedy();
+  needyFrom(job, data, titles, true);
   const names = titles.map((t) => t.name).filter(Boolean);
   const at = liveAt(job), age = Math.max(0, job.seen - at);
   const text = liveSeconds(job.text), said = text && job.ticking ? wholeTime(text, age) : text;
   const offer = matchOffer(offers.list, names, { chosen: offers.chosen, sec: said });
-  const sec = offer ? offer.sec : said;
+  // a bomb's later message (the script came in the middle of it): what it says is left, not the whole time
+  const late = Boolean(offer && said && job.ticking && offer.sec - said >= 50), sec = offer && !late ? offer.sec : said;
   if (sec) startBombClock(sec, at);
   // the level: the picture's modules (the offer's small picture can be misread), under the bomb's name
   const red = boardIsRed(data).red;
@@ -182,7 +191,90 @@ async function bomb(job) {
   dropOffers();
   publishStatus();
   if (level.modules.length) await takeBoardPicture({ titles, timer: null, red, data, strikes }, { levelDone: true, key: job.files[0].roomId || '' });
-  return { ok: true, note: `${offer && offer.name ? `${offer.name} · ` : ''}${!sec ? 'the time isn’t known: type it on the site' : age < 5000 ? `timer started at ${fmtClock(sec)}` : `timer running, ${fmtClock(Math.max(0, Math.round(sec - age / 1000)))} left`} · ${names.length} module${names.length === 1 ? '' : 's'}` };
+  return { ok: true, note: `${offer && offer.name ? `${offer.name} · ` : ''}${!sec ? 'the time isn’t known: type it on the site' : age < 5000 ? `timer started at ${fmtClock(sec)}` : `timer running, ${fmtClock(Math.max(0, Math.round(sec - age / 1000)))} left`} · ${names.length} module${names.length === 1 ? '' : 's'}`, saw: sawOn(titles) };
+}
+/** For the script's log: every card and its light ("The Eye red"). */
+const sawOn = (titles) => titles.map((t) => `${t.name || '?'} ${t.led || '-'}`).join(', ');
+
+// ── the needy modules ───────────────────────────────────────────────────────────────────────────
+// What they want shows on the bomb's newest picture, far above the module that is being worked on, and ends the bomb
+// when it's missed: needyAlerts.js says it at the bottom of the screen, here and in Discord.
+/** first: this picture's cards go to their modules anyway (takeBoardPicture). */
+function needyFrom(job, data, titles, first) {
+  needyOver();
+  setBreakerFrom(titles);
+  const eye = cardImage(data, titles, 'The Eye'), blue = cardImage(data, titles, 'Bluescreen');
+  if (eye) eyeSeen(eye, titles.map((t) => t.name));
+  if (blue) crashSeen(job, blue, titles, first).catch((e) => console.warn('The crash couldn’t be read', e));
+}
+
+let eyeTurn = 0, crashTurn = 0;
+/** What is still being read adds nothing any more. */
+const needyOver = () => { eyeTurn++; crashTurn++; };
+/** The Eye's card. names: what is on this bomb; a name that isn't is a misreading. */
+async function eyeSeen(card, names) {
+  const turn = ++eyeTurn, e = readEye(card), here = (n) => Boolean(n && names.includes(n) && !NEEDY_MODULES.has(n));
+  if (!e.open) { setEye(null); return; }
+  setEye({ name: here(e.name) ? e.name : '' });
+  if (here(e.name)) return;
+  let m = null;
+  try { m = moduleIn(await eyeText(card, e.box)); } catch (err) { console.warn('The name under the Eye couldn’t be read', err); }
+  if (turn === eyeTurn && m && here(m.name)) setEye({ name: m.index != null ? `${m.name} #${m.index + 1}` : m.name });
+}
+
+const canvasOf = ({ data, width, height }) => {
+  const cv = document.createElement('canvas');
+  cv.width = width; cv.height = height;
+  cv.getContext('2d').putImageData(new ImageData(data, width, height), 0, 0);
+  return cv;
+};
+const deadline = (at) => at + powerCycleSeconds(strikesOf(peekSharedState(BOMB_CLOCK_KEY))) * 1000;
+/** Bluescreen's card on a picture of the bomb. The lights of the picture that first shows a crash count, not later ones. */
+async function crashSeen(job, card, titles, first) {
+  const turn = ++crashTurn, found = locateErrorNumber(card);
+  if (!found.glyphs && !found.blue) { setCrash(null); return; }
+  const real = titles.filter((t) => !NEEDY_MODULES.has(t.name));
+  const crash = {
+    error: '', read: false, until: deadline(liveAt({ ...job, posted: job.picAt || job.posted })), counts: null, done: false,
+    names: titles.map((t) => t.name || ''), green: titles.flatMap((t, i) => (t.led === 'green' ? [i + 1] : [])), unread: real.some((t) => !t.name || !t.led),
+  };
+  if (!crashNow()) setCrash(crash);
+  const res = await readBluescreenImage(canvasOf(card)), error = res.ok && res.sure ? res.error : '', now = crashNow();
+  if (turn !== crashTurn) return; // a newer picture says more
+  if (now && now.error && (!error || now.error === error)) return; // the crash that is known already
+  setCrash({ ...(now && !now.error ? now : crash), error, read: true });
+  // its own tab too, as with a board pasted there
+  const f = job.files[0];
+  if (!first && f && error) queueCard({ id: 'bluescreen', index: 0, file: Object.assign(new File([f], f.name, { type: f.type }), f.roomId ? { roomId: `${f.roomId}-bluescreen` } : {}), done: () => {} });
+}
+/** Bluescreen's own message: the error and the exact counts, in words. */
+function crashSaid(job) {
+  const p = parseCrashMessage(job.text);
+  if (!p.error || p.disarmed === null || p.armed === null) return false;
+  crashTurn++; // (a picture still being read adds nothing)
+  const now = crashNow(), counts = { disarmed: p.disarmed, armed: p.armed };
+  if (now && (!now.error || now.error === p.error)) { setCrash({ ...now, error: p.error, read: true, counts }); return true; }
+  // not seen on a picture: the bomb's cards, and what is solved by now
+  const names = boardOrder(boardLevelNow()), solved = new Set(solvedNow()), seen = {}, left = cycleSeconds(job.text);
+  const green = names.flatMap((n, i) => { const k = KNOWN_MODULE_NAMES[n]; seen[n] = (seen[n] ?? -1) + 1; return k && solved.has(`${k.id}:${seen[n]}`) ? [i + 1] : []; });
+  setCrash({ error: p.error, read: true, until: left != null ? job.seen + left * 1000 : deadline(liveAt(job)), names, green, unread: false, counts, done: false });
+  return true;
+}
+function cycled() {
+  const now = crashNow();
+  if (now) setCrash({ ...now, done: true }); // (kept: a picture made before this still shows that crash)
+  return { ok: true };
+}
+/** A needy module's own message, when the Defuser opened it: known before the bomb's next picture. */
+async function needyOpened(m, job) {
+  if (!['breaker', 'theeye', 'bluescreen'].includes(m.id)) return;
+  if (m.id === 'bluescreen' && crashSaid(job)) return;
+  if (!job.files.length) return;
+  const img = imageToData(await loadImage(job.files[0]), 800);
+  if (m.id === 'breaker') { const state = breakerState(img); if (state) setBreaker(state); return; }
+  const card = cropScaled(img, { x: 0, y: 0, size: img.width });
+  if (m.id === 'theeye') eyeSeen(card, boardOrder(boardLevelNow()));
+  else { const found = locateErrorNumber(card); if (!found.glyphs && !found.blue) { crashTurn++; setCrash(null); } }
 }
 
 /** Shows a module's card, as a tap on its tab would. */
@@ -263,10 +355,16 @@ async function aboutModule(job) {
   const m = subject ? moduleIn(subject) : moduleIn(job.alt, job.title, job.text.split('\n').find((l) => l.trim())) || (isModule ? await titled(job.files[0]) : null);
   const nothing = { ok: true, card: null, note: serial ? `serial ${serial}` : '' };
   if (!m) return isModule ? { ok: false, error: 'the message doesn’t name a module the site knows' } : nothing;
-  // the Breaker's own message, after it was flipped: known before the bomb's next picture
-  if (m.id === 'breaker' && isModule && job.files.length && liveKey) {
-    const state = breakerState(imageToData(await loadImage(job.files[0]), 800));
-    if (state) setBreaker(state);
+  if (isModule && liveKey) {
+    await needyOpened(m, job);
+    if (saysCycled(job.text)) cycled();
+  }
+  // solved: its picture has no puzzle on it any more, and the answer it had is done with
+  if (isModule && m.solvable && !NEEDY_MODULES.has(m.name) && saysDisarmed(job.text)) {
+    const card = `${m.id}:${m.index != null ? m.index : copiesOf(m.name) > 1 && lastCard[m.id] != null ? lastCard[m.id] : 0}`;
+    markSolved(card);
+    cards.add(card);
+    return { ok: true, card, ...cardsNow() };
   }
   // (the serial and the batteries are in one message: Batteries only when this bomb has them)
   if (!m.solvable || (m.id === 'batteries' && !hasModule('Batteries'))) return nothing;
@@ -329,6 +427,7 @@ async function open(job) {
 function over(job) {
   const end = bombOver(job.text);
   if (!end) return aboutModule({ ...job, kind: 'manual' }); // (only sounded like it)
+  needyOver();
   // (an old message that changed: it happened when it was seen)
   endBomb(end.how, { at: job.edited ? job.seen : liveAt(job), why: end.why });
   return { ok: true, note: end.how === 'boom' ? 'timer stopped' : 'defused: timer stopped' };
@@ -341,7 +440,7 @@ async function titled(file) {
 }
 const hasModule = (name) => { const l = boardLevelNow(); return Boolean(l && l.modules && l.modules.includes(name)); };
 
-const KINDS = { choices, chose, bomb, module: aboutModule, manual: aboutModule, open, over };
+const KINDS = { choices, chose, bomb, module: aboutModule, manual: aboutModule, open, cycled, over };
 
 // one at a time, in the order Discord posted them
 let line = Promise.resolve();
@@ -395,8 +494,8 @@ function publish() {
   }, 20);
 }
 
-/** What is missing and what is solved, for the bar under the bomb in Discord, and the line at the bottom of its
- *  page while the Breaker is OFF. → { needs: [words], done, total, alert } */
+/** What is missing and what is solved, for the bar under the bomb in Discord, and what the needy modules want, for
+ *  the bottom of its page. → { needs: [words], done, total, alerts: needyAlerts.js, alert: for script 1.2 } */
 let lastStatus = '', statusSoon = false;
 function publishStatus() {
   if (statusSoon || !(liveKey || lastLive())) return;
@@ -406,7 +505,7 @@ function publishStatus() {
     const level = boardLevelNow(), solved = new Set(solvedNow()), copies = {};
     for (const n of (level && level.modules) || []) { const k = KNOWN_MODULE_NAMES[n]; if (k) copies[k.id] = (copies[k.id] || 0) + 1; }
     const needs = peekSharedState(END_KEY) ? [] : thingsToGet(missingNow().filter((x) => copies[x.module] && !solved.has(`${x.module}:${x.card}`)), NAME_OF, copies).map((n) => n.what);
-    const now = { bomb: liveKey || lastLive(), needs, ...solvedCount(level, solved), alert: breakerOff() ? BREAKER_TEXT : '' }, text = JSON.stringify(now);
+    const alerts = needyNow(), now = { bomb: liveKey || lastLive(), needs, ...solvedCount(level, solved), alerts, alert: alerts.map((a) => a.text).join(' · ') }, text = JSON.stringify(now);
     if (text === lastStatus) return;
     lastStatus = text;
     post({ type: 'status', ...now });
@@ -423,7 +522,7 @@ export function startDiscordBridge() {
   };
   window.addEventListener('message', onMessage);
   const offAnswers = onLocalAnswers(publish), offMissing = onMissing(publishStatus), offUpdating = onCardUpdating(publish);
-  const offSolved = onSharedState(SOLVED_KEY, () => { publish(); publishStatus(); }), offEnd = onSharedState(END_KEY, publishStatus), offBreaker = onSharedState(BREAKER_KEY, publishStatus);
+  const offSolved = onSharedState(SOLVED_KEY, () => { publish(); publishStatus(); }), offEnd = onSharedState(END_KEY, publishStatus), offNeedy = [BREAKER_KEY, EYE_KEY, CRASH_KEY].map((k) => onSharedState(k, publishStatus)), offSerial = onSharedSetting(SERIAL_KEY, publishStatus);
   setCopyOut((text) => {
     if (Date.now() - lastJobAt > COPY_WITHIN_MS) return false;
     if (reading.get(readingCard) > 0) held = { text, card: readingCard };
@@ -439,7 +538,8 @@ export function startDiscordBridge() {
     offUpdating();
     offSolved();
     offEnd();
-    offBreaker();
+    offNeedy.forEach((off) => off());
+    offSerial();
     setCopyOut(null);
     delete document.documentElement.dataset.bombBridge;
   };

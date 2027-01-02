@@ -61,9 +61,19 @@ export function manualPicture(name) {
 export const manualText = (text) => String(text || '').split('\n')
   .filter((l) => !/^[^\w]*(strikes?\s*[*_]*\s*:|at \d strikes?\b|look up module instructions\b)/i.test(l)).join('\n').trim();
 
+/** "Wire 3 cut. This module is disarmed.": the module this message is about is solved. */
+export const saysDisarmed = (text) => /\bthis module is (?:now )?disarmed\b/i.test(text || '');
+/** "… power cycled": Bluescreen's crash is dealt with (not "must be power cycled"). Guessed: no real one seen yet. */
+export const saysCycled = (text) => /\bpower[- ]cycled\b/i.test(text || '') && !/\b(?:must|should|needs?|has|have|to|is|be|until|if|once|when)\b[^.!?\n]{0,40}\bpower[- ]cycled\b/i.test(text || '');
+/** How long is left to Power Cycle, in seconds ("press Power Cycle in 43 seconds"), or null. */
+export function cycleSeconds(text) {
+  const m = /\bpower cycle\s+in\s+(\d+|an?)\s+(second|minute)/i.exec(text || '');
+  return m ? (Number(m[1]) || 1) * (/^m/i.test(m[2]) ? 60 : 1) : null;
+}
+
 /**
- * Did the bomb end? → { how: 'boom' | 'defused', why: what was said before it } or null. How the bot says that
- * a bomb is defused isn't known yet (2027-01-02); "if / once / before the bomb is defused" in a rule is neither.
+ * Did the bomb end? → { how: 'boom' | 'defused', why: what was said before it } or null. A defused one: "🛡️ Bomb
+ * Defused / @Player disarmed every module. The bomb is safe." "If / once / before the bomb is defused" in a rule is neither.
  */
 export function bombOver(text) {
   for (const line of String(text || '').replace(/[*_`]/g, '').split('\n')) {
@@ -71,7 +81,7 @@ export function bombOver(text) {
     for (const [i, s] of parts.entries()) {
       if (/\b(if|when|once|until|unless|before|after|would|will|to|can)\b.*\b(detonat|explod|blew|defus)/i.test(s)) continue;
       const how = /\bbomb (?:has |just |was |is )?(?:been )?(?:detonated|exploded|blew up|blown up)\b/i.test(s) ? 'boom'
-        : /\bbomb (?:has |is |was |got )?(?:been |now )?(?:successfully |fully )?defused\b|\bdefused (?:the|this|your) bomb\b/i.test(s) ? 'defused' : null;
+        : /\bbomb (?:has |is |was |got )?(?:been |now )?(?:successfully |fully )?defused\b|\bdefused (?:the|this|your) bomb\b|\bdisarmed every module\b|\bbomb is safe\b/i.test(s) ? 'defused' : null;
       if (how) return { how, why: how === 'boom' ? parts.slice(0, i).join(' ') : '' };
     }
   }

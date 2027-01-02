@@ -42,6 +42,13 @@ export function peekSharedSetting(key) {
  *  localStorage can be ahead of it: every tab of the browser shares that. */
 export const shownSharedSetting = (key) => values.get(key);
 
+/** Tells `l` whenever this saved setting changes. → a function that stops it. */
+export function onSharedSetting(key, l) {
+  if (!listeners.has(key)) listeners.set(key, new Set());
+  listeners.get(key).add(l);
+  return () => listeners.get(key).delete(l);
+}
+
 /** Forgets a saved setting: every window shows its default again (New game). */
 export function resetSharedSetting(key) {
   values.delete(key);
